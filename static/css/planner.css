@@ -122,6 +122,9 @@ html.native-sidebar .pl { --pl-top: 142px; }
 .pl-title-wrap { min-width: 0; flex: 1 1 auto; display: grid; gap: 8px; }
 .pl-h1 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 1.2; letter-spacing: -.02em; font-weight: 600; overflow-wrap: anywhere; color: var(--ink); }
 .pl-head > .pl-h1 { flex: 1 1 auto; }
+.pl-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-rename .text-input { flex: 1 1 240px; min-width: 0; font-size: 16px; font-weight: 600; }
+.pl-rename-hint, .pl-file-name { flex-basis: 100%; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .pl-h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); display: flex; align-items: baseline; gap: 8px; }
 .pl-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-badge-pill {

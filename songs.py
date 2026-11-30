@@ -27,6 +27,7 @@ MIN_DUE_DAYS, MAX_DUE_DAYS = 3, 42
 RECENT_DAYS = 45
 MIN_SUGGEST_SECONDS = 15 * 60
 MAX_TASK_LENGTH = 200
+MAX_SONG_NAME = 120
 
 # Live dialogs and empty sets that the window-title parser reports as projects.
 NOISE_NAMES = {"", "save", "menu", "message manager_popup", "input config", "save synplant patch", "bounce..."}
@@ -85,6 +86,13 @@ SCHEMA = (
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
     )""",
+    # A name the user chose for a song. Display only: the song key, the sessions rows and the Live
+    # set lookup keep using the file names, so notes, to-dos, lanes and Open in Live stay attached.
+    """CREATE TABLE IF NOT EXISTS song_names (
+        song_key   TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        updated_at REAL NOT NULL
+    )""",
 )
 
 
@@ -124,6 +132,11 @@ TRACK_STAGES = STAGES[:-1]  # Released completes the track rather than being a s
 def display_title(name: str) -> str:
     """Set name without Live-version resave or backup suffixes; the full name stays in tooltips."""
     return _VERSION_SUFFIX.sub("", name or "").strip() or (name or "")
+
+
+def song_title(song: dict) -> str:
+    """What to call a song on screen: the user's chosen name as typed, else the trimmed set name."""
+    return song.get("custom_title") or display_title(song["title"])
 
 
 def _local_date(now: float) -> date:
@@ -167,6 +180,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
             FROM song_state""")}
         plans = {row[0]: (row[1] or "active", row[2] or "") for row in _optional_rows(
             conn, "SELECT song_key, status, hold_until FROM project_plan")}
+        names = dict(_optional_rows(conn, "SELECT song_key, name FROM song_names"))
     conn.close()
 
     grouped: dict[str, dict] = {}
@@ -199,6 +213,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
         legacy_settled = any(s in ("finished", "abandoned") for s in statuses)
         song.update(
             title=(song_files or files)[0]["name"],
+            custom_title=names.get(key) or "",
             seconds=seconds,
             recent_seconds=sum(f["recent_seconds"] for f in files),
             last_seen=files[0]["last_seen"],
@@ -368,6 +383,25 @@ def set_due_date(db_path, key, value: str, now: float | None = None) -> None:
     with _connect(db_path) as conn:
         _upsert(conn, key, now, due_date=value or "")
         _event(conn, key, "due_date", value, now)
+
+
+def rename_song(db_path, key, name: str, now: float | None = None) -> str:
+    """Store the user's name for a song; an empty name goes back to the Live set name."""
+    if not isinstance(name, str):
+        raise ValueError("Name must be text")
+    name = " ".join(name.split())
+    if len(name) > MAX_SONG_NAME:
+        raise ValueError(f"Name is too long (max {MAX_SONG_NAME} characters)")
+    now = time.time() if now is None else now
+    with _connect(db_path) as conn:
+        if name:
+            conn.execute("""INSERT INTO song_names(song_key, name, updated_at) VALUES(?, ?, ?)
+                            ON CONFLICT(song_key) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at""",
+                         (key, name, now))
+        else:
+            conn.execute("DELETE FROM song_names WHERE song_key = ?", (key,))
+        _event(conn, key, "rename", name, now)
+    return name
 
 
 def set_next_task(db_path, key, text: str, now: float | None = None) -> None:
@@ -549,7 +583,7 @@ def deck_display(song, today: date) -> dict:
         "due_primary": primary,
         "due_secondary": secondary,
         "overdue": overdue,
-        "display_title": display_title(song["title"]),
+        "display_title": song_title(song),
         "task": song.get("next_task") or "",
         "stage_index": TRACK_STAGES.index(song["stage"]) if song["stage"] in TRACK_STAGES else len(TRACK_STAGES),
         "stage_count": len(TRACK_STAGES),
@@ -558,7 +592,7 @@ def deck_display(song, today: date) -> dict:
 
 def panel_model(songs, today: date) -> dict:
     """Plain data for the menu-bar panel: either the On Deck song or pickable suggestions."""
-    label = lambda s: (s["key"], display_title(s["title"]), STAGE_LABELS.get(s["stage"], s["stage"]))
+    label = lambda s: (s["key"], song_title(s), STAGE_LABELS.get(s["stage"], s["stage"]))
     model = {
         "mode": "empty",
         "suggestions": [label(s) for s in suggestions(songs, today, limit=3)],
@@ -576,7 +610,7 @@ def _lane_song(song: dict) -> dict:
     due = _effective_due(song)
     return {
         "key": song["key"],
-        "title": display_title(song["title"]),
+        "title": song_title(song),
         "stage": STAGE_LABELS.get(song["stage"], song["stage"]),
         "next_task": song.get("next_task") or "",
         "due_value": due.isoformat() if due else "",
@@ -684,7 +718,7 @@ def lanes_model(db_path, now: float | None = None) -> dict:
     available = [
         {
             "key": s["key"],
-            "title": display_title(s["title"]),
+            "title": song_title(s),
             "stage": STAGE_LABELS.get(s["stage"], s["stage"]),
         }
         for s in all_songs

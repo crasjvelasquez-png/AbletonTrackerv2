@@ -121,6 +121,54 @@
   gap: 8px;
 }
 
+.lanes-deck-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.lanes-open-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* Song titles open the song's Planner page; they read as text until hovered. */
+.lanes-title-link {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lanes-title-link:hover .lanes-deck-title,
+.lanes-title-link:hover .lanes-queue-title {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lanes-queue-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lanes-queue-top .lanes-queue-info {
+  flex: 1 1 auto;
+}
+
 .lanes-deck-kicker {
   font-size: 11px;
   font-weight: 600;

@@ -269,9 +269,12 @@ window.Lanes = (() => {
     return `<div class="lanes-deck-card">
       <div class="lanes-deck-top">
         <span class="lanes-deck-kicker">Deck</span>
-        <button class="lanes-icon-btn lanes-remove-btn" type="button" data-lanes="remove" data-key="${esc(song.key ?? '')}" aria-label="Remove ${esc(title)} from ${esc(laneLabel)}" title="Remove from ${esc(laneLabel)}">${ICON_REMOVE}</button>
+        <div class="lanes-deck-tools">
+          ${openButton(song.key, title)}
+          <button class="lanes-icon-btn lanes-remove-btn" type="button" data-lanes="remove" data-key="${esc(song.key ?? '')}" aria-label="Remove ${esc(title)} from ${esc(laneLabel)}" title="Remove from ${esc(laneLabel)}">${ICON_REMOVE}</button>
+        </div>
       </div>
-      <p class="lanes-deck-title" title="${esc(title)}">${esc(title)}</p>
+      ${titleButton(song.key, title, 'lanes-deck-title')}
       <div class="lanes-deck-meta">
         ${stage ? `<span class="lanes-stage-pill">${esc(stage)}</span>` : ''}
         <span class="lanes-hours">${esc(hours)}</span>
@@ -283,6 +286,15 @@ window.Lanes = (() => {
         ? `<p class="lanes-deck-task"><span class="lanes-task-label">Next:</span> ${esc(nextTask)}</p>`
         : '<p class="lanes-deck-task is-empty">No next task</p>'}
     </div>`;
+  }
+
+  // Both open the song's Planner page (notes and to-dos). Distinct data-lanes values keep focus restore exact.
+  function titleButton(key, title, textClass) {
+    return `<button class="lanes-title-link" type="button" data-lanes="open-title" data-key="${esc(key ?? '')}" title="Open ${esc(title)} in the Planner"><span class="${textClass}">${esc(title)}</span></button>`;
+  }
+
+  function openButton(key, title) {
+    return `<button class="btn small lanes-open-btn" type="button" data-lanes="open" data-key="${esc(key ?? '')}" aria-label="Open ${esc(title)} notes and to-dos">Open</button>`;
   }
 
   function queueView(queue, laneLabel) {
@@ -297,9 +309,12 @@ window.Lanes = (() => {
       const dueDisplay = formatDue(song?.due_value);
       const meta = [stage, hours, dueDisplay ? `Due ${dueDisplay}` : ''].filter(Boolean);
       return `<li class="lanes-queue-item">
-        <div class="lanes-queue-info">
-          <span class="lanes-queue-title" title="${esc(title)}">${esc(title)}</span>
-          ${meta.length ? `<span class="lanes-queue-meta">${meta.map(esc).join(' · ')}</span>` : ''}
+        <div class="lanes-queue-top">
+          <div class="lanes-queue-info">
+            ${titleButton(key, title, 'lanes-queue-title')}
+            ${meta.length ? `<span class="lanes-queue-meta">${meta.map(esc).join(' · ')}</span>` : ''}
+          </div>
+          ${openButton(key, title)}
         </div>
         <div class="lanes-queue-actions">
           <button class="lanes-icon-btn" type="button" data-lanes="move" data-key="${esc(key)}" data-delta="-1" aria-label="Move ${esc(title)} up" title="Move up" ${index === 0 ? 'disabled' : ''}>${ICON_UP}</button>
@@ -313,10 +328,23 @@ window.Lanes = (() => {
 
   // ── Events ───────────────────────────────────────────────────────────────────
 
+  async function openInPlanner(key) {
+    if (!key || !window.Planner?.open || typeof setActiveView !== 'function') return;
+    closePicker();
+    window.Planner.open(key);
+    await setActiveView('planner');
+    window.scrollTo({ top: 0 });
+  }
+
   async function onClick(event) {
     const button = event.target.closest('button[data-lanes]');
-    if (!button || button.disabled || state.busy) return;
+    if (!button || button.disabled) return;
     const kind = button.dataset.lanes;
+    if (kind === 'open' || kind === 'open-title') {
+      await openInPlanner(button.dataset.key);
+      return;
+    }
+    if (state.busy) return;
     if (kind === 'retry') {
       state.error = '';
       draw();

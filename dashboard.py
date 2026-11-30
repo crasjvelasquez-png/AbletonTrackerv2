@@ -2038,14 +2038,14 @@ def get_song_planner_list(query: str = "", now: float | None = None) -> dict:
     counts = songs.open_task_counts(DB_PATH, now=now)
     items = []
     for song in all_songs:
-        if needle and needle not in song["title"].casefold() and needle not in song["key"].casefold():
+        if needle and not any(needle in text.casefold() for text in (song["title"], song["key"], song["custom_title"])):
             continue
         due = songs._effective_due(song)
         disp = songs.deck_display(song, today)
         items.append(
             {
                 "key": song["key"],
-                "title": songs.display_title(song["title"]),
+                "title": songs.song_title(song),
                 "full_title": song["title"],
                 "stage": song["stage"],
                 "stage_label": disp["stage_label"],
@@ -2145,7 +2145,7 @@ def get_planner(key=None, contact=None, now: float | None = None) -> dict:
 
 
 PLANNER_ACTIONS = ("hold", "resume", "priority", "notes", "due", "stage", "todo_add", "todo_update", "todo_delete",
-                   "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open")
+                   "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open", "rename")
 
 
 def _planner_project(key: str, now) -> dict:
@@ -2175,6 +2175,8 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
         planner.set_stage(DB_PATH, key, payload.get("stage"), now=now)
     elif action == "list":
         planner.set_list(DB_PATH, key, payload.get("value"), now=now)
+    elif action == "rename":
+        planner.rename(DB_PATH, key, payload.get("name"), now=now)
     elif action == "todo_add":
         planner.add_todo(DB_PATH, key, payload.get("text"), payload.get("due_date"), now=now)
         return _planner_project(key, now) if key else _planner_overview(now)

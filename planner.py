@@ -209,8 +209,9 @@ def _project(song: dict, ctx: dict, today: date) -> dict:
     next_todo = next((row[2] for row in ctx["open"] if row[1] == song["key"]), "")
     return {
         "key": song["key"],
-        "title": songs.display_title(song["title"]),
+        "title": songs.song_title(song),
         "full_title": song["title"],
+        "renamed": bool(song.get("custom_title")),
         "stage": song["stage"],
         "stage_label": disp["stage_label"],
         "status": plan["status"],
@@ -303,7 +304,7 @@ def get_overview(db_path, now: float | None = None) -> dict:
                                                                          or a["song_key"] in counted)),
             "overdue_projects": sum(1 for p in projects if p["key"] in counted and p["overdue"]),
         },
-        "deck": {"key": deck["key"], "title": songs.display_title(deck["title"]),
+        "deck": {"key": deck["key"], "title": songs.song_title(deck),
                  "stage_label": songs.STAGE_LABELS.get(deck["stage"], deck["stage"]),
                  "due": songs.deck_display(deck, today)["due"]} if deck else None,
         "projects": projects,
@@ -346,7 +347,7 @@ def get_contact(db_path, contact_id: int, now: float | None = None) -> dict:
         if cid != contact_id:
             continue
         song = by_key.get(key)
-        linked.append({"key": key, "title": songs.display_title(song["title"]) if song else key,
+        linked.append({"key": key, "title": songs.song_title(song) if song else key,
                        "stage_label": songs.STAGE_LABELS.get(song["stage"], song["stage"]) if song else "",
                        "orphan": song is None})
     linked.sort(key=lambda s: (s["title"].casefold(), s["key"]))
@@ -410,6 +411,16 @@ def set_notes(db_path, key: str, text, now: float | None = None) -> None:
     _require_song(db_path, key, now)
     with _connect(db_path) as conn:
         _set_plan(conn, key, now, notes=notes)
+
+
+def rename(db_path, key: str, name, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    if name is None:
+        name = ""
+    if not isinstance(name, str):
+        raise ValueError("Name must be text")
+    _require_song(db_path, key, now)
+    songs.rename_song(db_path, key, name, now=now)
 
 
 def set_list(db_path, key: str, value, now: float | None = None) -> None:

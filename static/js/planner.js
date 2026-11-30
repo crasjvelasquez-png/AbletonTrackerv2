@@ -42,6 +42,7 @@ window.Planner = (() => {
     personOpen: false,
     personNew: false,
     menuOpen: false,
+    renaming: false,       // inline title rename form
     doneOpen: false,
     editingTodo: null,
     drafts: { quickText: '', quickDate: '', todoText: '', todoDate: '' },
@@ -99,9 +100,11 @@ window.Planner = (() => {
   // ---- loading -------------------------------------------------------------
   async function loadOverview() {
     const seq = ++overviewSeq;
+    let firstLoad = false;
     try {
       const data = await api('/api/planner');
       if (seq !== overviewSeq) return;
+      firstLoad = !state.overview;
       state.overview = data;
       state.loadError = '';
     } catch (error) {
@@ -110,7 +113,8 @@ window.Planner = (() => {
       state.loadError = GENERIC_ERROR;
     }
     drawNav();
-    if (state.view === 'agenda' || state.view === 'contacts' || state.loadError) drawDetailUnlessBusy();
+    // A song opened from the Dashboard before the first overview arrived is still on the skeleton.
+    if (firstLoad || state.view === 'agenda' || state.view === 'contacts' || state.loadError) drawDetailUnlessBusy();
   }
 
   async function loadProject(key, { quiet = false } = {}) {
@@ -225,7 +229,24 @@ window.Planner = (() => {
 
   function resetTransient() {
     state.holdOpen = false; state.holdEdit = false; state.personOpen = false; state.personNew = false;
-    state.menuOpen = false; state.editingTodo = null; state.contacts.error = '';
+    state.menuOpen = false; state.renaming = false; state.editingTodo = null; state.contacts.error = '';
+  }
+
+  /* Open one song's page (notes, to-dos) from elsewhere, e.g. a Three Decks card. The caller then
+     shows the Planner view, whose show() loads the song. */
+  function open(key) {
+    if (!key) return;
+    state.view = 'project'; state.key = key; state.contactId = null; state.contact = null;
+    state.detail = null; state.detailError = ''; state.drawer = null; state.query = '';
+    if (searchEl) searchEl.value = '';
+    resetTransient();
+    setMobile('detail');
+  }
+
+  // Tell the Dashboard cards about a new name now instead of on their next poll.
+  function refreshDashboardCards() {
+    window.Lanes?.refresh({ force: true });
+    window.OnDeck?.refresh();
   }
 
   // ---- rendering: left list ------------------------------------------------
@@ -596,7 +617,14 @@ window.Planner = (() => {
     return `<div class="pl-pane" data-pl-pane="project">
       <div class="pl-head">${backButton}
         <div class="pl-title-wrap">
-          <h2 class="pl-h1" id="plTitle" title="${esc(p.full_title)}">${esc(p.title)}</h2>
+          ${state.renaming ? `<form class="pl-rename" data-pl-form="rename" autocomplete="off">
+              <input class="text-input" id="plRenameInput" maxlength="120" value="${esc(p.title)}" aria-label="Song name" aria-describedby="plRenameHint" spellcheck="false">
+              <button class="btn small" type="submit">Save</button>
+              <button class="btn small" type="button" data-pl="rename-cancel">Cancel</button>
+              <p class="pl-muted pl-rename-hint" id="plRenameHint">Leave it empty to go back to the Live set name.</p>
+            </form>`
+            : `<h2 class="pl-h1" id="plTitle" title="${esc(p.full_title)}">${esc(p.title)}</h2>
+          ${p.renamed ? `<p class="pl-muted pl-file-name">Live set: ${esc(p.full_title)}</p>` : ''}`}
           ${badges.length ? `<div class="pl-badges">${badges.join('')}</div>` : ''}
         </div>
         <button type="button" class="pl-star-btn${p.priority ? ' is-on' : ''}" data-pl="star" aria-pressed="${p.priority ? 'true' : 'false'}" aria-label="${p.priority ? 'Remove star' : 'Star this song'}" title="${p.priority ? 'Starred' : 'Star'}"><span aria-hidden="true">${icon('star', { filled: !!p.priority })}</span></button>
@@ -604,6 +632,7 @@ window.Planner = (() => {
       ${stageTrack}
       <div class="pl-toolbar">
         <button type="button" class="btn small" data-pl="open-live">Open in Live</button>
+        <button type="button" class="btn small" data-pl="rename">Rename</button>
         ${held ? `<button type="button" class="btn small" data-pl="resume">${p.hold_expired ? 'Clear hold' : 'Resume'}</button>`
           : (state.holdOpen || p.settled) ? '' : '<button type="button" class="btn small" data-pl="hold">Put on hold</button>'}
         ${menu}
@@ -819,6 +848,14 @@ window.Planner = (() => {
         if (res) notify('Opening in Live…');
         break;
       }
+      case 'rename': {
+        if (!p) break;
+        state.renaming = true; state.menuOpen = false; drawDetail();
+        const input = q('#plRenameInput');
+        input?.focus(); input?.select();
+        break;
+      }
+      case 'rename-cancel': state.renaming = false; drawDetail(); q('[data-pl="rename"]')?.focus(); break;
       case 'hold': state.holdOpen = true; drawDetail(); q('#plHoldReason')?.focus(); break;
       case 'hold-edit': state.holdEdit = true; drawDetail(); q('#plHoldReason')?.focus(); break;
       case 'hold-cancel': state.holdOpen = false; state.holdEdit = false; drawDetail(); q('[data-pl="hold"], [data-pl="hold-edit"]')?.focus(); break;
@@ -919,6 +956,22 @@ window.Planner = (() => {
       const res = await act({ action: 'todo_update', key: state.key, id, text, due_date: due });
       drawDetail();
       if (res) q(`[data-pl="todo-edit"][data-todo-id="${id}"]`)?.focus();
+    } else if (kind === 'rename') {
+      const input = form.querySelector('#plRenameInput');
+      const key = state.key;
+      const current = state.detail?.project;
+      if (current && input.value.split(/\s+/).join(' ').trim() === current.title) {
+        // Saving the name unchanged keeps an automatic name automatic.
+        state.renaming = false; drawDetail(); q('[data-pl="rename"]')?.focus();
+        return;
+      }
+      const res = await act({ action: 'rename', key, name: input.value });
+      if (!res || state.key !== key) return;
+      state.renaming = false;
+      drawDetail();
+      q('[data-pl="rename"]')?.focus();
+      notify(res.project?.renamed ? `Renamed to ${res.project.title}` : 'Back to the Live set name');
+      refreshDashboardCards();
     } else if (kind === 'hold') {
       await saveHold(form);
     } else if (kind === 'person-new') {
@@ -984,6 +1037,7 @@ window.Planner = (() => {
       if (state.menuOpen) { state.menuOpen = false; drawDetail(); q('[data-pl="more"]')?.focus(); return; }
       if (t.closest?.('.pl-todo-edit')) { state.editingTodo = null; drawDetail(); return; }
       if (t.closest?.('[data-pl-form="hold"]')) { state.holdOpen = false; state.holdEdit = false; drawDetail(); return; }
+      if (t.closest?.('[data-pl-form="rename"]')) { state.renaming = false; drawDetail(); q('[data-pl="rename"]')?.focus(); return; }
     }
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && t.matches?.('.deck-stage')) {
       const steps = [...(t.closest('.deck-stages')?.querySelectorAll('.deck-stage:not([aria-disabled="true"])') || [])];
@@ -1057,5 +1111,5 @@ window.Planner = (() => {
   const startup = document.getElementById('appPlanner');
   if (startup && !startup.hidden) setTimeout(show, 0);
 
-  return { show };
+  return { show, open };
 })();

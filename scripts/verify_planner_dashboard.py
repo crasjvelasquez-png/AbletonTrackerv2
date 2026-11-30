@@ -30,6 +30,12 @@ Failure coverage (written before planner.py and the /api/planner routes):
   malformed JSON, or non-object bodies; an unknown project / contact is not 404.
 - plan events (plan_hold / plan_resume / plan_priority) are not written.
 - "open" does not call the project opener with the resolved song path.
+- Rename (written before the rename code existed): the new name is not shown in the Planner
+  overview / detail, Three Decks or On Deck; it changes the song key, loses notes, to-dos, the
+  lane or the deck; it is lost after a re-read; a name like "Mix 2.0" is shortened by the Live
+  version-suffix trimming; an empty name does not reset to the Live set name; over-long, non-text
+  or unknown-song renames are not 400; Open in Live stops finding the set of a renamed song;
+  the rename writes to sessions; a released (settled) song cannot be renamed.
 - Existing /api/song-planner, /api/on-deck and /api/lanes contracts change.
 - Any planner action mutates the source-of-truth sessions rows, or the source database.
 
@@ -80,7 +86,7 @@ OVERVIEW_KEYS = {"today", "counts", "deck", "projects", "agenda", "contacts"}
 PROJECT_KEYS = {"key", "title", "full_title", "stage", "stage_label", "status", "effective_status", "hold_expired",
                 "hold_reason", "hold_until", "hold_since", "waiting_on", "waiting_on_name", "list_override", "priority", "due_value",
                 "due", "overdue", "days_idle", "stale", "todo_open", "todo_done", "next_todo", "in_lane", "is_deck",
-                "on_deck", "settled", "group", "last_seen"}
+                "on_deck", "settled", "group", "last_seen", "renamed"}
 DETAIL_EXTRA_KEYS = {"notes", "next_task", "seconds", "inferred_stage", "due_source", "list_override"}
 AGENDA_KEYS = {"id", "text", "due_date", "song_key", "song_title", "orphan", "overdue", "bucket"}
 
@@ -687,6 +693,46 @@ def verify(output: Path, source: Path) -> int:
           st_op == 200 and op.get("ok") is True and opened and opened[-1][0].endswith("x.als"), (st_op, opened))
     st_op2, _ = client.act(action="open", key="__ghost__")
     check("open of an unknown song is 400", st_op2 == 400, st_op2)
+
+    # 15b. Rename: a display name only; the key, its notes, to-dos, lane and deck stay attached.
+    before_alpha = client.project(K["alpha"])
+    client.act(action="notes", key=K["alpha"], text="keep these notes")
+    st_rn, rn = client.act(action="rename", key=K["alpha"], name="  Sunrise Anthem  ")
+    after_alpha = client.project(K["alpha"])
+    check("rename returns the project with the new title and the same key",
+          st_rn == 200 and rn.get("view") == "project" and rn["project"]["key"] == K["alpha"]
+          and rn["project"]["title"] == "Sunrise Anthem" and rn["project"]["renamed"] is True
+          and rn["project"]["full_title"] == "Planner Alpha - Zed", (st_rn, rn.get("project", {}).get("title")))
+    check("rename keeps notes, to-dos and star", after_alpha.get("notes") == "keep these notes"
+          and after_alpha.get("todo_open") == before_alpha.get("todo_open") and after_alpha.get("priority") == before_alpha.get("priority"),
+          after_alpha)
+    ov_titles = {p["key"]: p["title"] for p in client.overview()["projects"]}
+    check("renamed title shows in the Planner overview", ov_titles.get(K["alpha"]) == "Sunrise Anthem", ov_titles.get(K["alpha"]))
+    st_rd, _ = client.act(action="rename", key=K["delta"], name="Mix 2.0")
+    _, lanes_now = client.call("GET", "/api/lanes")
+    lane_titles = {s["key"]: s["title"] for lane in lanes_now["lanes"] for s in ([lane["deck"]] if lane.get("deck") else []) + lane["queue"]}
+    _, deck_now = client.call("GET", "/api/on-deck")
+    check("rename shows in Three Decks and On Deck without trimming a version-like suffix",
+          st_rd == 200 and lane_titles.get(K["delta"]) == "Mix 2.0" and "Mix 2.0" in json.dumps(deck_now),
+          (st_rd, lane_titles.get(K["delta"])))
+    check("a renamed song keeps its lane deck", any(lane.get("deck") and lane["deck"]["key"] == K["delta"] for lane in lanes_now["lanes"]),
+          lanes_now["lanes"])
+    st_op3, op3 = client.act(action="open", key=K["alpha"])
+    check("Open in Live still finds a renamed song's set", st_op3 == 200 and opened and opened[-1][0].endswith("x.als"), (st_op3, opened[-1:]))
+    st_long, _ = client.act(action="rename", key=K["alpha"], name="x" * 121)
+    st_type, _ = client.act(action="rename", key=K["alpha"], name=["x"])
+    st_ghost, _ = client.act(action="rename", key="__ghost__", name="Ghost")
+    check("over-long, non-text and unknown-song renames are 400", (st_long, st_type, st_ghost) == (400, 400, 400),
+          (st_long, st_type, st_ghost))
+    check("a rejected rename leaves the name alone", client.project(K["alpha"]).get("title") == "Sunrise Anthem")
+    st_reset, reset = client.act(action="rename", key=K["alpha"], name="   ")
+    check("an empty name resets to the Live set name", st_reset == 200 and reset["project"]["title"] == "Planner Alpha - Zed"
+          and reset["project"]["renamed"] is False, reset.get("project", {}).get("title"))
+    client.act(action="rename", key=K["alpha"], name="Sunrise Anthem")
+    st_rs, rs = client.act(action="rename", key=K["charlie"], name="Old Release")
+    check("a released song can be renamed", st_rs == 200 and rs["project"]["settled"] is True
+          and rs["project"]["title"] == "Old Release", (st_rs, rs.get("project", {}).get("title")))
+    client.act(action="rename", key=K["charlie"], name="")
 
     # 16. Transport-level errors.
     st_bj, _ = client.call("POST", "/api/planner", raw=b"{not json")
