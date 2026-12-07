@@ -42,7 +42,7 @@ window.SongPlanner = (() => {
   const q = selector => root?.querySelector(selector) || panel?.querySelector(selector) || null;
 
   function mount() {
-    const host = document.getElementById('appDashboard');
+    const host = document.getElementById('songPlannerHost');
     if (!host) return;
     if (!root) {
       root = document.createElement('section');
@@ -78,10 +78,12 @@ window.SongPlanner = (() => {
   }
 
   function isBusy() {
+    if (!root) return false;
     return state.busy || !!state.menu || (owns(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
   }
 
   async function loadList(query = state.query, { force = false } = {}) {
+    if (!root) return;
     if (!force && isBusy()) return;
     const seq = ++listSeq;
     try {
@@ -139,7 +141,7 @@ window.SongPlanner = (() => {
   }
 
   async function refresh() {
-    if (isBusy()) return;
+    if (!root || isBusy()) return;
     await loadList(state.query);
     if (state.selectedKey && !isBusy()) {
       await selectSong(state.selectedKey, { force: false });
@@ -298,12 +300,10 @@ window.SongPlanner = (() => {
     const s = state.song;
     if (!s) return '';
 
-    const inferredIdx = STAGES.findIndex(([stage]) => stage === s.inferred_stage);
     const currentIdx = s.stage === 'released' ? STAGES.length : STAGES.findIndex(([stage]) => stage === s.stage);
     const stagesHtml = STAGES.map(([stage, label], index) => {
       const cls = index < currentIdx ? 'is-done' : index === currentIdx ? 'is-current' : '';
-      const locked = inferredIdx >= 0 && index < inferredIdx;
-      return `<li><button class="deck-stage ${cls}" type="button" data-planner="stage" data-stage="${esc(stage)}" ${index === currentIdx ? 'aria-current="step"' : ''} ${locked ? `disabled title="Detected from your ${esc((STAGES[inferredIdx] || [])[1] || '')} file"` : `title="Set stage to ${esc(label)}"`}><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
+      return `<li><button class="deck-stage ${cls}" type="button" data-planner="stage" data-stage="${esc(stage)}" ${index === currentIdx ? 'aria-current="step"' : ''} title="Set stage to ${esc(label)}"><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
     }).join('');
 
     const tracked = s.seconds ? `${fmt.dur(s.seconds)} tracked on this song` : 'No tracked time yet';
@@ -683,10 +683,9 @@ window.SongPlanner = (() => {
     }
   }
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  window.addEventListener('focus', refresh);
-  setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
-  mount();
+  document.addEventListener('visibilitychange', () => { if (root && !document.hidden) refresh(); });
+  window.addEventListener('focus', () => { if (root) refresh(); });
+  setInterval(() => { if (root && !document.hidden) refresh(); }, 30_000);
 
   return { mount, refresh, isBusy };
 })();

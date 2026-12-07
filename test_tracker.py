@@ -546,27 +546,39 @@ class UntitledSessionTests(unittest.TestCase):
         self.assertEqual(row[0], "Real Song")
 
     def test_close_deletes_untitled_when_not_preserving_hint(self):
+        # Short (<60s) Untitled sessions are discarded on close; substantial (>=60s) sketches are kept.
         t = tracker.Tracker(writer_lock=False)
         with patch.object(tracker.time, "time", return_value=1000.0), \
              patch.object(tracker.time, "monotonic", return_value=10.0):
             t._start("Untitled")
-        with patch.object(tracker.time, "time", return_value=1100.0), \
-             patch.object(tracker.time, "monotonic", return_value=110.0):
+        with patch.object(tracker.time, "time", return_value=1020.0), \
+             patch.object(tracker.time, "monotonic", return_value=30.0):
             t._tick()
-        sid = t.session_id
-
-        with patch.object(tracker.time, "time", return_value=1120.0), \
-             patch.object(tracker.time, "monotonic", return_value=130.0):
+        short_sid = t.session_id
+        with patch.object(tracker.time, "time", return_value=1030.0), \
+             patch.object(tracker.time, "monotonic", return_value=40.0):
             t._close(preserve_resume_hint=False)
 
         self.assertIsNone(t.session_id)
         self.assertIsNone(t.resume_hint_project)
+        with closing(tracker.sqlite3.connect(self.db_path)) as conn:
+            self.assertIsNone(conn.execute("SELECT id FROM sessions WHERE id=?", (short_sid,)).fetchone())
+
+        with patch.object(tracker.time, "time", return_value=2000.0), \
+             patch.object(tracker.time, "monotonic", return_value=100.0):
+            t._start("Untitled")
+        with patch.object(tracker.time, "time", return_value=2100.0), \
+             patch.object(tracker.time, "monotonic", return_value=200.0):
+            t._tick()
+        long_sid = t.session_id
+        with patch.object(tracker.time, "time", return_value=2120.0), \
+             patch.object(tracker.time, "monotonic", return_value=220.0):
+            t._close(preserve_resume_hint=False)
 
         with closing(tracker.sqlite3.connect(self.db_path)) as conn:
-            row = conn.execute(
-                "SELECT id FROM sessions WHERE id=?", (sid,)
-            ).fetchone()
-        self.assertIsNone(row)
+            row = conn.execute("SELECT id, active_seconds FROM sessions WHERE id=?", (long_sid,)).fetchone()
+        self.assertIsNotNone(row)
+        self.assertGreaterEqual(row[1], 60.0)
 
     def test_close_preserves_untitled_with_resume_hint(self):
         t = tracker.Tracker(writer_lock=False)

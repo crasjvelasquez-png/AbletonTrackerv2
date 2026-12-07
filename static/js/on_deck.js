@@ -2,12 +2,21 @@
    The section lives inside #appDashboard but survives its re-renders (see render()). */
 window.OnDeck = (() => {
   const esc = value => escapeHtml(String(value ?? ''));
-  const state = { model: null, error: '', busy: false, menu: null, editing: false, swapKey: null, filter: '' };
+  const state = { model: null, error: '', busy: false, menu: null, editing: false, swapKey: null, filter: '', nextUp: null, liveKey: '' };
   let root = null;
   let menuTrigger = null;
 
   const localIso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const daysFromToday = days => { const d = new Date(); d.setDate(d.getDate() + days); return localIso(d); };
+  const liveSongKey = () => String(window.__liveSongKey || state.liveKey || '');
+
+  function syncLiveSongKey(key) {
+    const next = String(key || '');
+    if (next === state.liveKey) return;
+    state.liveKey = next;
+    if (!isBusy() && state.model?.mode === 'set') draw();
+  }
+
   const songRows = rows => (rows || []).map(([key, title, stage]) => ({ key, title, stage }));
 
   function mount() {
@@ -57,7 +66,9 @@ window.OnDeck = (() => {
       const data = await res.json().catch(() => ({}));
       if (data.deck) state.model = data.deck;
       if (!res.ok) { toast(data.error || 'That change did not save. Try again.'); return null; }
-      window.SongPlanner?.refresh();
+      window.SongPlanner?.refresh?.();
+      window.Lanes?.refresh?.();
+      window.Planner?.refresh?.();
       return data.deck;
     } catch (error) {
       console.error(error);
@@ -96,19 +107,33 @@ window.OnDeck = (() => {
     return `<div class="deck-head"><h3 class="section-title" id="onDeckHeading">On deck</h3>${actions ? `<div class="deck-actions">${actions}</div>` : ''}</div>`;
   }
 
+  function nextUpBanner() {
+    const next = state.nextUp;
+    if (!next || !next.key) return '';
+    const laneText = next.lane_label ? ` in ${esc(next.lane_label)}` : '';
+    return `<div class="deck-next-up" role="status">
+      <span class="deck-next-up-text">Up next${laneText}: <strong>${esc(next.title)}</strong></span>
+      <div class="deck-next-up-actions">
+        <button class="btn small is-primary" type="button" data-deck="promote-next" data-key="${esc(next.key)}">Move ${esc(next.title)} to Deck</button>
+        <button class="btn small subtle" type="button" data-deck="dismiss-next" aria-label="Dismiss next up suggestion">×</button>
+      </div>
+    </div>`;
+  }
+
   function setView(m) {
-    const inferred = (m.track_stages || []).findIndex(([stage]) => stage === m.inferred_stage);
     const stages = (m.track_stages || []).map(([stage, label], index) => {
       const cls = index < m.stage_index ? 'is-done' : index === m.stage_index ? 'is-current' : '';
-      const locked = index < inferred;
-      return `<li><button class="deck-stage ${cls}" type="button" data-deck="stage" data-stage="${esc(stage)}" ${index === m.stage_index ? 'aria-current="step"' : ''} ${locked ? `disabled title="Detected from your ${esc((m.track_stages[inferred] || [])[1] || '')} file"` : `title="Set stage to ${esc(label)}"`}><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
+      return `<li><button class="deck-stage ${cls}" type="button" data-deck="stage" data-stage="${esc(stage)}" ${index === m.stage_index ? 'aria-current="step"' : ''} title="Set stage to ${esc(label)}"><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
     }).join('');
     const tracked = m.seconds ? `${fmt.dur(m.seconds)} tracked on this song` : 'No tracked time yet';
+    const isLive = Boolean(m.key) && m.key === liveSongKey();
+    const liveBadge = isLive ? '<span class="live-song-badge">In Live</span>' : '';
     return `${head(`<button class="btn small" type="button" data-deck="change" aria-haspopup="dialog" aria-expanded="${state.menu === 'change'}">Change</button><button class="btn small is-primary" type="button" data-deck="open" title="Open ${esc(m.open_name || m.title)} in Live">Open in Live</button>`)}
       <p class="deck-title" title="${esc(m.title)}">${esc(m.display_title || m.title)}</p>
-      <p class="deck-meta">${tracked}</p>
+      <p class="deck-meta"><span>${tracked}</span>${liveBadge}</p>
       <ol class="deck-stages" aria-label="Stage">${stages}</ol>
-      <div class="deck-foot">${taskView(m)}${dueView(m)}</div>`;
+      <div class="deck-foot">${taskView(m)}${dueView(m)}</div>
+      ${nextUpBanner()}`;
   }
 
   function taskView(m) {
@@ -129,17 +154,19 @@ window.OnDeck = (() => {
 
   function dueView(m) {
     const secondary = m.due_source === 'legacy' ? `${esc(m.due_secondary)} · from planner` : esc(m.due_secondary);
-    return `<button class="deck-due${m.overdue ? ' is-overdue' : ''}" type="button" data-deck="due" aria-haspopup="dialog" aria-expanded="${state.menu === 'due'}" aria-label="${esc(m.due)}. Change due date"><strong>${esc(m.due_primary)}</strong><span>${secondary}</span></button>`;
+    const hint = m.due_hint ? `<span class="deck-due-hint">${esc(m.due_hint)}</span>` : '';
+    return `<div class="deck-due-wrap"><button class="deck-due${m.overdue ? ' is-overdue' : ''}" type="button" data-deck="due" aria-haspopup="dialog" aria-expanded="${state.menu === 'due'}" aria-label="${esc(m.due)}. Change due date"><strong>${esc(m.due_primary)}</strong><span>${secondary}</span></button>${hint}</div>`;
   }
 
   function emptyView(m) {
     const picks = songRows(m.suggestions);
     const all = songRows(m.all);
     if (!picks.length && !all.length) {
-      return `${head()}<p class="deck-hint">Songs appear here after you save a set in Live and work on it for a few minutes.</p>`;
+      return `${head()}${nextUpBanner()}<p class="deck-hint">Songs appear here after you save a set in Live and work on it for a few minutes.</p>`;
     }
     const rows = picks.map(song => `<li><button class="deck-pick" type="button" data-deck="pick" data-key="${esc(song.key)}" aria-label="Put ${esc(song.title)} On Deck. Stage: ${esc(song.stage)}"><span class="deck-pick-title">${esc(song.title)}</span><span class="deck-pick-stage">${esc(song.stage)}</span></button></li>`).join('');
     return `${head(all.length ? `<button class="btn small" type="button" data-deck="change" aria-haspopup="dialog" aria-expanded="${state.menu === 'change'}">All songs</button>` : '')}
+      ${nextUpBanner()}
       <p class="deck-hint">Pick the song you're finishing. Its stage, due date and next task stay here and in the menu bar.</p>
       ${rows ? `<ul class="deck-picks">${rows}</ul>` : ''}`;
   }
@@ -152,6 +179,7 @@ window.OnDeck = (() => {
         ${presets.map(([days, label]) => `<button class="deck-menu-item" type="button" data-deck="due-set" data-date="${daysFromToday(days)}">${label}<small>${esc(new Date(daysFromToday(days) + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</small></button>`).join('')}
         <label class="deck-menu-date">On a date<input type="date" id="deckDueInput" value="${esc(m.due_value || '')}" min="${localIso(new Date())}"></label>
         ${m.due_source === 'song' ? '<hr><button class="deck-menu-item" type="button" data-deck="due-set" data-date="">Clear due date</button>' : ''}
+        ${m.due_hint ? `<p class="deck-menu-note">${esc(m.due_hint)}</p>` : ''}
         ${m.due_source === 'legacy' ? '<p class="deck-menu-note">This date comes from the older project planner. Set a date here to replace it.</p>' : ''}
       </div>`;
     }
@@ -222,12 +250,12 @@ window.OnDeck = (() => {
     else if (kind === 'change' || kind === 'due') { state.menu === kind ? closeMenu() : openMenu(kind, button); }
     else if (kind === 'pick') {
       if (m.mode === 'set' && button.dataset.key !== m.key) { state.swapKey = button.dataset.key; draw(); root.querySelector('[data-deck="swap"]')?.focus(); return; }
-      state.menu = null;
+      state.menu = null; state.nextUp = null;
       const deck = await act({ action: 'pick', key: button.dataset.key });
       if (deck) { toast(`${deck.display_title || deck.title} is On Deck`); root.querySelector('[data-deck="open"]')?.focus(); }
     }
     else if (kind === 'swap') {
-      const key = state.swapKey; state.menu = null; state.swapKey = null;
+      const key = state.swapKey; state.menu = null; state.swapKey = null; state.nextUp = null;
       const deck = await act({ action: 'pick', key, snooze_days: Number(button.dataset.days) });
       if (deck) { toast(`${deck.display_title || deck.title} is On Deck`); root.querySelector('[data-deck="open"]')?.focus(); }
     }
@@ -259,8 +287,49 @@ window.OnDeck = (() => {
     else if (kind === 'release') {
       closeMenu({ focus: false });
       const ok = await confirmDialog({ title: 'Mark as released?', body: `<p>“${esc(m.display_title || m.title)}” leaves On Deck and stops appearing in suggestions. Its tracked time is kept.</p>`, confirmLabel: 'Mark released' });
-      if (ok && await act({ action: 'stage', key: m.key, stage: 'released' })) toast(`${m.display_title || m.title} is released`);
-      else root.querySelector('[data-deck="change"]')?.focus();
+      if (ok) {
+        const deck = await act({ action: 'stage', key: m.key, stage: 'released' });
+        if (deck) {
+          state.nextUp = deck.next_up || null;
+          draw();
+          toast(`${m.display_title || m.title} is released`);
+        }
+      } else {
+        root.querySelector('[data-deck="change"]')?.focus();
+      }
+    }
+    else if (kind === 'promote-next') {
+      const next = state.nextUp;
+      const nextKey = button.dataset.key || next?.key;
+      if (!nextKey || state.busy) return;
+      state.busy = true;
+      button.disabled = true;
+      try {
+        const res = await fetch('/api/lanes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'deck', key: nextKey }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error || data.ok === false) {
+          toast(data.error || 'Could not move song to Deck.');
+          return;
+        }
+        state.nextUp = null;
+        toast(`Moved ${next?.title || 'song'} to Deck`);
+        await window.Lanes?.refresh?.({ force: true });
+        window.Planner?.refresh?.();
+      } catch (error) {
+        console.error(error);
+        toast('The dashboard server is not responding. Your change was not saved.');
+      } finally {
+        state.busy = false;
+        await refresh();
+      }
+    }
+    else if (kind === 'dismiss-next') {
+      state.nextUp = null;
+      draw();
     }
   }
 
@@ -328,5 +397,5 @@ window.OnDeck = (() => {
   setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
   mount();
 
-  return { mount, refresh, isBusy };
+  return { mount, refresh, isBusy, syncLiveSongKey };
 })();

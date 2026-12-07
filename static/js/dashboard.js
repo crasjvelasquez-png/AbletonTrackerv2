@@ -7,7 +7,14 @@ window.DashboardExtras = (() => {
     const value = Math.max(0, Math.floor(Number(seconds) || 0));
     return `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor(value / 60) % 60).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
   };
-  const isEditing = () => !!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#onDeck .deck-menu') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const isEditing = () => !!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#onDeck .deck-menu,#lanes .lanes-picker') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const isDashboardInteracting = () => {
+    if (isEditing()) return true;
+    const active = document.activeElement;
+    const dash = $('appDashboard');
+    if (!active || !dash || !dash.contains(active)) return false;
+    return !!active.closest('#yearActivity, #weeklyReview, .weekly-quest, details, #onDeck, #lanes, button, a, summary, input, select, textarea, [tabindex]');
+  };
 
   document.body.insertAdjacentHTML('beforeend', `
     <dialog class="warm-dialog command-dialog" id="commandDialog" aria-labelledby="commandTitle">
@@ -39,6 +46,37 @@ window.DashboardExtras = (() => {
   const showCommands = wireDialog('commandDialog', 'commandClose');
   $('commandDialog').addEventListener('close', () => $('commandSearch').setAttribute('aria-expanded','false'));
 
+  async function openInLive({ songKey = '', projectName = '', button = null, label = '' } = {}) {
+    const prev = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = 'Opening…'; }
+    try {
+      const payload = songKey && !(typeof isUntitled === 'function' && isUntitled(projectName))
+        ? { song_key: songKey }
+        : { project_name: projectName };
+      const res = await fetch('/api/open-project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error || data.ok === false) {
+        toast(data.error || 'Could not open in Live');
+        return false;
+      }
+      toast(`Opening ${label || projectName || 'project'} in Live`);
+      return true;
+    } catch (error) {
+      console.error(error);
+      toast('The dashboard server is not responding.');
+      return false;
+    } finally {
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = prev;
+      }
+    }
+  }
+
   function commands() {
     const actions = [
       { name: 'Dashboard', type: 'Page', run: () => setActiveView('dashboard') },
@@ -49,13 +87,36 @@ window.DashboardExtras = (() => {
       { name: 'Recent sessions', type: 'View', run: async () => { await setActiveView('dashboard'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
       { name: 'Switch theme', type: 'Action', run: toggleTheme },
     ];
-    return [...(state.data?.projects || []).map(project => ({ name: project.project_name, type: 'Project', run: () => openProject(project.project_name) })), ...actions];
+    return [
+      ...(state.data?.projects || []).map(project => ({
+        name: project.project_name,
+        displayName: project.display_name || project.project_name,
+        songKey: project.song_key || '',
+        type: 'Project',
+        run: () => openProject(project.project_name),
+        openLive: () => openInLive({
+          songKey: project.song_key || '',
+          projectName: project.project_name,
+          label: project.display_name || project.project_name,
+        }),
+      })),
+      ...actions,
+    ];
   }
   function renderCommands() {
     const query = $('commandSearch').value.trim().toLocaleLowerCase();
-    state.commands = commands().filter(command => command.name.toLocaleLowerCase().includes(query));
+    state.commands = commands().filter(command => `${command.name} ${command.displayName || ''}`.toLocaleLowerCase().includes(query));
     state.selection = Math.min(Math.max(state.selection, 0), Math.max(0, state.commands.length - 1));
-    $('commandResults').innerHTML = state.commands.length ? state.commands.map((command, i) => `<button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${i === state.selection}" data-command-index="${i}"><span>${escape(command.name)}</span><small>${command.type}</small></button>`).join('') : '<p class="project-hint" role="status">No results. Try another project or action.</p>';
+    $('commandResults').innerHTML = state.commands.length ? state.commands.map((command, i) => {
+      const selected = i === state.selection;
+      if (command.type === 'Project') {
+        return `<div class="command-result-row${selected ? ' is-selected' : ''}" id="commandOption${i}" role="option" aria-selected="${selected}">
+          <button type="button" class="command-result" tabindex="-1" data-command-index="${i}"><span>${escape(command.displayName || command.name)}</span><small>${command.type}</small></button>
+          <button type="button" class="btn small command-live-btn" tabindex="-1" data-command-live="${i}" aria-label="Open ${escape(command.displayName || command.name)} in Live">Open in Live</button>
+        </div>`;
+      }
+      return `<button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.name)}</span><small>${command.type}</small></button>`;
+    }).join('') : '<p class="project-hint" role="status">No results. Try another project or action.</p>';
     const input = $('commandSearch');
     input.setAttribute('aria-expanded', 'true');
     if (state.commands.length) input.setAttribute('aria-activedescendant', `commandOption${state.selection}`);
@@ -80,6 +141,15 @@ window.DashboardExtras = (() => {
     } else if (event.key === 'Enter') { event.preventDefault(); runCommand(state.selection); }
   };
   $('commandResults').onclick = event => {
+    const liveBtn = event.target.closest('[data-command-live]');
+    if (liveBtn) {
+      const command = state.commands[Number(liveBtn.dataset.commandLive)];
+      if (command?.openLive) {
+        $('commandDialog').close();
+        setTimeout(() => command.openLive().catch(error => toast(error.message)), 0);
+      }
+      return;
+    }
     const option = event.target.closest('[data-command-index]');
     if (option) runCommand(Number(option.dataset.commandIndex));
   };
@@ -113,15 +183,25 @@ window.DashboardExtras = (() => {
       if (request.signal.aborted || !$('projectDialog').open) return;
       const sessions = [...report.sessions].reverse();
       const project = state.data?.projects.find(p => p.project_name === name);
+      const songKey = project?.song_key || '';
+      const displayLabel = project?.display_name || name;
       const first = sessions.at(-1)?.date;
       const last = sessions[0]?.date;
       const url = `/api/project-report/download?project=${encodeURIComponent(name)}`;
       $('projectContent').innerHTML = `
         <dl class="project-metrics"><div><dt>Total recorded</dt><dd>${fmt.dur(report.total_duration_seconds)}</dd></div><div><dt>Session entries</dt><dd>${report.session_count}</dd></div><div><dt>Category</dt><dd>${escape(project?.category_label || 'Uncategorized')}</dd></div></dl>
         <p class="project-hint">${first ? `${escape(first)} to ${escape(last)} · nearby sessions grouped using your tracking settings.` : 'No recorded sessions for this project.'}</p>
-        <div class="project-controls"><a class="btn small" href="${url}&format=csv" download>Export CSV</a><a class="btn small" href="${url}&format=text" download>Export text</a></div>
+        <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey ? '<button class="btn small" id="projectViewPlanner" type="button">View in Planner</button>' : ''}<a class="btn small" href="${url}&format=csv" download>Export CSV</a><a class="btn small" href="${url}&format=text" download>Export text</a></div>
         <div class="project-controls"><label>From date<input id="projectFrom" type="date" aria-label="Project history from date"></label><label>To date<input id="projectTo" type="date" aria-label="Project history to date"></label><button class="btn small" id="projectReset" type="button">Reset dates</button></div>
         <p class="project-hint" id="projectHistoryCount" role="status"></p><ol class="project-history" id="projectHistory"></ol>`;
+      $('projectOpenLive').onclick = () => openInLive({ songKey, projectName: name, button: $('projectOpenLive'), label: displayLabel });
+      const plannerBtn = $('projectViewPlanner');
+      if (plannerBtn) {
+        plannerBtn.onclick = () => {
+          $('projectDialog').close();
+          setTimeout(() => { window.Planner?.open?.(songKey); setActiveView('planner'); }, 0);
+        };
+      }
       function history() {
         const from = $('projectFrom').value; const to = $('projectTo').value;
         const visible = sessions.filter(session => (!from || session.date >= from) && (!to || session.date <= to));
@@ -233,7 +313,7 @@ window.DashboardExtras = (() => {
     acceptData(data);
     const root = $('appDashboard');
     root.querySelectorAll('.overview-disclosure').forEach((section,index) => {
-      const key = `existing-${index}`;
+      const key = section.id || `existing-${index}`;
       if (state.openSections.has(key)) section.open = true;
       section.addEventListener('toggle', () => section.open ? state.openSections.add(key) : state.openSections.delete(key));
     });
@@ -268,26 +348,32 @@ window.DashboardExtras = (() => {
   });
 
   // Existing dialogs share the same keyboard containment and restore their trigger.
-  let legacyOrigin = null; let legacyOpen = false;
+  let legacyOrigin = null; let activeLegacyEl = null;
   document.addEventListener('click', event => { if (!legacy()) state.trigger = event.target.closest('button,a,summary,[tabindex="0"]') || document.activeElement; }, true);
   document.addEventListener('keydown', event => { if (!legacy() && (event.key === 'Enter' || event.key === ' ')) state.trigger = document.activeElement; }, true);
-  const legacy = () => [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1);
+  const legacy = () => [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1) || null;
   const observer = new MutationObserver(records => {
     if (!records.some(record => record.type === 'childList' || record.attributeName === 'class')) return;
-    const open = !!legacy();
-    if (open === legacyOpen) return;
-    if (open) legacyOrigin = state.trigger;
-    document.querySelector('.page').inert = open;
-    document.querySelector('header').inert = open;
-    // Detail dialogs live inside .page, so inert only their siblings.
-    if (open && legacy().closest('.page')) {
-      document.querySelector('.page').inert = false;
-      document.querySelectorAll('.intro,.mark,#appSettings,#appDashboard > :not(.detail-modal-backdrop)').forEach(el => { el.inert = true; });
+    const current = legacy();
+    if (current === activeLegacyEl) return;
+    if (!activeLegacyEl && current) legacyOrigin = state.trigger;
+    const pageEl = document.querySelector('.page');
+    const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appPlanner,#appDashboard > :not(.detail-modal-backdrop)');
+    if (current && pageEl && current.closest('.page')) {
+      [...document.body.children].forEach(el => { el.inert = el !== pageEl; });
+      pageEl.inert = false;
+      subEls.forEach(el => { el.inert = true; });
+    } else if (current) {
+      [...document.body.children].forEach(el => { el.inert = el !== current; });
+      current.inert = false;
+      subEls.forEach(el => { el.inert = false; });
     } else {
-      document.querySelectorAll('.intro,.mark,#appSettings,#appDashboard > :not(.detail-modal-backdrop)').forEach(el => { el.inert = false; });
+      [...document.body.children].forEach(el => { el.inert = false; });
+      subEls.forEach(el => { el.inert = false; });
     }
-    legacyOpen = open;
-    if (!open) { focusBack(legacyOrigin); lastETag = null; }
+    const wasOpen = Boolean(activeLegacyEl);
+    activeLegacyEl = current;
+    if (wasOpen && !current) { focusBack(legacyOrigin); lastETag = null; }
   });
   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class'],childList:true});
   document.addEventListener('keydown', event => {
@@ -299,5 +385,5 @@ window.DashboardExtras = (() => {
     else if (!event.shiftKey && (document.activeElement === last || !legacy().contains(document.activeElement))) { event.preventDefault(); first.focus(); }
   });
   setInterval(refreshStatus,1000);
-  return {render,acceptData,isEditing,refreshStatus,openProject,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
+  return {render,acceptData,isEditing,isDashboardInteracting,refreshStatus,openProject,openInLive,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
 })();

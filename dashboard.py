@@ -2,6 +2,7 @@
 """Ableton Tracker Dashboard — local web server."""
 
 import os
+import re
 import subprocess
 import sqlite3
 import planner
@@ -1813,6 +1814,7 @@ def get_stats(month_value: str = "", recent_before: float | None = None) -> dict
                 project["is_live_project"] = bool(
                     live and project["project_name"] == live["project_name"]
                 )
+                project["song_key"] = songs.song_key(project["project_name"])
                 project_rows.append(project)
 
             recent_rows = []
@@ -1862,6 +1864,23 @@ def get_stats(month_value: str = "", recent_before: float | None = None) -> dict
                     }
                 )
 
+            planner_overdue_todos = 0
+            planner_due_today_todos = 0
+            try:
+                today_iso = today.isoformat()
+                row_counts = conn.execute(
+                    """SELECT
+                           SUM(CASE WHEN due_date != '' AND due_date < ? THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN due_date = ? THEN 1 ELSE 0 END)
+                       FROM song_tasks WHERE done_at IS NULL""",
+                    (today_iso, today_iso),
+                ).fetchone()
+                if row_counts:
+                    planner_overdue_todos = int(row_counts[0] or 0)
+                    planner_due_today_todos = int(row_counts[1] or 0)
+            except sqlite3.OperationalError:
+                pass
+
             return {
                 "summary": {
                     "total_seconds":  total_s,
@@ -1886,6 +1905,9 @@ def get_stats(month_value: str = "", recent_before: float | None = None) -> dict
                     "streak_days":    streak,
                     "production_run": production_run,
                     "live_project":   live["project_name"] if live else None,
+                    "live_song_key":  songs.song_key(live["project_name"]) if live and live["project_name"] else "",
+                    "planner_overdue_todos": planner_overdue_todos,
+                    "planner_due_today_todos": planner_due_today_todos,
                     "live_session_start_time": live_start_time,
                     "live_session_duration_seconds": live_duration_seconds,
                     "live_session_recorded_seconds": max(float(live["active_seconds"] or 0), 0) if live else 0,
@@ -1924,16 +1946,26 @@ def get_stats(month_value: str = "", recent_before: float | None = None) -> dict
 #  HTML template
 # ─────────────────────────────────────────────────────────────
 
+_STATIC_ASSET_RE = re.compile(r'"(/static/([^"?]+))(?:\?[^"]*)?"')
+
+
 def _load_html() -> str:
     if TEMPLATE_PATH.exists():
         html = TEMPLATE_PATH.read_text(encoding="utf-8")
-        # Static files are cached for an hour. Version the local assets so a
-        # source update cannot mix a fresh template with stale CSS/JavaScript.
-        for asset in ("js/settings.js", "js/dashboard.js", "css/dashboard.css"):
-            path = STATIC_DIR / asset
+        # Static files are cached for an hour. Version every local asset by mtime so
+        # source updates never mix a fresh template with stale CSS/JavaScript.
+        def _version_asset(match: re.Match) -> str:
+            rel = match.group(2)
+            path = (STATIC_DIR / rel).resolve()
+            try:
+                path.relative_to(STATIC_DIR.resolve())
+            except ValueError:
+                return match.group(0)
             if path.is_file():
-                html = html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={path.stat().st_mtime_ns}"')
-        return html
+                return f'"/static/{rel}?v={path.stat().st_mtime_ns}"'
+            return match.group(0)
+
+        return _STATIC_ASSET_RE.sub(_version_asset, html)
     raise FileNotFoundError(f"Dashboard template missing: {TEMPLATE_PATH}")
 
 
@@ -1980,10 +2012,15 @@ def on_deck_action(payload: dict) -> dict:
     deck = songs.current_deck(songs.load_songs(DB_PATH))
     if not deck or deck["key"] != key:
         raise OnDeckConflict("On Deck changed in another window. Showing the current song.")
+    next_up = None
     if action == "snooze":
-        songs.snooze_deck(DB_PATH, payload["days"])
+        songs.snooze_deck(DB_PATH, payload["days"], key=key)
     elif action == "stage":
-        songs.set_stage(DB_PATH, key, str(payload.get("stage") or ""))
+        new_stage = str(payload.get("stage") or "")
+        prev_lane = deck.get("lane") if new_stage == "released" else None
+        songs.set_stage(DB_PATH, key, new_stage)
+        if prev_lane:
+            next_up = songs.lane_next_up(DB_PATH, prev_lane)
     elif action == "due":
         songs.set_due_date(DB_PATH, key, str(payload.get("date") or ""))
     elif action == "task":
@@ -1992,7 +2029,10 @@ def on_deck_action(payload: dict) -> dict:
         songs.complete_next_task(DB_PATH, key)
     elif action == "open":
         open_project(resolve_song_path(DB_PATH, deck, resolver=resolve_project_path), find_ableton_app())
-    return get_on_deck()
+    result = get_on_deck()
+    if next_up:
+        result["next_up"] = next_up
+    return result
 
 
 def get_lanes(now: float | None = None) -> dict:
@@ -2057,7 +2097,7 @@ def get_song_planner_list(query: str = "", now: float | None = None) -> dict:
                 "open_tasks": counts.get(song["key"], 0),
             }
         )
-        if len(items) >= 50:
+        if not needle and len(items) >= 500:
             break
     return {"query": q, "songs": items}
 
@@ -2072,6 +2112,7 @@ def get_song_planner_song(key: str, now: float | None = None) -> dict:
     due = songs._effective_due(song)
     own_due = songs._parse_date(song["due_date"])
     disp = songs.deck_display(song, today)
+    _, due_hint = songs.propose_due_date(all_songs, song, today)
     return {
         "song": {
             "key": song["key"],
@@ -2083,10 +2124,12 @@ def get_song_planner_song(key: str, now: float | None = None) -> dict:
             "due_value": due.isoformat() if due else "",
             "due_source": "song" if own_due else "legacy" if due else "",
             "due": disp["due"],
+            "due_hint": due_hint,
             "overdue": disp["overdue"],
             "on_deck": bool(song["on_deck"]),
             "settled": bool(song["settled"]),
             "seconds": song["seconds"],
+            "open_name": song["open_name"],
         },
         "tasks": songs.list_song_tasks(DB_PATH, key, now=now),
     }
@@ -2145,7 +2188,8 @@ def get_planner(key=None, contact=None, now: float | None = None) -> dict:
 
 
 PLANNER_ACTIONS = ("hold", "resume", "priority", "notes", "due", "stage", "todo_add", "todo_update", "todo_delete",
-                   "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open", "rename")
+                   "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open", "rename",
+                   "merge", "unalias")
 
 
 def _planner_project(key: str, now) -> dict:
@@ -2172,7 +2216,28 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
     elif action == "due":
         planner.set_due(DB_PATH, key, payload.get("date"), now=now)
     elif action == "stage":
-        planner.set_stage(DB_PATH, key, payload.get("stage"), now=now)
+        new_stage = payload.get("stage")
+        prev_lane = None
+        if new_stage == "released":
+            existing = next((s for s in songs.load_songs(DB_PATH, now=now) if s["key"] == key), None)
+            prev_lane = existing.get("lane") if existing else None
+        planner.set_stage(DB_PATH, key, new_stage, now=now)
+        resp = _planner_project(key, now)
+        if prev_lane:
+            next_up = songs.lane_next_up(DB_PATH, prev_lane, now=now)
+            if next_up:
+                resp["next_up"] = next_up
+        return resp
+    elif action == "merge":
+        target_key = planner._key(payload.get("target_key"))
+        merged_key = planner.merge(DB_PATH, key, target_key, now=now)
+        return {**_planner_project(merged_key, now), "merged_into": merged_key}
+    elif action == "unalias":
+        file_name = str(payload.get("file_name") or "")
+        planner.unalias(DB_PATH, file_name, now=now)
+        if key and key in planner.known_song_keys(DB_PATH, now=now):
+            return _planner_project(key, now)
+        return _planner_overview(now)
     elif action == "list":
         planner.set_list(DB_PATH, key, payload.get("value"), now=now)
     elif action == "rename":
@@ -2642,6 +2707,34 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self._json({"ok": True, **planner_action(payload)})
             except (ValueError, LookupError, RuntimeError, OSError, subprocess.TimeoutExpired, sqlite3.Error, OverflowError) as exc:
+                self._json({"error": str(exc)}, status=400)
+        elif self.path == "/api/open-project":
+            try:
+                payload = self._request_json()
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._json({"error": "invalid json"}, status=400)
+                return
+            if not isinstance(payload, dict):
+                self._json({"error": "request body is required"}, status=400)
+                return
+            try:
+                song_key_val = str(payload.get("song_key") or "").strip()
+                project_name = str(payload.get("project_name") or "").strip()
+                if song_key_val:
+                    song = songs._find(songs.load_songs(DB_PATH), song_key_val)
+                    resolved = resolve_song_path(DB_PATH, song, resolver=resolve_project_path)
+                elif project_name:
+                    all_songs = songs.load_songs(DB_PATH)
+                    matched = next((s for s in all_songs if s["key"] == songs.song_key(project_name)), None)
+                    if matched is not None:
+                        resolved = resolve_song_path(DB_PATH, matched, resolver=resolve_project_path)
+                    else:
+                        resolved = resolve_project_path(DB_PATH, project_name)
+                else:
+                    raise ValueError("Provide a song or project name to open")
+                open_project(resolved, find_ableton_app())
+                self._json({"ok": True, "opened": str(resolved)})
+            except (ValueError, LookupError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 self._json({"error": str(exc)}, status=400)
         elif self.path == "/api/app-settings":
             try:

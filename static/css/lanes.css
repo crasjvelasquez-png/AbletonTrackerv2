@@ -243,6 +243,20 @@
   color: var(--ink-4);
 }
 
+.lanes-deck-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.lanes-live-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .lanes-task-label {
   font-weight: 600;
   color: var(--ink-3);
@@ -464,6 +478,11 @@
   font-size: 14px;
 }
 .lanes-picker-input::placeholder { color: var(--ink-4); }
+.lanes-picker-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-bottom-color: var(--accent);
+}
 .lanes-card .lanes-picker-input:focus-visible { outline: none; }
 .lanes-picker-list {
   list-style: none;

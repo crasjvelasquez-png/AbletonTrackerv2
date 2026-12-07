@@ -191,7 +191,7 @@ def _group(song: dict, plan: dict, todo_open: int, days_idle: int, today: date, 
     if (plan["list_override"] != "active" and plan["priority"] == 0 and not on_hold and plan["notes"] == ""
             and todo_open == 0 and not songs._parse_date(song["due_date"]) and days_idle > AUTO_ARCHIVE_DAYS
             and not song["on_deck"] and not in_lane):
-        return "archive"
+        return "dormant"
     return "on_hold" if on_hold and not _hold_expired(plan, today) else "active"
 
 
@@ -288,7 +288,7 @@ def get_overview(db_path, now: float | None = None) -> dict:
     now = time.time() if now is None else now
     today, ctx, all_songs, projects, by_key = _build(db_path, now)
     agenda = _agenda(ctx, by_key, today)
-    counted = {p["key"] for p in projects if p["group"] != "archive" and p["effective_status"] != "on_hold"}
+    counted = {p["key"] for p in projects if p["group"] not in ("archive", "dormant") and p["effective_status"] != "on_hold"}
     deck = songs.current_deck(all_songs)
     link_counts: dict[int, int] = {}
     for contact_id, _key_ in ctx["links"]:
@@ -300,8 +300,12 @@ def get_overview(db_path, now: float | None = None) -> dict:
         "counts": {
             "active": sum(1 for p in projects if p["group"] == "active"),
             "on_hold": sum(1 for p in projects if p["group"] == "on_hold"),
+            "dormant": sum(1 for p in projects if p["group"] == "dormant"),
+            "released": sum(1 for p in projects if p["group"] == "archive"),
             "overdue_todos": sum(1 for a in agenda if a["overdue"] and (not a["song_key"] or a["song_key"] not in by_key
                                                                          or a["song_key"] in counted)),
+            "due_today_todos": sum(1 for a in agenda if a["bucket"] == "today" and (not a["song_key"] or a["song_key"] not in by_key
+                                                                                    or a["song_key"] in counted)),
             "overdue_projects": sum(1 for p in projects if p["key"] in counted and p["overdue"]),
         },
         "deck": {"key": deck["key"], "title": songs.song_title(deck),
@@ -324,10 +328,14 @@ def get_project(db_path, key: str, now: float | None = None) -> dict:
     own_due = songs._parse_date(song["due_date"])
     linked = sorted((ctx["contacts"][cid] for cid, k in ctx["links"] if k == key and cid in ctx["contacts"]),
                     key=lambda c: (c["name"].casefold(), c["id"]))
+    _, due_hint = songs.propose_due_date(all_songs, song, today)
     return {
         "project": {**project, "notes": plan.get("notes", ""), "next_task": song["next_task"], "seconds": song["seconds"],
                     "inferred_stage": song["inferred_stage"], "list_override": plan.get("list_override", ""),
-                    "due_source": "song" if own_due else "legacy" if project["due_value"] else ""},
+                    "due_source": "song" if own_due else "legacy" if project["due_value"] else "",
+                    "due_hint": due_hint,
+                    "files": [{"name": f["name"], "seconds": f["seconds"], "last_seen": f["last_seen"],
+                               "aliased": bool(f.get("aliased"))} for f in song["files"]]},
         "todos": songs.list_song_tasks(db_path, key, now=now),
         "people": [{k: c[k] for k in ("id", "name", "role", "email", "phone")} for c in linked],
         "contacts_all": sorted(({k: c[k] for k in ("id", "name", "role")} for c in ctx["contacts"].values()),
@@ -438,10 +446,18 @@ def set_stage(db_path, key: str, stage, now: float | None = None) -> None:
     now = time.time() if now is None else now
     if not isinstance(stage, str) or stage not in songs.STAGE_RANK:
         raise ValueError(f"Unknown stage: {stage}")
-    song = _require_song(db_path, key, now)
-    if songs.STAGE_RANK[stage] < songs.STAGE_RANK[song["inferred_stage"]]:
-        raise ValueError("That stage is detected from your files")
+    _require_song(db_path, key, now)
     songs.set_stage(db_path, key, stage, now=now)
+
+
+def merge(db_path, source_key: str, target_key: str, now: float | None = None) -> str:
+    now = time.time() if now is None else now
+    return songs.merge_songs(db_path, source_key, target_key, now=now)
+
+
+def unalias(db_path, file_name: str, now: float | None = None) -> bool:
+    now = time.time() if now is None else now
+    return songs.unalias_file(db_path, file_name, now=now)
 
 
 def set_due(db_path, key: str, value, now: float | None = None) -> None:

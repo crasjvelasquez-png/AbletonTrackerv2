@@ -834,7 +834,7 @@ class PanelTests(unittest.TestCase):
         self.assertTrue(self.panel.deck_title_button.primary)
         self.assertFalse(self.panel.deck_check_button.isHidden())
         self.assertEqual(self.panel.deck_next_button.title(), "Tame vocals")
-        self.assertEqual(self.panel.stats_label.stringValue(), "Today 1h 20m \u00b7 Week 6h")
+        self.assertEqual(self.panel.stats_label.stringValue(), "Today 1h 20m \u00b7 Week 6h \u00b7 4 days streak")
         self.assertEqual(self.panel.tracker_button.title(), "Open Tracker")
         self.assertTrue(self.panel.tracker_button.primary)
         self.assertEqual(self.panel.more_button.title(), "\u22ef")

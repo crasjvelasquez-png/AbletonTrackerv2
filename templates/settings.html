@@ -1,15 +1,15 @@
 <div class="settings-shell" data-settings-root>
   <div class="settings-layout">
-    <nav class="settings-sidebar" data-settings-sidebar>
-      <button class="settings-nav-tab is-active" type="button" data-tab-target="general">General</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="appearance">Appearance</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="projects">Projects &amp; Categories</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="advanced">Advanced</button>
+    <nav class="settings-sidebar" data-settings-sidebar role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+      <button class="settings-nav-tab is-active" type="button" role="tab" aria-selected="true" id="settingsTabGeneral" aria-controls="settingsPaneGeneral" data-tab-target="general">General</button>
+      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabAppearance" aria-controls="settingsPaneAppearance" data-tab-target="appearance">Appearance</button>
+      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabProjects" aria-controls="settingsPaneProjects" data-tab-target="projects">Projects &amp; Categories</button>
+      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabAdvanced" aria-controls="settingsPaneAdvanced" data-tab-target="advanced">Advanced</button>
     </nav>
     <div class="settings-content">
 
       <!-- ─────────────────────────────  GENERAL TAB  ───────────────────────────── -->
-      <div class="settings-pane is-active" data-tab-pane="general">
+      <div class="settings-pane is-active" data-tab-pane="general" role="tabpanel" id="settingsPaneGeneral" aria-labelledby="settingsTabGeneral">
         <!-- GOALS -->
         <section class="chart-card settings-card" data-settings-section="goals">
           <div class="section-head">
@@ -93,7 +93,7 @@
       </div>
 
       <!-- ───────────────────────────  APPEARANCE TAB  ────────────────────────── -->
-      <div class="settings-pane" data-tab-pane="appearance">
+      <div class="settings-pane" data-tab-pane="appearance" role="tabpanel" id="settingsPaneAppearance" aria-labelledby="settingsTabAppearance">
         <section class="chart-card settings-card" data-settings-section="appearance">
           <div class="section-head">
             <h3 class="section-title">Theme</h3>
@@ -134,7 +134,7 @@
       </div>
 
       <!-- ───────────────────────  PROJECTS & CATEGORIES TAB  ───────────────────── -->
-      <div class="settings-pane" data-tab-pane="projects">
+      <div class="settings-pane" data-tab-pane="projects" role="tabpanel" id="settingsPaneProjects" aria-labelledby="settingsTabProjects">
         <section class="chart-card settings-card" data-settings-section="project-folders">
           <div class="section-head">
             <h3 class="section-title">Open Project</h3>
@@ -210,7 +210,7 @@
 
       </div>
       <!-- ─────────────────────────  ADVANCED TAB  ──────────────────────── -->
-      <div class="settings-pane" data-tab-pane="advanced">
+      <div class="settings-pane" data-tab-pane="advanced" role="tabpanel" id="settingsPaneAdvanced" aria-labelledby="settingsTabAdvanced">
         <section class="chart-card settings-card" data-settings-section="data">
           <div class="section-head">
             <h3 class="section-title">Data</h3>

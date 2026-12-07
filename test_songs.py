@@ -137,7 +137,7 @@ class StageTests(SongTestCase):
         self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["stage"], "recording")
         neighbors = self.by_title("Neighbors - Zenny - Mixing")
         songs.set_stage(self.db, neighbors["key"], "production", now=NOW)
-        self.assertEqual(self.by_title("Neighbors - Zenny - Mixing")["stage"], "mixing")
+        self.assertEqual(self.by_title("Neighbors - Zenny - Mixing")["stage"], "production")
         with self.assertRaises(ValueError):
             songs.set_stage(self.db, prince["key"], "vibing", now=NOW)
 
@@ -152,11 +152,14 @@ class StageTests(SongTestCase):
         self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW)))
 
     def test_open_target_follows_stage(self):
-        self.add("Fall this way - Zenny - Mixing", 10, 2)
-        self.add("Fall this way - Zenny", 1, 1)
+        self.add("Fall this way - Zenny", 10, 1)
+        self.add("Fall this way - Zenny - Mixing", 2, 2)
         self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny - Mixing")
-        self.add("Fall this way - Zenny - Master", 5, 1)
+        self.add("Fall this way - Zenny - Master", 1, 1)
         self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny - Master")
+        # Editing the main arrangement set more recently than the older master file opens the newer file.
+        self.add("Fall this way - Zenny", 0, 1)
+        self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny")
 
 
 class DeckTests(SongTestCase):
@@ -523,7 +526,7 @@ class LanesTests(SongTestCase):
         self.assertEqual([(l["key"], l["label"]) for l in model["lanes"]],
                          [("produce", "Produce"), ("mix", "Mix"), ("master", "Master")])
         self.assertTrue(all(l["deck"] is None and l["queue"] == [] for l in model["lanes"]))
-        self.assertEqual(len(model["available"]), 40)
+        self.assertEqual(len(model["available"]), 50)
         self.assertEqual(
             model["available"][0],
             {"key": self.prince, "title": "April 2026 - Prince - 130 bpm Emaj", "stage": "Production"},
@@ -617,16 +620,16 @@ class LanesTests(SongTestCase):
         self.assertEqual(songs.lanes_model(self.db, now=NOW + 6)["now_lane"], "mix")
         self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 6))["key"], self.neighbors)
 
-        # Focusing "master" when master has no deck leaves legacy On Deck untouched (still neighbors).
+        # Focusing "master" when master has no deck clears On Deck so every surface agrees it is empty.
         songs.set_now_lane(self.db, "master", now=NOW + 7)
         self.assertEqual(songs.lanes_model(self.db, now=NOW + 7)["now_lane"], "master")
-        self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 7))["key"], self.neighbors)
+        self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW + 7)))
 
-        # Focusing "produce", then removing produce's deck leaves legacy On Deck untouched (neighbors).
+        # Focusing "produce", then removing produce's deck clears On Deck too.
         songs.set_now_lane(self.db, "produce", now=NOW + 8)
         self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 8))["key"], self.prince)
         songs.assign_lane(self.db, self.prince, None, now=NOW + 9)
-        self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 9))["key"], self.prince)
+        self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW + 9)))
 
     def test_move_in_lane_reorders_queue_and_validates(self):
         songs.assign_lane(self.db, self.prince, "produce", now=NOW + 1)

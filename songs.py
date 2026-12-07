@@ -32,13 +32,13 @@ MAX_SONG_NAME = 120
 # Live dialogs and empty sets that the window-title parser reports as projects.
 NOISE_NAMES = {"", "save", "menu", "message manager_popup", "input config", "save synplant patch", "bounce..."}
 
-_MASTER = re.compile(r"\bmaster(ing)?\b", re.IGNORECASE)
-_MIX = re.compile(r"\bmix(ing)?\b", re.IGNORECASE)
+_MASTER = re.compile(r"(?<=\S)[\s\-–_]+master(ing)?\b", re.IGNORECASE)
+_MIX = re.compile(r"(?<=\S)[\s\-–_]+mix(ing)?\b", re.IGNORECASE)
 _TRAILING = (
-    re.compile(r"\s*\[[^\]]*\]$"),                       # Live backup timestamps
-    re.compile(r"\s+\d{1,2}\.\d{1,2}(\.\d+)?$"),         # Live version resaves: "12.4"
-    re.compile(r"\s+v\d+$"),                             # "v2"
-    re.compile(r"\s+stems$"),
+    re.compile(r"\s*\[[^\]]*\]$"),                                         # Live backup timestamps
+    re.compile(r"[\s\-–_]+v\d+(?:\.\d+)?[a-z]?$"),                         # "v2", "_v2", "v2.1", "v2b"
+    re.compile(r"\s+\d{1,2}\.\d{1,2}(\.\d+)?$"),                           # Live version resaves: "12.4"
+    re.compile(r"[\s\-–_]+(final|wip|rough|draft|alt|stems)(?:\s*\d+)?$"), # Trailing draft/bounce markers
     re.compile(r"[\s\-–_]*\b(mixing|mix|mastering|master)(\s+session)?$"),
     re.compile(r"[\s\-–_]+$"),
 )
@@ -92,6 +92,10 @@ SCHEMA = (
         song_key   TEXT PRIMARY KEY,
         name       TEXT NOT NULL,
         updated_at REAL NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS project_aliases (
+        alias_name     TEXT PRIMARY KEY,
+        canonical_name TEXT NOT NULL
     )""",
 )
 
@@ -178,21 +182,35 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
         states = {row[0]: row for row in _optional_rows(conn, """
             SELECT song_key, stage, on_deck, on_deck_since, snoozed_until, due_date, next_task
             FROM song_state""")}
-        plans = {row[0]: (row[1] or "active", row[2] or "") for row in _optional_rows(
-            conn, "SELECT song_key, status, hold_until FROM project_plan")}
+        plans = {row[0]: (row[1] or "active", row[2] or "", int(row[3] or 0)) for row in _optional_rows(
+            conn, "SELECT song_key, status, hold_until, priority FROM project_plan")}
         names = dict(_optional_rows(conn, "SELECT song_key, name FROM song_names"))
+        lane_rows = {row[0]: (row[1], int(row[2] or 0), bool(row[3])) for row in _optional_rows(
+            conn, "SELECT song_key, lane, position, is_deck FROM song_lanes")}
+        top_tasks: dict[str, tuple[int, str]] = {}
+        for task_id, t_key, t_text in _optional_rows(
+            conn,
+            """SELECT id, song_key, text FROM song_tasks
+               WHERE done_at IS NULL AND song_key != ''
+               ORDER BY CASE WHEN due_date = '' THEN 1 ELSE 0 END ASC,
+                        due_date ASC, created_at ASC, id ASC""",
+        ):
+            if t_key not in top_tasks:
+                top_tasks[t_key] = (int(task_id), t_text or "")
     conn.close()
 
     grouped: dict[str, dict] = {}
     for name, seconds, last_seen, recent in rows:
         if is_noise(name):
             continue
-        key = song_key(aliases.get(name, name))
+        aliased_to = aliases.get(name)
+        key = song_key(aliased_to or name)
         if not key:
             continue
         song = grouped.setdefault(key, {"key": key, "files": []})
         song["files"].append({"name": name, "seconds": float(seconds or 0), "last_seen": float(last_seen or 0),
-                              "recent_seconds": float(recent or 0), "stage": file_stage(name)})
+                              "recent_seconds": float(recent or 0), "stage": file_stage(name),
+                              "aliased": aliased_to is not None})
 
     result = []
     for key, song in grouped.items():
@@ -205,12 +223,17 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
                     else "idea" if seconds < 3600 else "production")
         _, manual, on_deck, since, snoozed, due, task = states.get(key, (key, "", 0, None, "", "", ""))
         manual = manual if manual in STAGE_RANK else ""
-        stage = manual if manual and STAGE_RANK[manual] > STAGE_RANK[inferred] else inferred
+        stage = manual if manual else inferred
         stage_type = stage if stage in ("mixing", "mastering") else None
         stage_files = [f for f in files if f["stage"] == stage_type] or files
+        open_file = files[0] if files[0]["last_seen"] > stage_files[0]["last_seen"] else stage_files[0]
         statuses = [legacy.get(f["name"], ("", ""))[0].casefold() for f in files]
         legacy_due = min((d for d in (legacy.get(f["name"], ("", ""))[1] for f in files) if _parse_date(d)), default="")
         legacy_settled = any(s in ("finished", "abandoned") for s in statuses)
+        plan_status, hold_until, priority = plans.get(key, ("active", "", 0))
+        lane_name, lane_pos, lane_deck = lane_rows.get(key, ("", 0, False))
+        top_task_id, top_task_text = top_tasks.get(key, (None, ""))
+        effective_task = top_task_text or task or ""
         song.update(
             title=(song_files or files)[0]["name"],
             custom_title=names.get(key) or "",
@@ -221,15 +244,20 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
             manual_stage=manual,
             stage=stage,
             stage_seconds=sum(f["seconds"] for f in stage_files),
-            open_name=stage_files[0]["name"],
+            open_name=open_file["name"],
             on_deck=bool(on_deck),
             on_deck_since=since,
             snoozed_until=snoozed or "",
             due_date=due or "",
             legacy_due_date=legacy_due,
-            next_task=task or "",
-            plan_status=plans.get(key, ("active", ""))[0],
-            hold_until=plans.get(key, ("active", ""))[1],
+            next_task=effective_task,
+            next_task_id=top_task_id,
+            plan_status=plan_status,
+            hold_until=hold_until,
+            priority=priority,
+            lane=lane_name,
+            lane_position=lane_pos,
+            lane_is_deck=lane_deck,
             settled=stage == "released" or (legacy_settled and not on_deck and not manual),
         )
         result.append(song)
@@ -245,7 +273,7 @@ def _effective_due(song):
 
 
 def suggestions(songs, today: date, limit: int = 3) -> list[dict]:
-    """Nearest deadline first, then furthest along among recent songs, then recency."""
+    """Nearest deadline first, then starred/queued, then furthest along among recent songs, then recency."""
     recent_cutoff = datetime.combine(today - timedelta(days=RECENT_DAYS), datetime.min.time()).timestamp()
     candidates = []
     for song in songs:
@@ -256,12 +284,17 @@ def suggestions(songs, today: date, limit: int = 3) -> list[dict]:
         if song.get("plan_status") == "on_hold" and not (hold_until and hold_until <= today):
             continue  # Planner hold; it ends on its own once the back-on date arrives.
         due = _effective_due(song)
+        priority = 1 if song.get("priority") else 0
+        in_lane = bool(song.get("lane"))
+        lane_pos = int(song.get("lane_position", 999)) if in_lane else 999
         if due:
-            rank = (0, due.toordinal(), 0, 0)
+            rank = (0, due.toordinal(), -priority, 0, 0, 0)
+        elif priority or in_lane:
+            rank = (1, 0, -priority, 0 if in_lane else 1, lane_pos, -song["last_seen"])
         elif song["last_seen"] >= recent_cutoff:
-            rank = (1, 0, -STAGE_RANK[song["stage"]], -song["last_seen"])
+            rank = (2, 0, 0, 0, -STAGE_RANK[song["stage"]], -song["last_seen"])
         else:
-            rank = (2, 0, 0, -song["last_seen"])
+            rank = (3, 0, 0, 0, 0, -song["last_seen"])
         candidates.append((rank, song["title"].casefold(), song))
     return [song for _, _, song in sorted(candidates, key=lambda c: (c[0], c[1]))][:limit]
 
@@ -330,6 +363,48 @@ def _find(songs, key):
     return song
 
 
+def _lanes_initialized(conn: sqlite3.Connection) -> bool:
+    if conn.execute("SELECT 1 FROM lane_settings WHERE key = 'migrated'").fetchone():
+        return True
+    return conn.execute("SELECT COUNT(*) FROM song_lanes").fetchone()[0] > 0
+
+
+def _sync_lane_deck_for_on_deck(conn: sqlite3.Connection, key: str, now: float) -> None:
+    """Keep song_lanes.is_deck and now_lane aligned whenever put_on_deck updates song_state."""
+    if not _lanes_initialized(conn):
+        return
+    existing = conn.execute("SELECT lane, is_deck FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
+    if existing:
+        target_lane, was_deck = existing[0], bool(existing[1])
+    else:
+        nl = conn.execute("SELECT value FROM lane_settings WHERE key = 'now_lane'").fetchone()
+        target_lane = nl[0] if nl and nl[0] in LANE_KEYS else "produce"
+        was_deck = False
+    if not was_deck:
+        prev_deck = conn.execute(
+            "SELECT song_key FROM song_lanes WHERE lane = ? AND is_deck = 1 AND song_key != ?",
+            (target_lane, key),
+        ).fetchone()
+        if prev_deck:
+            conn.execute(
+                "UPDATE song_lanes SET is_deck = 0, position = -1, updated_at = ? WHERE song_key = ?",
+                (now, prev_deck[0]),
+            )
+        conn.execute(
+            """INSERT INTO song_lanes(song_key, lane, position, is_deck, updated_at)
+               VALUES(?, ?, 0, 1, ?)
+               ON CONFLICT(song_key) DO UPDATE SET
+                   lane = excluded.lane, position = 0, is_deck = 1, updated_at = excluded.updated_at""",
+            (key, target_lane, now),
+        )
+        _reindex_lane_queue(conn, target_lane)
+    conn.execute(
+        "INSERT INTO lane_settings(key, value) VALUES('now_lane', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (target_lane,),
+    )
+
+
 def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: int | None = None) -> str:
     """Make one song On Deck (snoozing the previous one if asked); returns its due date."""
     now = time.time() if now is None else now
@@ -342,9 +417,15 @@ def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: in
             snoozed = (today + timedelta(days=snooze_previous_days)).isoformat() if snooze_previous_days else ""
             _upsert(conn, row[0], now, on_deck=0, on_deck_since=None, snoozed_until=snoozed)
             _event(conn, row[0], "snoozed" if snoozed else "off_deck", snoozed, now)
+            if snoozed:
+                prev_lane = conn.execute("SELECT lane FROM song_lanes WHERE song_key = ? AND is_deck = 1", (row[0],)).fetchone()
+                if prev_lane:
+                    conn.execute("UPDATE song_lanes SET is_deck = 0, position = -1, updated_at = ? WHERE song_key = ?", (now, row[0]))
+                    _reindex_lane_queue(conn, prev_lane[0])
         if not row or row[0] != key:
             _upsert(conn, key, now, on_deck=1, on_deck_since=now, snoozed_until="")
             _event(conn, key, "on_deck", song["stage"], now)
+        _sync_lane_deck_for_on_deck(conn, key, now)
         due = song["due_date"]
         if not _parse_date(due):
             legacy = _parse_date(song["legacy_due_date"])
@@ -354,14 +435,21 @@ def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: in
     return due
 
 
-def snooze_deck(db_path, days: int, now: float | None = None) -> None:
+def snooze_deck(db_path, days: int, now: float | None = None, key: str | None = None) -> None:
     now = time.time() if now is None else now
     until = (_local_date(now) + timedelta(days=days)).isoformat()
     with _connect(db_path) as conn:
-        row = conn.execute("SELECT song_key FROM song_state WHERE on_deck = 1").fetchone()
-        if row:
-            _upsert(conn, row[0], now, on_deck=0, on_deck_since=None, snoozed_until=until)
-            _event(conn, row[0], "snoozed", until, now)
+        target = key
+        if not target:
+            row = conn.execute("SELECT song_key FROM song_state WHERE on_deck = 1").fetchone()
+            target = row[0] if row else None
+        if target:
+            _upsert(conn, target, now, on_deck=0, on_deck_since=None, snoozed_until=until)
+            lane_row = conn.execute("SELECT lane, is_deck FROM song_lanes WHERE song_key = ?", (target,)).fetchone()
+            if lane_row and lane_row[1]:
+                conn.execute("UPDATE song_lanes SET is_deck = 0, position = -1, updated_at = ? WHERE song_key = ?", (now, target))
+                _reindex_lane_queue(conn, lane_row[0])
+            _event(conn, target, "snoozed", until, now)
 
 
 def set_stage(db_path, key, stage: str, now: float | None = None) -> None:
@@ -371,6 +459,10 @@ def set_stage(db_path, key, stage: str, now: float | None = None) -> None:
     with _connect(db_path) as conn:
         if stage == "released":
             _upsert(conn, key, now, stage=stage, on_deck=0, on_deck_since=None, released_at=now)
+            lane_row = conn.execute("SELECT lane FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
+            if lane_row:
+                conn.execute("DELETE FROM song_lanes WHERE song_key = ?", (key,))
+                _reindex_lane_queue(conn, lane_row[0])
         else:
             _upsert(conn, key, now, stage=stage)
         _event(conn, key, "stage", stage, now)
@@ -409,12 +501,44 @@ def set_next_task(db_path, key, text: str, now: float | None = None) -> None:
     now = time.time() if now is None else now
     with _connect(db_path) as conn:
         _upsert(conn, key, now, next_task=text)
+        top = conn.execute(
+            """SELECT id FROM song_tasks
+               WHERE song_key = ? AND done_at IS NULL
+               ORDER BY CASE WHEN due_date = '' THEN 1 ELSE 0 END ASC,
+                        due_date ASC, created_at ASC, id ASC
+               LIMIT 1""",
+            (key,),
+        ).fetchone()
+        if text:
+            if top:
+                conn.execute("UPDATE song_tasks SET text = ?, updated_at = ? WHERE id = ?", (text, now, top[0]))
+            else:
+                conn.execute(
+                    """INSERT INTO song_tasks(song_key, text, due_date, done_at, created_at, updated_at)
+                       VALUES(?, ?, '', NULL, ?, ?)""",
+                    (key, text, now, now),
+                )
         _event(conn, key, "next_task", text, now)
 
 
 def complete_next_task(db_path, key, now: float | None = None) -> str:
     now = time.time() if now is None else now
     with _connect(db_path) as conn:
+        top = conn.execute(
+            """SELECT id, text FROM song_tasks
+               WHERE song_key = ? AND done_at IS NULL
+               ORDER BY CASE WHEN due_date = '' THEN 1 ELSE 0 END ASC,
+                        due_date ASC, created_at ASC, id ASC
+               LIMIT 1""",
+            (key,),
+        ).fetchone()
+        if top:
+            task = top[1] or ""
+            conn.execute("UPDATE song_tasks SET done_at = ?, updated_at = ? WHERE id = ?", (float(now), now, top[0]))
+            _upsert(conn, key, now, next_task="")
+            if task:
+                _event(conn, key, "task_done", task, now)
+            return task
         row = conn.execute("SELECT next_task FROM song_state WHERE song_key = ?", (key,)).fetchone()
         task = row[0] if row else ""
         if task:
@@ -597,12 +721,13 @@ def panel_model(songs, today: date) -> dict:
         "mode": "empty",
         "suggestions": [label(s) for s in suggestions(songs, today, limit=3)],
         "more": [label(s) for s in suggestions(songs, today, limit=6)],
-        "all": [label(s) for s in songs if not s["settled"] and not s["on_deck"]][:40],
+        "all": [label(s) for s in songs if not s["settled"] and not s["on_deck"]],
         "stages": [(stage, STAGE_LABELS[stage]) for stage in STAGES],
     }
     deck = current_deck(songs)
     if deck:
-        model.update(deck_display(deck, today), mode="set")
+        _, due_hint = propose_due_date(songs, deck, today)
+        model.update(deck_display(deck, today), mode="set", due_hint=due_hint)
     return model
 
 
@@ -699,6 +824,7 @@ def lanes_model(db_path, now: float | None = None) -> dict:
     if now_lane not in LANE_KEYS:
         now_lane = "produce"
 
+    today = _local_date(now)
     active_by_key = {s["key"]: s for s in all_songs if not s["settled"]}
     decks = {k: None for k, _ in LANES}
     queues = {k: [] for k, _ in LANES}
@@ -710,7 +836,8 @@ def lanes_model(db_path, now: float | None = None) -> dict:
         if song is None or lane not in LANE_KEYS:
             continue
         item = _lane_song(song)
-        if is_deck:
+        snoozed = _parse_date(song.get("snoozed_until"))
+        if is_deck and not (snoozed and snoozed >= today):
             decks[lane] = item
         else:
             queues[lane].append(item)
@@ -723,7 +850,7 @@ def lanes_model(db_path, now: float | None = None) -> dict:
         }
         for s in all_songs
         if not s["settled"] and s["key"] not in in_any_lane
-    ][:40]
+    ]
 
     return {
         "now_lane": now_lane,
@@ -743,10 +870,14 @@ def assign_lane(db_path, key: str, lane: str | None, now: float | None = None) -
 
     if lane is None or (isinstance(lane, str) and lane.strip() == ""):
         with _connect(db_path) as conn:
-            prev = conn.execute("SELECT lane FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
+            prev = conn.execute("SELECT lane, is_deck FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
             if prev:
                 conn.execute("DELETE FROM song_lanes WHERE song_key = ?", (key,))
                 _reindex_lane_queue(conn, prev[0])
+                nl = conn.execute("SELECT value FROM lane_settings WHERE key = 'now_lane'").fetchone()
+                now_lane = nl[0] if nl and nl[0] in LANE_KEYS else "produce"
+                if prev[1] and prev[0] == now_lane:
+                    conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL, updated_at = ? WHERE song_key = ? AND on_deck = 1", (now, key))
                 _event(conn, key, "lane_remove", prev[0], now)
         return
 
@@ -826,11 +957,115 @@ def set_now_lane(db_path, lane: str, now: float | None = None) -> None:
         ).fetchone()
         deck_key = deck_row[0] if deck_row else None
 
+    synced = False
     if deck_key:
+        today = _local_date(now)
         all_songs = load_songs(db_path, now=now)
         deck_song = next((s for s in all_songs if s["key"] == deck_key and not s["settled"]), None)
-        if deck_song is not None:
+        snoozed = _parse_date(deck_song.get("snoozed_until")) if deck_song else None
+        if deck_song is not None and not (snoozed and snoozed >= today):
             put_on_deck(db_path, deck_key, now=now)
+            synced = True
+    if not synced:
+        with _connect(db_path) as conn:
+            conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL, updated_at = ? WHERE on_deck = 1", (now,))
+
+
+def lane_next_up(db_path, lane: str | None, now: float | None = None) -> dict | None:
+    """Return the top queued song in a lane (to offer 1-click promotion after release)."""
+    if not lane or lane not in LANE_KEYS:
+        return None
+    model = lanes_model(db_path, now=now)
+    target = next((l for l in model["lanes"] if l["key"] == lane), None)
+    if target and target["queue"]:
+        top = target["queue"][0]
+        return {"key": top["key"], "title": top["title"], "lane": lane, "lane_label": target["label"]}
+    return None
+
+
+def merge_songs(db_path, source_key: str, target_key: str, now: float | None = None) -> str:
+    """Reversibly merge source_key into target_key via project_aliases without modifying sessions."""
+    now = time.time() if now is None else now
+    if not source_key or not target_key:
+        raise ValueError("Source and target songs are required")
+    if source_key == target_key:
+        raise ValueError("Pick a different song to merge into")
+    all_songs = load_songs(db_path, now=now)
+    src = _find(all_songs, source_key)
+    tgt = _find(all_songs, target_key)
+    canonical = tgt["title"]
+
+    with _connect(db_path) as conn:
+        for f in src["files"]:
+            conn.execute(
+                "INSERT OR REPLACE INTO project_aliases(alias_name, canonical_name) VALUES(?, ?)",
+                (f["name"], canonical),
+            )
+        # Update any existing aliases that previously pointed to source files.
+        src_names = {f["name"] for f in src["files"]}
+        for alias_name, old_canon in _optional_rows(conn, "SELECT alias_name, canonical_name FROM project_aliases"):
+            if old_canon in src_names or song_key(old_canon) == source_key:
+                conn.execute(
+                    "UPDATE project_aliases SET canonical_name = ? WHERE alias_name = ?",
+                    (canonical, alias_name),
+                )
+        # Move tasks from source to target.
+        conn.execute("UPDATE song_tasks SET song_key = ?, updated_at = ? WHERE song_key = ?", (target_key, now, source_key))
+        # Move planner contacts & notes if those tables exist.
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "planner_contact_songs" in tables:
+            conn.execute(
+                """INSERT OR IGNORE INTO planner_contact_songs(contact_id, song_key, created_at)
+                   SELECT contact_id, ?, created_at FROM planner_contact_songs WHERE song_key = ?""",
+                (target_key, source_key),
+            )
+            conn.execute("DELETE FROM planner_contact_songs WHERE song_key = ?", (source_key,))
+        if "project_plan" in tables:
+            src_plan = conn.execute("SELECT notes, priority FROM project_plan WHERE song_key = ?", (source_key,)).fetchone()
+            if src_plan:
+                src_notes, src_prio = src_plan[0] or "", int(src_plan[1] or 0)
+                tgt_plan = conn.execute("SELECT notes, priority FROM project_plan WHERE song_key = ?", (target_key,)).fetchone()
+                if tgt_plan:
+                    tgt_notes, tgt_prio = tgt_plan[0] or "", int(tgt_plan[1] or 0)
+                    merged_notes = tgt_notes
+                    if src_notes and src_notes not in tgt_notes:
+                        merged_notes = f"{tgt_notes}\n\n{src_notes}".strip() if tgt_notes else src_notes
+                    conn.execute(
+                        "UPDATE project_plan SET notes = ?, priority = ?, updated_at = ? WHERE song_key = ?",
+                        (merged_notes, max(tgt_prio, src_prio), now, target_key),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO project_plan(song_key, notes, priority, updated_at) VALUES(?, ?, ?, ?)",
+                        (target_key, src_notes, src_prio, now),
+                    )
+                conn.execute("DELETE FROM project_plan WHERE song_key = ?", (source_key,))
+        # Clean up source lane/deck state; promote target if source was on deck.
+        was_on_deck = bool(conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (source_key,)).fetchone()
+                           and conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (source_key,)).fetchone()[0])
+        src_lane = conn.execute("SELECT lane FROM song_lanes WHERE song_key = ?", (source_key,)).fetchone()
+        if src_lane:
+            conn.execute("DELETE FROM song_lanes WHERE song_key = ?", (source_key,))
+            _reindex_lane_queue(conn, src_lane[0])
+        conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL, updated_at = ? WHERE song_key = ?", (now, source_key))
+        _event(conn, target_key, "merged_from", source_key, now)
+
+    if was_on_deck and not tgt["settled"]:
+        put_on_deck(db_path, target_key, now=now)
+    return target_key
+
+
+def unalias_file(db_path, file_name: str, now: float | None = None) -> bool:
+    """Remove a manual alias so a merged Live set returns to its own song."""
+    now = time.time() if now is None else now
+    if not file_name or not isinstance(file_name, str):
+        raise ValueError("File name is required")
+    with _connect(db_path) as conn:
+        cur = conn.execute("DELETE FROM project_aliases WHERE alias_name = ?", (file_name,))
+        if cur.rowcount:
+            _event(conn, song_key(file_name), "unaliased", file_name, now)
+            return True
+    return False
 
 
 def move_in_lane(db_path, key: str, delta: int, now: float | None = None) -> None:

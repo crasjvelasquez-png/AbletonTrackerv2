@@ -2540,6 +2540,11 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
       <h1 id="appBrand">Tracker</h1>
     </div>
   </div>
+  <nav class="header-nav" id="headerNav" aria-label="Primary">
+    <button class="header-nav-tab is-active" type="button" data-view-target="dashboard" aria-current="page">Dashboard</button>
+    <button class="header-nav-tab" type="button" data-view-target="planner">Planner</button>
+    <button class="header-nav-tab" type="button" data-view-target="settings">Settings</button>
+  </nav>
   <div class="header-right">
     <button class="btn small command-trigger" id="commandTrigger" type="button" aria-label="Search projects and actions" title="Search projects and actions (⌘K / Ctrl+K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><kbd>⌘K</kbd></button>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme">
@@ -2567,6 +2572,9 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
           <span class="session-timer" id="sessionTimer" hidden></span>
         </span>
         <span aria-hidden="true">·</span> <span id="introDate"></span> · <span id="introTime"></span>
+      </div>
+      <div class="intro-alerts" id="introAlerts" hidden>
+        <button class="agenda-alert-chip" id="dashboardAgendaChip" type="button"></button>
       </div>
     </div>
     <div class="month-nav" id="monthNav" aria-label="Dashboard month navigation">
@@ -2697,6 +2705,7 @@ const dailyTargetState = {
 };
 const weeklyTargetState = {
   currentWeekStartDate: null,
+  lastKnownGoalWeekStart: null,
   requestToken: 0,
   historyRequestToken: 0,
   historyRows: [],
@@ -2935,21 +2944,50 @@ function updateMonthNav(summary = null) {
   if (resetBtn) resetBtn.hidden = monthKey === currentMonthKey();
 }
 
+function updateAgendaAlertChip(summary = null) {
+  const wrap = document.getElementById('introAlerts');
+  const chip = document.getElementById('dashboardAgendaChip');
+  if (!wrap || !chip) return;
+  const overdue = Number(summary?.planner_overdue_todos || 0);
+  const dueToday = Number(summary?.planner_due_today_todos || 0);
+  const show = activeView === 'dashboard' && (overdue > 0 || dueToday > 0);
+  wrap.hidden = !show;
+  if (!show) return;
+  const parts = [];
+  if (overdue > 0) parts.push(`${overdue} overdue`);
+  if (dueToday > 0) parts.push(`${dueToday} due today`);
+  chip.classList.toggle('is-overdue', overdue > 0);
+  chip.textContent = `${parts.join(' · ')} — Open Agenda`;
+  chip.setAttribute('aria-label', `${parts.join(' and ')} in Planner Agenda`);
+}
+
 let settingsLoaded = false;
 let settingsRequest = null;
 let showShortSessions = false;
 function updateHeaderForView() {
-  const isSettings = activeView === 'settings';
   window.__nativeNavSync?.(activeView);
+  document.querySelectorAll('#headerNav [data-view-target]').forEach(btn => {
+    const isCurrent = btn.dataset.viewTarget === activeView;
+    btn.classList.toggle('is-active', isCurrent);
+    if (isCurrent) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
   document.getElementById('pageTitle').textContent = {settings: 'Settings', planner: 'Planner'}[activeView] || 'Dashboard';
   setIntroDates();
   updateMonthNav(latestDashboardData?.summary || null);
+  updateAgendaAlertChip(latestDashboardData?.summary || null);
 }
 async function setActiveView(view = 'dashboard') {
+  const prevView = activeView;
   activeView = view;
   updateHeaderForView();
   document.getElementById('appDashboard').hidden = view !== 'dashboard';
   document.getElementById('appPlanner').hidden = view !== 'planner';
+  if (view === 'dashboard' && prevView !== 'dashboard' && latestDashboardData) {
+    load();
+    window.OnDeck?.refresh?.();
+    window.Lanes?.refresh?.();
+  }
   if (view === 'planner') window.Planner?.show();
   const mount = document.getElementById('appSettings');
   mount.hidden = view !== 'settings';
@@ -2973,6 +3011,24 @@ async function setActiveView(view = 'dashboard') {
 }
 
 document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+document.getElementById('headerNav')?.addEventListener('click', event => {
+  const btn = event.target.closest('[data-view-target]');
+  if (btn) setActiveView(btn.dataset.viewTarget);
+});
+document.getElementById('headerNav')?.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const tabs = [...document.querySelectorAll('#headerNav [data-view-target]')];
+  const idx = tabs.indexOf(document.activeElement);
+  if (idx < 0) return;
+  event.preventDefault();
+  const next = tabs[(idx + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  next?.focus();
+  if (next) setActiveView(next.dataset.viewTarget);
+});
+document.getElementById('dashboardAgendaChip')?.addEventListener('click', () => {
+  window.Planner?.openAgenda?.();
+  setActiveView('planner');
+});
 systemTheme.addEventListener('change', () => {
   if (!localStorage.getItem(window.THEME_STORAGE_KEY)) updateThemeToggle();
 });
@@ -3326,7 +3382,7 @@ function buildWeeklyTargetModel(target) {
   const weekEnd = target?.week_end || localDateKey(addDays(dateFromKey(weekStart), 6));
   const progressSeconds = Math.max(0, target?.progress_seconds || 0);
   const goalHours = (Number.isFinite(target?.goal_hours) && target.goal_hours > 0)
-    ? clamp(Math.round(target.goal_hours * 10) / 10, 1, 100)
+    ? clamp(Math.round(target.goal_hours * 10) / 10, 0.5, 168)
     : 0;
   const hasGoal = goalHours > 0;
   const progressRatio = hasGoal ? progressSeconds / (goalHours * 3600) : 0;
@@ -3943,6 +3999,7 @@ function toast(msg, action = null){
 function confirmDialog({ title, body, confirmLabel = 'Confirm' }) {
   return new Promise(resolve => {
     const modal = document.getElementById('modal');
+    const prevFocus = document.activeElement;
     document.getElementById('modalTitle').innerHTML = title;
     document.getElementById('modalBody').innerHTML  = body;
     const confirmBtn = document.getElementById('modalConfirm');
@@ -3954,18 +4011,19 @@ function confirmDialog({ title, body, confirmLabel = 'Confirm' }) {
       confirmBtn.removeEventListener('click', onYes);
       cancelBtn.removeEventListener('click', onNo);
       modal.removeEventListener('click', onBackdrop);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
+      if (prevFocus?.isConnected && !prevFocus.closest('[inert]')) prevFocus.focus();
       resolve(v);
     };
     const onYes = () => close(true);
     const onNo  = () => close(false);
     const onBackdrop = e => { if (e.target === modal) close(false); };
-    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(false); } };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(false); } };
     confirmBtn.addEventListener('click', onYes);
     cancelBtn.addEventListener('click', onNo);
     modal.addEventListener('click', onBackdrop);
-    document.addEventListener('keydown', onKey);
-    confirmBtn.focus();
+    document.addEventListener('keydown', onKey, true);
+    cancelBtn.focus();
   });
 }
 
@@ -4292,17 +4350,17 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
     if (!clean) return;
     const list = body.querySelector(`.notes-todo-list[data-sid="${sid}"]`);
     if (!list) return;
-    const label = document.createElement('label');
-    label.className = `notes-todo-item${done ? ' done' : ''}`;
-    label.innerHTML = `<label class="notes-todo-check"><input type="checkbox" ${done ? 'checked' : ''}><span>${escapeHtml(clean)}</span></label><button class="notes-todo-delete" type="button" aria-label="Delete to-do">×</button>`;
-    label.querySelector('input').addEventListener('change', e => {
-      label.classList.toggle('done', e.target.checked);
+    const item = document.createElement('div');
+    item.className = `notes-todo-item${done ? ' done' : ''}`;
+    item.innerHTML = `<label class="notes-todo-check"><input type="checkbox" ${done ? 'checked' : ''}><span>${escapeHtml(clean)}</span></label><button class="notes-todo-delete" type="button" aria-label="Delete to-do">×</button>`;
+    item.querySelector('input').addEventListener('change', e => {
+      item.classList.toggle('done', e.target.checked);
       markDirty();
     });
-    label.querySelector('.notes-todo-delete').addEventListener('click', () => {
-      removeTodoItem(label);
+    item.querySelector('.notes-todo-delete').addEventListener('click', () => {
+      removeTodoItem(item);
     });
-    list.appendChild(label);
+    list.appendChild(item);
     markDirty();
   };
   body.querySelectorAll('.notes-todo-item input').forEach(input => {
@@ -4355,9 +4413,19 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
   };
   loadNavState();
 
+  let confirmingDiscard = false;
   const openEntry = async sessionId => {
-    if (!sessionId) return;
-    if (isDirty && !window.confirm('Discard unsaved notes and switch sessions?')) return;
+    if (!sessionId || confirmingDiscard) return;
+    if (isDirty) {
+      confirmingDiscard = true;
+      const discard = await confirmDialog({
+        title: 'Discard unsaved <em>notes?</em>',
+        body: 'You have unsaved notes or to-dos in this session. Switching sessions will discard them.',
+        confirmLabel: 'Discard changes',
+      });
+      confirmingDiscard = false;
+      if (!discard) return;
+    }
     prevBtn.disabled = true;
     nextBtn.disabled = true;
     try {
@@ -4402,14 +4470,22 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
   };
 
   const onCancel = async () => {
-    if (isDirty && window.confirm('Do you want to save changes? Yes or no.')) {
-      await onSave();
-      return;
+    if (confirmingDiscard) return;
+    if (isDirty) {
+      confirmingDiscard = true;
+      const discard = await confirmDialog({
+        title: 'Discard unsaved <em>changes?</em>',
+        body: 'You have unsaved notes or to-dos in this session.',
+        confirmLabel: 'Discard',
+      });
+      confirmingDiscard = false;
+      if (!discard) return;
     }
     closeNotesModal();
   };
   const onBackdrop = e => { if (e.target === modal) onCancel(); };
   const onKey = e => {
+    if (document.getElementById('modal')?.classList.contains('show')) return;
     if (e.key === 'Escape') onCancel();
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onSave();
   };
@@ -4463,6 +4539,7 @@ async function clearPhantoms(){
 
 let lastETag = '';
 let lastFetchedMonth = '';
+let deferredDashboardData = null;
 
 async function loadOlderRecent() {
   const current = latestDashboardData;
@@ -4488,7 +4565,22 @@ async function loadOlderRecent() {
   }
 }
 
-async function load() {
+function applyDashboardData(data) {
+  render(data);
+  if (activeView === 'settings') Settings.render(data);
+}
+
+document.getElementById('appDashboard')?.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!deferredDashboardData) return;
+    if (window.DashboardExtras?.isDashboardInteracting?.() || window.DashboardExtras?.isEditing?.()) return;
+    const pending = deferredDashboardData;
+    deferredDashboardData = null;
+    applyDashboardData(pending);
+  }, 0);
+});
+
+async function load({ background = false } = {}) {
   try {
     const monthKey = currentMonthStateKey();
     const headers = {};
@@ -4505,10 +4597,17 @@ async function load() {
       dashboardMonthState.selectedMonth = data.summary.selected_month;
     }
     latestDashboardData = data;
+    window.__liveSongKey = data?.summary?.live_song_key || '';
+    window.OnDeck?.syncLiveSongKey?.(window.__liveSongKey);
+    window.Lanes?.syncLiveSongKey?.(window.__liveSongKey);
     window.DashboardExtras?.acceptData(data);
-    if (window.DashboardExtras?.isEditing()) { lastETag = null; return; }
-    render(data);
-    if (activeView === 'settings') Settings.render(data);
+    if (window.DashboardExtras?.isEditing?.() || (background && window.DashboardExtras?.isDashboardInteracting?.())) {
+      deferredDashboardData = data;
+      lastETag = null;
+      return;
+    }
+    deferredDashboardData = null;
+    applyDashboardData(data);
     if (newETag) {
       lastETag = newETag;
       lastFetchedMonth = monthKey;
@@ -4604,6 +4703,10 @@ function render(data) {
     WEEK_START_BACKEND_DAY = summary.week_start_weekday;
   }
   updateMonthNav(summary);
+  updateAgendaAlertChip(summary);
+  window.__liveSongKey = summary?.live_song_key || '';
+  window.OnDeck?.syncLiveSongKey?.(window.__liveSongKey);
+  window.Lanes?.syncLiveSongKey?.(window.__liveSongKey);
 
   updateSessionStatus(summary);
 
@@ -4642,6 +4745,7 @@ function render(data) {
   };
 
   const historyOpen = !!document.querySelector('.history-card details[open]');
+  const rankingOpen = !!document.querySelector('#projectRankingDetails[open], .monthly-campaign details[open]');
   const onDeckSection = document.getElementById('onDeck');
   const visibleRecent = recent.filter(row => showShortSessions || !row.end_time || row.active_seconds >= 60 || Object.keys(row.session_notes || {}).length || Object.keys(row.session_todos || {}).length);
   document.getElementById('appDashboard').innerHTML = `
@@ -4667,7 +4771,7 @@ function render(data) {
       ${campaignRows.length === 0
         ? `<div class="empty"><p>No project activity</p><small>Recorded time in ${escapeHtml(monthName)} will appear here.</small></div>`
         : `<div class="campaign-list">${campaignRows.slice(0, 3).map(campaignRowHtml).join('')}</div>
-          <details class="overview-disclosure"><summary>View full project ranking <span>${campaignRows.length} project${campaignRows.length === 1 ? '' : 's'}</span></summary><div class="campaign-list">${campaignRows.map(campaignRowHtml).join('')}</div></details>`}
+          <details class="overview-disclosure" id="projectRankingDetails" ${rankingOpen ? 'open' : ''}><summary>View full project ranking <span>${campaignRows.length} project${campaignRows.length === 1 ? '' : 's'}</span></summary><div class="campaign-list">${campaignRows.map(campaignRowHtml).join('')}</div></details>`}
     </div>
 
     <div class="table-card history-card">
@@ -4694,7 +4798,7 @@ function render(data) {
                   <td>
                     <div class="proj-badge-wrap">
                       ${projectBadge(s)}
-                      ${s.category_key ? categoryPill(s) : ''}
+                      ${categoryPill(s)}
                     </div>
                   </td>
                   <td class="num" style="text-align:left">${fmt.datetime(s.start_time)}</td>
@@ -4733,12 +4837,6 @@ function render(data) {
             </tbody>
           </table></div>
           ${data.recent_has_more ? '<div class="table-more"><button class="btn small" id="btnLoadOlderRecent" type="button">Load older entries</button></div>' : ''}`}
-
-          <div class="data-actions">
-            <button class="btn small" id="btnClearUnsaved" ${unsavedCount === 0 ? 'disabled' : ''}>Clear unsaved${unsavedCount > 0 ? ` · ${unsavedCount}` : ''}</button>
-            <button class="btn small" id="btnClearPhantoms" ${phantomCount === 0 ? 'disabled' : ''}>Clean phantom logs${phantomCount > 0 ? ` · ${phantomCount}` : ''}</button>
-            <button class="btn small" id="btnClearRecent" ${closedSessionCount === 0 ? 'disabled' : ''}>Clear logs</button>
-          </div>
         </div>
       </details>
     </div>
@@ -4758,18 +4856,11 @@ function render(data) {
   `;
   if (onDeckSection) document.getElementById('appDashboard').prepend(onDeckSection);
   else window.OnDeck?.mount();
-  window.SongPlanner?.mount();
 
   const monthNavSlot = document.getElementById('projectsMonthNavSlot');
   if (monthNavSlot && monthNav) monthNavSlot.appendChild(monthNav);
   document.getElementById('showShortSessions')?.addEventListener('change', event => { showShortSessions = event.target.checked; render(latestDashboardData); });
-  const br = document.getElementById('btnClearRecent');
-  const bp = document.getElementById('btnClearPhantoms');
-  const bu = document.getElementById('btnClearUnsaved');
   const bo = document.getElementById('btnLoadOlderRecent');
-  if (br) br.addEventListener('click', clearRecent);
-  if (bp) bp.addEventListener('click', clearPhantoms);
-  if (bu) bu.addEventListener('click', clearUnsaved);
   if (bo) bo.addEventListener('click', loadOlderRecent);
   bindCategoryTriggers();
   bindRowDeleteTriggers();
@@ -5262,8 +5353,13 @@ async function loadWeeklyTarget(summary = {}, yearDaily = []) {
   const mount = document.getElementById('weeklyGoalCard');
   if (!mount) return;
   weeklyTargetState.dailyRows = Array.isArray(yearDaily) ? yearDaily : [];
+  const nextGoalWeekStart = summary?.goal_week_start || null;
+  if (nextGoalWeekStart && weeklyTargetState.lastKnownGoalWeekStart && nextGoalWeekStart !== weeklyTargetState.lastKnownGoalWeekStart) {
+    weeklyTargetState.currentWeekStartDate = nextGoalWeekStart;
+  }
+  if (nextGoalWeekStart) weeklyTargetState.lastKnownGoalWeekStart = nextGoalWeekStart;
   if (!weeklyTargetState.currentWeekStartDate) {
-    weeklyTargetState.currentWeekStartDate = summary.goal_week_start || currentWeekStartKey();
+    weeklyTargetState.currentWeekStartDate = nextGoalWeekStart || currentWeekStartKey();
   }
   const weekStart = weeklyTargetState.currentWeekStartDate;
   const weekEnd = localDateKey(addDays(dateFromKey(weekStart), 6));
@@ -5322,8 +5418,13 @@ function renderWeeklyGoal(summary, yearDaily = []) {
   if (!prevBtn || !nextBtn || !currentBtn) return;
   weeklyTargetState.dailyRows = Array.isArray(yearDaily) ? yearDaily : [];
 
+  const nextGoalWeekStart = summary?.goal_week_start || null;
+  if (nextGoalWeekStart && weeklyTargetState.lastKnownGoalWeekStart && nextGoalWeekStart !== weeklyTargetState.lastKnownGoalWeekStart) {
+    weeklyTargetState.currentWeekStartDate = nextGoalWeekStart;
+  }
+  if (nextGoalWeekStart) weeklyTargetState.lastKnownGoalWeekStart = nextGoalWeekStart;
   if (!weeklyTargetState.currentWeekStartDate) {
-    weeklyTargetState.currentWeekStartDate = summary.goal_week_start || currentWeekStartKey();
+    weeklyTargetState.currentWeekStartDate = nextGoalWeekStart || currentWeekStartKey();
   }
 
   const moveByWeeks = amount => {
@@ -5532,7 +5633,7 @@ load();
 let lastDashboardRefresh = Date.now();
 const dashboardRefreshTimer = setInterval(() => {
   if (latestDashboardData?.summary?.tracking_active || Date.now()-lastDashboardRefresh >= 60_000) {
-    lastDashboardRefresh = Date.now(); load();
+    lastDashboardRefresh = Date.now(); load({ background: true });
   }
 }, 15_000);
 </script>

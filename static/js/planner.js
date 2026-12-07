@@ -36,7 +36,7 @@ window.Planner = (() => {
     contact: null,         // GET ?contact= payload
     contacts: { error: '' },
     query: '',
-    drawer: null,          // null | 'on_hold' | 'archive': the pinned list opened from the bottom of the sidebar
+    drawer: null,          // null | 'on_hold' | 'dormant' | 'archive': the pinned list opened from the bottom of the sidebar
     holdOpen: false,       // inline "Put on hold" form
     holdEdit: false,       // editing an existing hold
     personOpen: false,
@@ -45,6 +45,7 @@ window.Planner = (() => {
     renaming: false,       // inline title rename form
     doneOpen: false,
     editingTodo: null,
+    nextUp: null,
     drafts: { quickText: '', quickDate: '', todoText: '', todoDate: '' },
     mobile: 'list',
     savedTimer: null,
@@ -75,6 +76,12 @@ window.Planner = (() => {
   const fmtSince = ts => (ts ? fmtDate(localIso(new Date(ts * 1000))) : '');
   const idleText = days => (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
   const stageLabel = stage => (STAGES.find(([k]) => k === stage) || [])[1] || stage || '';
+  function formatHours(seconds) {
+    const secs = Math.max(0, Number(seconds) || 0);
+    if (secs === 0) return '0h';
+    const hrs = Math.round(secs / 360) / 10;
+    return hrs === 0 ? '<0.1h' : `${hrs}h`;
+  }
   const savedText = () => (state.savedUntil > Date.now() ? 'Saved' : '');
   const q = selector => root?.querySelector(selector) || null;
   const qa = selector => [...(root?.querySelectorAll(selector) || [])];
@@ -153,7 +160,11 @@ window.Planner = (() => {
     try {
       const data = await api('/api/planner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (data.view === 'project') {
-        if (state.view === 'project' && state.key === body.key) { detailSeq++; state.detail = { project: data.project, todos: data.todos, people: data.people, contacts_all: data.contacts_all }; }
+        if (data.merged_into) state.key = data.merged_into;
+        if (state.view === 'project' && (state.key === body.key || state.key === data.merged_into || data.project?.key === state.key)) {
+          detailSeq++;
+          state.detail = { project: data.project, todos: data.todos, people: data.people, contacts_all: data.contacts_all };
+        }
       } else if (data.view === 'contact') {
         if (state.view === 'contacts') {
           contactSeq++;
@@ -162,9 +173,17 @@ window.Planner = (() => {
         }
       } else if (data.view === 'overview') {
         state.overview = (({ ok, view, ...rest }) => rest)(data);
+        if (state.view === 'project' && body.action === 'unalias') {
+          state.view = 'agenda';
+          state.key = '';
+          state.detail = null;
+        }
       }
       if (data.view !== 'overview') loadOverview();
       else { drawNav(); }
+      if (['stage', 'due', 'todo_add', 'todo_update', 'todo_delete', 'merge', 'unalias', 'rename', 'hold', 'resume', 'list', 'priority'].includes(body.action)) {
+        refreshDashboardCards();
+      }
       return data;
     } catch (error) {
       notify(error.message);
@@ -230,6 +249,7 @@ window.Planner = (() => {
   function resetTransient() {
     state.holdOpen = false; state.holdEdit = false; state.personOpen = false; state.personNew = false;
     state.menuOpen = false; state.renaming = false; state.editingTodo = null; state.contacts.error = '';
+    state.nextUp = null;
   }
 
   /* Open one song's page (notes, to-dos) from elsewhere, e.g. a Three Decks card. The caller then
@@ -259,12 +279,13 @@ window.Planner = (() => {
 
   function rowSub(p) {
     if (p.group === 'archive') return p.settled ? 'Released' : `${stageLabel(p.stage)} · idle ${p.days_idle}d`;
+    if (p.group === 'dormant') return `${stageLabel(p.stage)} · idle ${p.days_idle}d`;
     if (p.status === 'on_hold' && !p.hold_expired) return p.waiting_on_name ? `Waiting on ${p.waiting_on_name}` : p.hold_reason || 'On hold';
     return [p.stage_label || stageLabel(p.stage), p.next_todo].filter(Boolean).join(' · ');
   }
 
   function rowSubHtml(p) {
-    if (p.group === 'archive' && !p.settled) return `${esc(stageLabel(p.stage))} · <span class="pl-mono">idle ${p.days_idle}d</span>`;
+    if (p.group === 'dormant' || (p.group === 'archive' && !p.settled)) return `${esc(stageLabel(p.stage))} · <span class="pl-mono">idle ${p.days_idle}d</span>`;
     return esc(rowSub(p));
   }
 
@@ -273,10 +294,10 @@ window.Planner = (() => {
     const held = p.status === 'on_hold' && !p.hold_expired;
     const chips = [];
     if (held && p.hold_until) chips.push(`<span class="pl-chip">Back ${esc(fmtDate(p.hold_until))}</span>`);
-    else if (p.due_value && !p.settled) chips.push(`<span class="pl-chip${p.overdue && p.group !== 'archive' ? ' is-overdue' : ''}">${esc(fmtDate(p.due_value))}</span>`);
+    else if (p.due_value && !p.settled) chips.push(`<span class="pl-chip${p.overdue && p.group !== 'archive' && p.group !== 'dormant' ? ' is-overdue' : ''}">${esc(fmtDate(p.due_value))}</span>`);
     const total = p.todo_open + p.todo_done;
     if (total) chips.push(`<span class="pl-count" title="To-dos done">${p.todo_done}/${total}</span>`);
-    if (p.stale && p.group !== 'archive') chips.push(`<span class="pl-idle" title="Not opened in ${p.days_idle} days">idle ${p.days_idle}d</span>`);
+    if (p.stale && p.group !== 'archive' && p.group !== 'dormant') chips.push(`<span class="pl-idle" title="Not opened in ${p.days_idle} days">idle ${p.days_idle}d</span>`);
     return `<button type="button" class="pl-row${selected ? ' is-active' : ''}" data-pl-project="${esc(p.key)}" title="${esc(p.full_title)}" ${selected ? 'aria-current="true"' : ''}>
       <span class="pl-row-main">
         <span class="pl-row-title">${p.priority ? `<span class="pl-star" aria-label="Starred">${icon('star', { size: 14, filled: true })}</span>` : ''}<span class="pl-trunc">${esc(p.title)}</span></span>
@@ -286,16 +307,16 @@ window.Planner = (() => {
     </button>`;
   }
 
-  // One-click moves between Active, On hold and Settled, shown on row hover / focus (like T3's list).
+  // One-click moves between Active, On hold, Dormant and Released, shown on row hover / focus.
   const MOVES = {
     hold: { label: 'Put on hold', icon: 'pause' },
     resume: { label: 'Resume', icon: 'play' },
-    settle: { label: 'Move to Settled', icon: 'check' },
+    settle: { label: 'Move to Released', icon: 'check' },
     activate: { label: 'Move to Active', icon: 'undo' },
   };
   function rowMoves(p) {
     if (p.settled) return [];
-    if (p.group === 'archive') return ['activate'];
+    if (p.group === 'archive' || p.group === 'dormant') return ['activate'];
     if (p.group === 'on_hold') return ['resume', 'settle'];
     return ['hold', 'settle'];
   }
@@ -314,7 +335,7 @@ window.Planner = (() => {
     const plan = {
       hold: [{ action: 'hold', key, reason: '', until: '', waiting_on: null }, { action: 'resume', key }, `Put on hold: ${title}`],
       resume: [{ action: 'resume', key }, undoHold, `Resumed: ${title}`],
-      settle: [{ action: 'list', key, value: 'archive' }, { action: 'list', key, value: p.list_override || '' }, `Moved to Settled: ${title}`],
+      settle: [{ action: 'list', key, value: 'archive' }, { action: 'list', key, value: p.list_override || '' }, `Moved to Released: ${title}`],
       activate: [{ action: 'list', key, value: 'active' }, { action: 'list', key, value: p.list_override || '' }, `Moved to Active: ${title}`],
     }[move];
     if (!plan) return;
@@ -325,8 +346,8 @@ window.Planner = (() => {
     notify(message, { label: 'Undo', onClick: async () => { if (await act(undoBody)) refresh(); } });
   }
 
-  const GROUP_LABELS = { active: 'Active', on_hold: 'On hold', archive: 'Settled' };
-  const PINNED_GROUPS = ['on_hold', 'archive'];
+  const GROUP_LABELS = { active: 'Active', on_hold: 'On hold', dormant: 'Dormant', archive: 'Released' };
+  const PINNED_GROUPS = ['on_hold', 'dormant', 'archive'];
 
   function groupHtml(group, items) {
     return `<div class="pl-group">
@@ -371,12 +392,17 @@ window.Planner = (() => {
       </div>`;
     if (drawer) {
       const items = filtered.filter(p => p.group === drawer);
+      const emptyDrawerMsg = {
+        on_hold: 'No songs on hold',
+        dormant: 'No dormant songs',
+        archive: 'No released songs yet',
+      }[drawer] || 'No songs here';
       html += `<div class="pl-group">
         <button type="button" class="pl-group-head is-toggle pl-drawer-head" data-pl-drawer-back="${drawer}" aria-label="Back to all songs from ${GROUP_LABELS[drawer]}">
           <span class="pl-chevron" aria-hidden="true">${icon('chevron-left', { size: 14 })}</span><span>${GROUP_LABELS[drawer]}</span><span class="pl-count">${items.length}</span>
         </button>
         ${items.length ? `<div class="pl-rows" data-pl-list="${drawer}">${items.map(rowHtml).join('')}</div>`
-          : `<p class="pl-muted pl-pad">${drawer === 'on_hold' ? 'No songs on hold' : 'No settled songs yet'}</p>`}
+          : `<p class="pl-muted pl-pad">${emptyDrawerMsg}</p>`}
       </div>`;
     } else {
       // Searching looks through every group; otherwise only Active lives in the main list.
@@ -573,6 +599,37 @@ window.Planner = (() => {
     return `${html}</section>`;
   }
 
+  function filesHtml(p) {
+    const files = Array.isArray(p.files) ? p.files : [];
+    if (!files.length) return '';
+    return `<section class="pl-section" aria-labelledby="plFilesH">
+      <div class="pl-section-head"><h3 class="pl-h3" id="plFilesH">Live sets <span class="pl-count">${files.length}</span></h3></div>
+      <ul class="pl-files">${files.map(f => `<li class="pl-file-row">
+        <span class="pl-file-info">
+          <span class="pl-file-title pl-trunc" title="${esc(f.name)}">${esc(f.name)}</span>
+          ${f.aliased ? '<span class="pl-badge-pill">Merged</span>' : ''}
+        </span>
+        <span class="pl-file-side">
+          <span class="pl-count">${esc(formatHours(f.seconds))}</span>
+          ${f.aliased ? `<button type="button" class="btn small subtle" data-pl="unalias" data-file-name="${esc(f.name)}" aria-label="Unlink ${esc(f.name)}">Unlink</button>` : ''}
+        </span>
+      </li>`).join('')}</ul>
+    </section>`;
+  }
+
+  function nextUpBannerHtml(p) {
+    const next = state.nextUp;
+    if (!next || !next.key || !p.settled) return '';
+    const laneText = next.lane_label ? ` in ${esc(next.lane_label)}` : '';
+    return `<div class="deck-next-up" role="status">
+      <span class="deck-next-up-text">Up next${laneText}: <strong>${esc(next.title)}</strong></span>
+      <div class="deck-next-up-actions">
+        <button class="btn small is-primary" type="button" data-pl="promote-next" data-key="${esc(next.key)}">Move ${esc(next.title)} to Deck</button>
+        <button class="btn small subtle" type="button" data-pl="dismiss-next" aria-label="Dismiss next up suggestion">×</button>
+      </div>
+    </div>`;
+  }
+
   function projectView() {
     if (state.detailError) {
       return `<div class="pl-pane" data-pl-pane="project-error">${backButton}<div class="pl-empty"><p>${esc(state.detailError)}</p>
@@ -581,32 +638,35 @@ window.Planner = (() => {
     const d = state.detail;
     if (!d) return '<div class="pl-pane" aria-busy="true"><div class="pl-skel is-title"></div><div class="pl-skel"></div><div class="pl-skel"></div></div>';
     const p = d.project;
-    const inferredIdx = STAGES.findIndex(([k]) => k === p.inferred_stage);
     const held = p.status === 'on_hold';
     const badges = [];
     if (p.on_deck) badges.push('<span class="pl-badge-pill is-accent">On Deck</span>');
     if (p.in_lane) badges.push(`<span class="pl-badge-pill">Three Decks · ${esc(LANE_LABELS[p.in_lane] || p.in_lane)}</span>`);
     if (p.hold_expired) badges.push('<span class="pl-badge-pill is-accent">Back from hold</span>');
     if (p.settled) badges.push('<span class="pl-badge-pill">Released</span>');
-    else if (p.group === 'archive') badges.push('<span class="pl-badge-pill">Settled</span>');
-    if (p.stale && p.group !== 'archive') badges.push(`<span class="pl-badge-pill is-warn">Idle ${p.days_idle} days</span>`);
+    else if (p.group === 'archive') badges.push('<span class="pl-badge-pill">Released</span>');
+    else if (p.group === 'dormant') badges.push('<span class="pl-badge-pill is-warn">Dormant</span>');
+    if (p.stale && p.group !== 'archive' && p.group !== 'dormant') badges.push(`<span class="pl-badge-pill is-warn">Idle ${p.days_idle} days</span>`);
 
     const TRACK = STAGES.slice(0, 5);
     const currentIdx = p.stage === 'released' ? TRACK.length : TRACK.findIndex(([k]) => k === p.stage);
     const stageTrack = `<ol class="deck-stages" aria-label="Stage">${TRACK.map(([k, label], i) => {
       const cls = i < currentIdx ? ' is-done' : i === currentIdx ? ' is-current' : '';
-      const locked = inferredIdx >= 0 && i < inferredIdx;
       const attrs = i === currentIdx ? ' aria-current="step"' : '';
-      const lock = locked ? ` aria-disabled="true" title="Detected from your ${esc(stageLabel(p.inferred_stage))} file"` : ` title="${esc(label)}"`;
-      return `<li><button class="deck-stage${cls}" type="button" data-pl="stage" data-stage="${k}"${attrs}${lock}><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
+      return `<li><button class="deck-stage${cls}" type="button" data-pl="stage" data-stage="${k}"${attrs} title="Set stage to ${esc(label)}"><i aria-hidden="true"></i><span>${esc(label)}</span></button></li>`;
     }).join('')}</ol>`;
 
-    const canMove = !p.settled;
-    const moveTo = p.group === 'archive' ? 'active' : 'archive';
-    const menu = canMove ? `<div class="pl-menu-wrap">
+    const menuItems = [];
+    if (!p.settled) {
+      const moveTo = (p.group === 'archive' || p.group === 'dormant') ? 'active' : 'archive';
+      menuItems.push(`<button type="button" role="menuitem" data-pl="list-set" data-value="${moveTo}">${moveTo === 'archive' ? 'Move to Released' : 'Move to Active'}</button>`);
+      menuItems.push('<button type="button" role="menuitem" data-pl="release">Mark released…</button>');
+    }
+    menuItems.push('<button type="button" role="menuitem" data-pl="merge">Merge into another song…</button>');
+    const menu = `<div class="pl-menu-wrap">
         <button type="button" class="pl-icon-btn is-boxed" data-pl="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="${state.menuOpen}">${icon('more')}</button>
-        ${state.menuOpen ? `<div class="pl-menu" role="menu"><button type="button" role="menuitem" data-pl="list-set" data-value="${moveTo}">${moveTo === 'archive' ? 'Move to Settled' : 'Move to Active'}</button><button type="button" role="menuitem" data-pl="release">Mark released…</button></div>` : ''}
-      </div>` : '';
+        ${state.menuOpen ? `<div class="pl-menu" role="menu">${menuItems.join('')}</div>` : ''}
+      </div>`;
 
     const open = (d.todos || []).filter(t => !t.done);
     const done = (d.todos || []).filter(t => t.done);
@@ -637,12 +697,14 @@ window.Planner = (() => {
           : (state.holdOpen || p.settled) ? '' : '<button type="button" class="btn small" data-pl="hold">Put on hold</button>'}
         ${menu}
       </div>
+      ${nextUpBannerHtml(p)}
       ${holdPanelHtml(p, d)}
       <dl class="pl-facts">
         <div class="pl-fact"><dt>Due</dt><dd>
           <input class="text-input pl-date" id="plDue" type="date" value="${esc(p.due_source === 'song' ? p.due_value : p.due_source === 'legacy' ? p.due_value : '')}" aria-label="Due date">
           ${p.due_source === 'song' ? `<button type="button" class="pl-icon-btn" data-pl="due-clear" aria-label="Clear due date" title="Clear">${icon('x')}</button>` : ''}
-          ${p.due_value ? `<span class="pl-chip${p.overdue && p.group !== 'archive' ? ' is-overdue' : ''}">${esc(p.due)}</span>` : ''}</dd></div>
+          ${p.due_value ? `<span class="pl-chip${p.overdue && p.group !== 'archive' && p.group !== 'dormant' ? ' is-overdue' : ''}">${esc(p.due)}</span>` : ''}
+          ${p.due_hint ? `<span class="pl-due-hint">${esc(p.due_hint)}</span>` : ''}</dd></div>
         <div class="pl-fact"><dt>Activity</dt><dd>${esc(worked)}</dd></div>
         <div class="pl-fact"><dt>To-dos</dt><dd>${total ? `<span class="pl-mono">${p.todo_done}/${total} done</span>` : 'None yet'}</dd></div>
         ${p.next_task ? `<div class="pl-fact"><dt>On Deck next step</dt><dd>${esc(p.next_task)}</dd></div>` : ''}
@@ -660,6 +722,7 @@ window.Planner = (() => {
           <ul class="pl-todos">${done.map(t => todoRowHtml(t, true)).join('')}</ul></details>` : ''}
       </section>
       ${peopleHtml(d)}
+      ${filesHtml(p)}
       <section class="pl-section" aria-labelledby="plNotesH">
         <div class="pl-section-head"><h3 class="pl-h3" id="plNotesH">Notes</h3><span class="pl-saved" aria-live="polite"></span></div>
         <textarea class="text-input pl-notes" id="plNotes" data-autosize maxlength="5000" rows="4" placeholder="Anything worth remembering about this song" aria-labelledby="plNotesH" data-key="${esc(p.key)}" data-saved="${esc(p.notes)}">${esc(p.notes)}</textarea>
@@ -866,8 +929,9 @@ window.Planner = (() => {
       }
       case 'more': state.menuOpen = !state.menuOpen; drawDetail(); q('[data-pl="more"]')?.focus(); break;
       case 'stage': {
-        if (!p || button.getAttribute('aria-disabled') === 'true' || button.getAttribute('aria-current') === 'step') break;
+        if (!p || button.getAttribute('aria-current') === 'step') break;
         const stage = button.dataset.stage;
+        state.nextUp = null;
         const res = await act({ action: 'stage', key: p.key, stage });
         if (res) { drawDetail(); q(`[data-stage="${stage}"]`)?.focus(); }
         break;
@@ -875,17 +939,66 @@ window.Planner = (() => {
       case 'release': {
         if (!p) break;
         state.menuOpen = false;
-        const ok = await confirm({ title: 'Mark as released?', body: `<p>“${esc(p.title)}” leaves On Deck and moves to Settled. Its tracked time is kept.</p>`, confirmLabel: 'Mark released' });
+        const ok = await confirm({ title: 'Mark as released?', body: `<p>“${esc(p.title)}” leaves On Deck and moves to Released. Its tracked time is kept.</p>`, confirmLabel: 'Mark released' });
         if (!ok) { drawDetail(); q('[data-pl="more"]')?.focus(); break; }
         const res = await act({ action: 'stage', key: p.key, stage: 'released' });
-        drawDetail();
-        if (res) notify(`${p.title} is released`);
+        if (res) {
+          state.nextUp = res.next_up || null;
+          drawDetail();
+          notify(`${p.title} is released`);
+        } else {
+          drawDetail();
+        }
         break;
       }
+      case 'promote-next': {
+        const next = state.nextUp;
+        const nextKey = button.dataset.key || next?.key;
+        if (!nextKey) break;
+        button.disabled = true;
+        try {
+          await api('/api/lanes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'deck', key: nextKey }) });
+          state.nextUp = null;
+          notify(`Moved ${next?.title || 'song'} to Deck`);
+          refreshDashboardCards();
+          loadOverview();
+          if (state.view === 'project' && state.key) await loadProject(state.key, { quiet: true });
+          else drawDetail();
+        } catch (error) {
+          notify(error.message);
+          if (button.isConnected) button.disabled = false;
+        }
+        break;
+      }
+      case 'dismiss-next':
+        state.nextUp = null;
+        drawDetail();
+        break;
       case 'list-set': {
         state.menuOpen = false;
         const res = await act({ action: 'list', key: state.key, value: button.dataset.value });
-        if (res) { drawDetail(); notify(button.dataset.value === 'archive' ? 'Moved to Settled' : 'Moved to Active'); }
+        if (res) { drawDetail(); notify(button.dataset.value === 'archive' ? 'Moved to Released' : 'Moved to Active'); }
+        break;
+      }
+      case 'merge': {
+        if (!p) break;
+        state.menuOpen = false;
+        drawDetail();
+        openMergeDialog(p);
+        break;
+      }
+      case 'unalias': {
+        const fileName = button.dataset.fileName;
+        if (!fileName || !p) break;
+        button.disabled = true;
+        const res = await act({ action: 'unalias', key: p.key, file_name: fileName });
+        if (res) {
+          drawNav();
+          drawDetail();
+          notify(`Unlinked ${fileName}`);
+        } else if (button.isConnected) {
+          button.disabled = false;
+        }
         break;
       }
       case 'due-clear': {
@@ -1040,7 +1153,7 @@ window.Planner = (() => {
       if (t.closest?.('[data-pl-form="rename"]')) { state.renaming = false; drawDetail(); q('[data-pl="rename"]')?.focus(); return; }
     }
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && t.matches?.('.deck-stage')) {
-      const steps = [...(t.closest('.deck-stages')?.querySelectorAll('.deck-stage:not([aria-disabled="true"])') || [])];
+      const steps = [...(t.closest('.deck-stages')?.querySelectorAll('.deck-stage:not(:disabled)') || [])];
       const i = steps.indexOf(t);
       if (i >= 0) {
         event.preventDefault();
@@ -1063,6 +1176,111 @@ window.Planner = (() => {
 
   function onToggle(event) {
     if (event.target.matches?.('[data-pl-done]')) state.doneOpen = event.target.open;
+  }
+
+  // ---- merge picker dialog -----------------------------------------------
+  let mergeDialog = null;
+  let mergeOrigin = null;
+
+  function ensureMergeDialog() {
+    if (mergeDialog) return mergeDialog;
+    document.body.insertAdjacentHTML('beforeend', `
+      <dialog class="warm-dialog command-dialog pl-merge-dialog" id="plMergeDialog" aria-labelledby="plMergeTitle">
+        <div class="warm-dialog-head">
+          <div>
+            <h3 id="plMergeTitle">Merge song</h3>
+            <p class="project-hint" id="plMergeSubtitle">Combine Live set files, tracked time, to-dos, and notes under another song. Reversible via Unlink.</p>
+          </div>
+          <button class="btn small" id="plMergeClose" type="button" aria-label="Close merge picker">×</button>
+        </div>
+        <div class="warm-dialog-content">
+          <input id="plMergeSearch" class="command-search" type="search" placeholder="Search target song…" aria-label="Search target song" autocomplete="off">
+          <div class="command-results" id="plMergeResults" role="listbox" aria-label="Target songs"></div>
+          <p class="project-hint" id="plMergeHint">↑ ↓ to move · Enter to merge · Escape to close</p>
+        </div>
+      </dialog>
+    `);
+    mergeDialog = document.getElementById('plMergeDialog');
+    mergeDialog.addEventListener('click', event => {
+      if (event.target !== mergeDialog) return;
+      const rect = mergeDialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+        mergeDialog.close();
+      }
+    });
+    mergeDialog.addEventListener('close', () => {
+      const back = mergeOrigin;
+      mergeOrigin = null;
+      if (back?.isConnected && !back.closest('[hidden]')) back.focus();
+      else q('[data-pl="more"]')?.focus();
+    });
+    document.getElementById('plMergeClose').onclick = () => mergeDialog.close();
+    return mergeDialog;
+  }
+
+  function openMergeDialog(sourceProject) {
+    const dialog = ensureMergeDialog();
+    const titleEl = document.getElementById('plMergeTitle');
+    const searchInput = document.getElementById('plMergeSearch');
+    const resultsEl = document.getElementById('plMergeResults');
+    const candidatesAll = (state.overview?.projects || []).filter(cand => cand.key !== sourceProject.key);
+    mergeOrigin = q('[data-pl="more"]') || document.activeElement;
+    titleEl.textContent = `Merge “${sourceProject.title}” into…`;
+    searchInput.value = '';
+    let filtered = candidatesAll;
+    let selectedIdx = 0;
+    let merging = false;
+
+    const renderList = () => {
+      const term = searchInput.value.trim().toLowerCase();
+      filtered = candidatesAll.filter(c => !term || `${c.title} ${c.full_title} ${c.key}`.toLowerCase().includes(term));
+      selectedIdx = Math.min(Math.max(selectedIdx, 0), Math.max(0, filtered.length - 1));
+      if (!filtered.length) {
+        resultsEl.innerHTML = '<p class="project-hint" role="status">No matching songs.</p>';
+        return;
+      }
+      resultsEl.innerHTML = filtered.map((c, i) => {
+        const meta = [c.stage_label || stageLabel(c.stage), GROUP_LABELS[c.group]].filter(Boolean).join(' · ');
+        return `<button type="button" class="command-result" id="plMergeOption${i}" role="option" tabindex="-1" aria-selected="${i === selectedIdx}" data-merge-index="${i}"><span>${esc(c.title)}</span><small>${esc(meta)}</small></button>`;
+      }).join('');
+    };
+
+    const choose = async index => {
+      const target = filtered[index];
+      if (!target || merging) return;
+      merging = true;
+      mergeOrigin = null;
+      dialog.close();
+      const res = await act({ action: 'merge', key: sourceProject.key, target_key: target.key });
+      if (res) {
+        drawNav();
+        drawDetail();
+        notify(`Merged into ${res.project?.title || target.title}`);
+        q('#plTitle')?.focus?.();
+      }
+    };
+
+    searchInput.oninput = () => { selectedIdx = 0; renderList(); };
+    searchInput.onkeydown = event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!filtered.length) return;
+        selectedIdx = (selectedIdx + (event.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length;
+        renderList();
+        document.getElementById(`plMergeOption${selectedIdx}`)?.scrollIntoView({ block: 'nearest' });
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        choose(selectedIdx);
+      }
+    };
+    resultsEl.onclick = event => {
+      const option = event.target.closest('[data-merge-index]');
+      if (option) choose(Number(option.dataset.mergeIndex));
+    };
+
+    renderList();
+    if (!dialog.open) dialog.showModal();
+    searchInput.focus();
   }
 
   // ---- mount / show --------------------------------------------------------
@@ -1094,10 +1312,28 @@ window.Planner = (() => {
     return true;
   }
 
+  function openAgenda() {
+    state.view = 'agenda';
+    state.key = '';
+    state.contactId = null;
+    state.contact = null;
+    state.drawer = null;
+    resetTransient();
+    setMobile('detail');
+  }
+
+  function refresh() {
+    if (!root) return;
+    loadOverview();
+    if (state.view === 'project' && state.key) loadProject(state.key, { quiet: true });
+    else if (state.view === 'contacts' && typeof state.contactId === 'number') loadContact(state.contactId, { quiet: true });
+  }
+
   function show() {
     try {
       if (!mount()) return;
-      if (!state.overview) { drawNav(); drawDetail(); }
+      drawNav();
+      drawDetailUnlessBusy();
       queueFit();
       if (state.view === 'project' && state.key) loadProject(state.key, { quiet: Boolean(state.detail) });
       else if (state.view === 'contacts' && typeof state.contactId === 'number') loadContact(state.contactId, { quiet: true });
@@ -1111,5 +1347,5 @@ window.Planner = (() => {
   const startup = document.getElementById('appPlanner');
   if (startup && !startup.hidden) setTimeout(show, 0);
 
-  return { show, open };
+  return { show, open, openAgenda, refresh };
 })();

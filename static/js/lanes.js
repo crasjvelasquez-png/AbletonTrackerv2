@@ -15,13 +15,21 @@ window.Lanes = (() => {
   const ICON_DOWN = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5.25L7 9.25l4-4"/></svg>';
   const ICON_REMOVE = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
 
-  const state = { model: null, error: '', busy: false };
+  const state = { model: null, error: '', busy: false, liveKey: '' };
   let root = null;
   let observer = null;
   let observedHost = null;
   let fetchSeq = 0;
 
   const localIso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const liveSongKey = () => String(window.__liveSongKey || state.liveKey || '');
+
+  function syncLiveSongKey(key) {
+    const next = String(key || '');
+    if (next === state.liveKey) return;
+    state.liveKey = next;
+    if (!isBusy() && state.model) draw();
+  }
 
   function stageLabel(stage) {
     const raw = String(stage ?? '').trim();
@@ -134,7 +142,8 @@ window.Lanes = (() => {
         toast(data.error || 'That change did not save. Try again.');
         return null;
       }
-      window.OnDeck?.refresh();
+      window.OnDeck?.refresh?.();
+      window.Planner?.refresh?.();
       return data.lanes || state.model;
     } catch (error) {
       console.error(error);
@@ -265,6 +274,7 @@ window.Lanes = (() => {
     const overdue = isOverdue(dueRaw);
     const hours = formatHours(song.seconds);
     const nextTask = String(song.next_task ?? '').trim();
+    const isLive = Boolean(song.key) && song.key === liveSongKey();
 
     return `<div class="lanes-deck-card">
       <div class="lanes-deck-top">
@@ -276,6 +286,7 @@ window.Lanes = (() => {
       </div>
       ${titleButton(song.key, title, 'lanes-deck-title')}
       <div class="lanes-deck-meta">
+        ${isLive ? '<span class="live-song-badge">In Live</span>' : ''}
         ${stage ? `<span class="lanes-stage-pill">${esc(stage)}</span>` : ''}
         <span class="lanes-hours">${esc(hours)}</span>
         ${dueDisplay
@@ -285,6 +296,9 @@ window.Lanes = (() => {
       ${nextTask
         ? `<p class="lanes-deck-task"><span class="lanes-task-label">Next:</span> ${esc(nextTask)}</p>`
         : '<p class="lanes-deck-task is-empty">No next task</p>'}
+      <div class="lanes-deck-actions">
+        <button class="btn small is-primary lanes-live-btn" type="button" data-lanes="open-live" data-key="${esc(song.key ?? '')}" data-title="${esc(title)}" aria-label="Open ${esc(title)} in Live">Open in Live</button>
+      </div>
     </div>`;
   }
 
@@ -294,7 +308,7 @@ window.Lanes = (() => {
   }
 
   function openButton(key, title) {
-    return `<button class="btn small lanes-open-btn" type="button" data-lanes="open" data-key="${esc(key ?? '')}" aria-label="Open ${esc(title)} notes and to-dos">Open</button>`;
+    return `<button class="btn small lanes-open-btn" type="button" data-lanes="open" data-key="${esc(key ?? '')}" aria-label="Plan ${esc(title)} in Planner">Plan</button>`;
   }
 
   function queueView(queue, laneLabel) {
@@ -342,6 +356,36 @@ window.Lanes = (() => {
     const kind = button.dataset.lanes;
     if (kind === 'open' || kind === 'open-title') {
       await openInPlanner(button.dataset.key);
+      return;
+    }
+    if (kind === 'open-live') {
+      const key = button.dataset.key;
+      const title = button.dataset.title || 'song';
+      if (!key) return;
+      const prevText = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Opening…';
+      try {
+        const res = await fetch('/api/open-project', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ song_key: key }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error || data.ok === false) {
+          toast(data.error || 'Could not open in Live');
+          return;
+        }
+        toast(`Opening ${title} in Live`);
+      } catch (error) {
+        console.error(error);
+        toast('The dashboard server is not responding.');
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = prevText;
+        }
+      }
       return;
     }
     if (state.busy) return;
@@ -476,5 +520,5 @@ window.Lanes = (() => {
     mount();
   }
 
-  return { mount, refresh };
+  return { mount, refresh, syncLiveSongKey };
 })();
