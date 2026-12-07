@@ -297,7 +297,7 @@ window.Lanes = (() => {
         ? `<p class="lanes-deck-task"><span class="lanes-task-label">Next:</span> ${esc(nextTask)}</p>`
         : '<p class="lanes-deck-task is-empty">No next task</p>'}
       <div class="lanes-deck-actions">
-        <button class="btn small is-primary lanes-live-btn" type="button" data-lanes="open-live" data-key="${esc(song.key ?? '')}" data-title="${esc(title)}" aria-label="Open ${esc(title)} in Live">Open in Live</button>
+        <button class="btn small lanes-live-btn" type="button" data-lanes="open-live" data-key="${esc(song.key ?? '')}" data-title="${esc(title)}" aria-label="Open ${esc(title)} in Live">Open in Live</button>
       </div>
     </div>`;
   }

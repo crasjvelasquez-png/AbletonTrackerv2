@@ -33,13 +33,13 @@
 .lanes-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  transition: border-color 140ms ease-out, background-color 140ms ease-out, opacity 140ms ease-out;
+  transition: border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), opacity 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lanes-col.is-now {
@@ -78,8 +78,9 @@
 .lanes-now-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  min-height: 22px;
   border: 1px solid var(--accent-line);
   background: var(--accent);
   color: var(--accent-contrast);
@@ -91,8 +92,8 @@
 
 .lanes-focus-btn {
   flex: none;
-  min-height: 30px;
-  padding: 5px 10px;
+  min-height: 28px;
+  padding: 4px 10px;
   font-size: 12px;
 }
 
@@ -107,7 +108,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-card);
-  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+  transition: border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lanes-col.is-now .lanes-deck-card {
@@ -247,8 +248,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  padding-top: 2px;
+  gap: 8px;
+  padding-top: 0;
 }
 
 .lanes-live-btn {
@@ -263,7 +264,7 @@
 }
 
 .lanes-deck-empty {
-  padding: 14px 12px;
+  padding: 16px 12px;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-control);
   background: transparent;
@@ -302,18 +303,18 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .lanes-queue-item {
   display: grid;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--row-border);
   border-radius: var(--radius-control);
   background: var(--bg-card);
   min-width: 0;
-  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+  transition: border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lanes-queue-item:hover {
@@ -367,13 +368,17 @@
   color: var(--ink-2);
   cursor: pointer;
   flex: none;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, opacity 140ms ease-out;
+  transition: background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), opacity 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), transform 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lanes-icon-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--border-strong);
   color: var(--ink);
+}
+
+.lanes-icon-btn:active:not(:disabled) {
+  transform: scale(.96);
 }
 
 .lanes-icon-btn.lanes-remove-btn:hover:not(:disabled) {
@@ -392,7 +397,7 @@
   height: 14px;
   stroke: currentColor;
   fill: none;
-  stroke-width: 2;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -417,17 +422,17 @@
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 38px;
+  min-height: 36px;
   padding: 6px 12px;
   border: 1px dashed var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink-2);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+  transition: border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .lanes-add-btn:hover:not(:disabled),
 .lanes-add-btn[aria-expanded="true"] {
@@ -449,11 +454,11 @@
   flex-direction: column;
   max-height: 340px;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: var(--shadow-card-hover, 0 12px 32px rgba(0,0,0,.35));
+  box-shadow: var(--toast-shadow);
   overflow: hidden;
-  animation: lanes-picker-in 140ms ease-out;
+  animation: lanes-picker-in 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 @keyframes lanes-picker-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -479,15 +484,14 @@
 }
 .lanes-picker-input::placeholder { color: var(--ink-4); }
 .lanes-picker-search:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-bottom-color: var(--accent);
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
-.lanes-card .lanes-picker-input:focus-visible { outline: none; }
+.lanes-card .lanes-picker-input:focus-visible { outline: none !important; }
 .lanes-picker-list {
   list-style: none;
   margin: 0;
-  padding: 6px;
+  padding: 4px;
   overflow-y: auto;
 }
 .lanes-picker-item {
@@ -496,11 +500,13 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   color: var(--ink-2);
   cursor: pointer;
+  transition: background-color 120ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)), color 120ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
+.lanes-picker-item:hover { background: var(--surface-hover); color: var(--ink); }
 .lanes-picker-item.is-active { background: var(--accent-soft); color: var(--ink); }
 .lanes-picker-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lanes-picker-item .lanes-stage-pill { flex-shrink: 0; }
@@ -528,5 +534,8 @@
   .lanes-card *::after {
     transition: none !important;
     animation: none !important;
+  }
+  .lanes-icon-btn:active:not(:disabled) {
+    transform: none;
   }
 }

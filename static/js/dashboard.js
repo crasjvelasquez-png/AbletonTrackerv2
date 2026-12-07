@@ -18,11 +18,11 @@ window.DashboardExtras = (() => {
 
   document.body.insertAdjacentHTML('beforeend', `
     <dialog class="warm-dialog command-dialog" id="commandDialog" aria-labelledby="commandTitle">
-      <div class="warm-dialog-head"><h3 id="commandTitle">Go to…</h3><button class="btn small" id="commandClose" aria-label="Close command palette">×</button></div>
-      <div class="warm-dialog-content"><input id="commandSearch" class="command-search" type="search" placeholder="Search projects and actions…" aria-label="Search projects and actions" role="combobox" aria-expanded="false" aria-controls="commandResults" aria-autocomplete="list" autocomplete="off"><div class="command-results" id="commandResults" role="listbox" aria-label="Projects and actions"></div><p class="project-hint" id="commandHint">↑ ↓ to move · Enter to open · Escape to close</p></div>
+      <div class="warm-dialog-head"><h3 id="commandTitle">Go to…</h3><button class="btn small subtle warm-dialog-close" type="button" id="commandClose" aria-label="Close command palette"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div>
+      <div class="warm-dialog-content"><input id="commandSearch" class="command-search" type="search" placeholder="Search projects and actions" aria-label="Search projects and actions" role="combobox" aria-expanded="false" aria-controls="commandResults" aria-autocomplete="list" autocomplete="off"><div class="command-results" id="commandResults" role="listbox" aria-label="Projects and actions"></div><p class="project-hint" id="commandHint">↑↓ to move · Enter to open · ⇧Enter for Live · Esc to close</p></div>
     </dialog>
-    <dialog class="warm-dialog" id="projectDialog" aria-labelledby="projectTitle"><div class="warm-dialog-head"><div><h3 id="projectTitle">Project details</h3><p class="project-hint">Recorded activity · all time</p></div><button class="btn small" id="projectClose" aria-label="Close project details">×</button></div><div class="warm-dialog-content" id="projectContent"></div></dialog>
-    <dialog class="warm-dialog" id="activityDialog" aria-labelledby="activityTitle"><div class="warm-dialog-head"><h3 id="activityTitle">Activity by hour</h3><button class="btn small" id="activityClose" aria-label="Close activity detail">×</button></div><div class="warm-dialog-content" id="activityContent"></div></dialog>
+    <dialog class="warm-dialog" id="projectDialog" aria-labelledby="projectTitle"><div class="warm-dialog-head"><div><h3 id="projectTitle">Project details</h3><p class="project-hint">Recorded activity · all time</p></div><button class="btn small subtle warm-dialog-close" type="button" id="projectClose" aria-label="Close project details"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="projectContent"></div></dialog>
+    <dialog class="warm-dialog" id="activityDialog" aria-labelledby="activityTitle"><div class="warm-dialog-head"><h3 id="activityTitle">Activity by hour</h3><button class="btn small subtle warm-dialog-close" type="button" id="activityClose" aria-label="Close activity detail"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="activityContent"></div></dialog>
   `);
 
   function focusBack(element) {
@@ -110,8 +110,8 @@ window.DashboardExtras = (() => {
     $('commandResults').innerHTML = state.commands.length ? state.commands.map((command, i) => {
       const selected = i === state.selection;
       if (command.type === 'Project') {
-        return `<div class="command-result-row${selected ? ' is-selected' : ''}" id="commandOption${i}" role="option" aria-selected="${selected}">
-          <button type="button" class="command-result" tabindex="-1" data-command-index="${i}"><span>${escape(command.displayName || command.name)}</span><small>${command.type}</small></button>
+        return `<div class="command-result-row${selected ? ' is-selected' : ''}">
+          <button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.displayName || command.name)}</span><small>${command.type}</small></button>
           <button type="button" class="btn small command-live-btn" tabindex="-1" data-command-live="${i}" aria-label="Open ${escape(command.displayName || command.name)} in Live">Open in Live</button>
         </div>`;
       }
@@ -138,6 +138,15 @@ window.DashboardExtras = (() => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault(); const count = state.commands.length;
       if (count) { state.selection = (state.selection + (event.key === 'ArrowDown' ? 1 : -1) + count) % count; renderCommands(); $(`commandOption${state.selection}`)?.scrollIntoView({ block: 'nearest' }); }
+    } else if (event.key === 'Enter' && event.shiftKey) {
+      event.preventDefault();
+      const command = state.commands[state.selection];
+      if (command?.openLive) {
+        $('commandDialog').close();
+        setTimeout(() => command.openLive().catch(error => toast(error.message)), 0);
+      } else {
+        runCommand(state.selection);
+      }
     } else if (event.key === 'Enter') { event.preventDefault(); runCommand(state.selection); }
   };
   $('commandResults').onclick = event => {
@@ -191,7 +200,7 @@ window.DashboardExtras = (() => {
       $('projectContent').innerHTML = `
         <dl class="project-metrics"><div><dt>Total recorded</dt><dd>${fmt.dur(report.total_duration_seconds)}</dd></div><div><dt>Session entries</dt><dd>${report.session_count}</dd></div><div><dt>Category</dt><dd>${escape(project?.category_label || 'Uncategorized')}</dd></div></dl>
         <p class="project-hint">${first ? `${escape(first)} to ${escape(last)} · nearby sessions grouped using your tracking settings.` : 'No recorded sessions for this project.'}</p>
-        <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey ? '<button class="btn small" id="projectViewPlanner" type="button">View in Planner</button>' : ''}<a class="btn small" href="${url}&format=csv" download>Export CSV</a><a class="btn small" href="${url}&format=text" download>Export text</a></div>
+        <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey ? '<button class="btn small" id="projectViewPlanner" type="button">View in Planner</button>' : ''}<a class="btn small subtle" href="${url}&format=csv" download>Export CSV</a><a class="btn small subtle" href="${url}&format=text" download>Export text</a></div>
         <div class="project-controls"><label>From date<input id="projectFrom" type="date" aria-label="Project history from date"></label><label>To date<input id="projectTo" type="date" aria-label="Project history to date"></label><button class="btn small" id="projectReset" type="button">Reset dates</button></div>
         <p class="project-hint" id="projectHistoryCount" role="status"></p><ol class="project-history" id="projectHistory"></ol>`;
       $('projectOpenLive').onclick = () => openInLive({ songKey, projectName: name, button: $('projectOpenLive'), label: displayLabel });

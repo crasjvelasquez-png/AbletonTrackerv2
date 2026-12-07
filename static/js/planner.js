@@ -624,8 +624,8 @@ window.Planner = (() => {
     return `<div class="deck-next-up" role="status">
       <span class="deck-next-up-text">Up next${laneText}: <strong>${esc(next.title)}</strong></span>
       <div class="deck-next-up-actions">
-        <button class="btn small is-primary" type="button" data-pl="promote-next" data-key="${esc(next.key)}">Move ${esc(next.title)} to Deck</button>
-        <button class="btn small subtle" type="button" data-pl="dismiss-next" aria-label="Dismiss next up suggestion">×</button>
+        <button class="btn small is-primary" type="button" data-pl="promote-next" data-key="${esc(next.key)}" aria-label="Move ${esc(next.title)} to Deck">Move to Deck</button>
+        <button class="btn small subtle deck-next-up-dismiss" type="button" data-pl="dismiss-next" aria-label="Dismiss next up suggestion"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
       </div>
     </div>`;
   }
@@ -1189,14 +1189,14 @@ window.Planner = (() => {
         <div class="warm-dialog-head">
           <div>
             <h3 id="plMergeTitle">Merge song</h3>
-            <p class="project-hint" id="plMergeSubtitle">Combine Live set files, tracked time, to-dos, and notes under another song. Reversible via Unlink.</p>
+            <p class="project-hint" id="plMergeSubtitle">Moves its Live sets, time, to-dos and notes into the song you pick. Undo anytime with Unlink.</p>
           </div>
-          <button class="btn small" id="plMergeClose" type="button" aria-label="Close merge picker">×</button>
+          <button class="btn small subtle warm-dialog-close" id="plMergeClose" type="button" aria-label="Close merge picker"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
         </div>
         <div class="warm-dialog-content">
-          <input id="plMergeSearch" class="command-search" type="search" placeholder="Search target song…" aria-label="Search target song" autocomplete="off">
+          <input id="plMergeSearch" class="command-search" type="search" placeholder="Search songs" aria-label="Search target song" role="combobox" aria-expanded="false" aria-controls="plMergeResults" aria-autocomplete="list" autocomplete="off">
           <div class="command-results" id="plMergeResults" role="listbox" aria-label="Target songs"></div>
-          <p class="project-hint" id="plMergeHint">↑ ↓ to move · Enter to merge · Escape to close</p>
+          <p class="project-hint" id="plMergeHint">↑↓ to move · Enter to merge · Esc to close</p>
         </div>
       </dialog>
     `);
@@ -1209,6 +1209,9 @@ window.Planner = (() => {
       }
     });
     mergeDialog.addEventListener('close', () => {
+      const search = document.getElementById('plMergeSearch');
+      search.setAttribute('aria-expanded', 'false');
+      search.removeAttribute('aria-activedescendant');
       const back = mergeOrigin;
       mergeOrigin = null;
       if (back?.isConnected && !back.closest('[hidden]')) back.focus();
@@ -1235,10 +1238,13 @@ window.Planner = (() => {
       const term = searchInput.value.trim().toLowerCase();
       filtered = candidatesAll.filter(c => !term || `${c.title} ${c.full_title} ${c.key}`.toLowerCase().includes(term));
       selectedIdx = Math.min(Math.max(selectedIdx, 0), Math.max(0, filtered.length - 1));
+      searchInput.setAttribute('aria-expanded', 'true');
       if (!filtered.length) {
+        searchInput.removeAttribute('aria-activedescendant');
         resultsEl.innerHTML = '<p class="project-hint" role="status">No matching songs.</p>';
         return;
       }
+      searchInput.setAttribute('aria-activedescendant', `plMergeOption${selectedIdx}`);
       resultsEl.innerHTML = filtered.map((c, i) => {
         const meta = [c.stage_label || stageLabel(c.stage), GROUP_LABELS[c.group]].filter(Boolean).join(' · ');
         return `<button type="button" class="command-result" id="plMergeOption${i}" role="option" tabindex="-1" aria-selected="${i === selectedIdx}" data-merge-index="${i}"><span>${esc(c.title)}</span><small>${esc(meta)}</small></button>`;

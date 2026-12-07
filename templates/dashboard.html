@@ -1210,23 +1210,25 @@ html.native-sidebar .settings-sidebar{top:142px}
 .btn:hover{color:var(--ink);border-color:var(--border-strong);background:linear-gradient(135deg, color-mix(in srgb,var(--accent) 10%,transparent), transparent 56%),var(--control-bg-strong);background-position:100% 0;box-shadow:0 8px 24px rgba(15,23,42,.08), 0 0 0 1px var(--border-strong);transform:translateY(-1px)}
 .btn:active{transform:scale(.97) translateY(0);box-shadow:0 2px 8px rgba(15,23,42,.06)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn.danger{color:var(--danger);border-color:rgba(255,59,48,.18)}
-.btn.danger:hover{background:var(--danger-soft);border-color:rgba(255,59,48,.28);color:var(--danger)}
+.btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 30%,transparent)}
+.btn.danger:hover:not(:disabled){background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
 .btn .x{font-size:13px;line-height:1;opacity:.8}
 
 .toast{
   position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
   background:var(--bg-elev);border:1px solid var(--border-strong);
-  color:var(--ink);padding:12px 18px;border-radius:12px;
+  color:var(--ink);padding:12px 16px;border-radius:12px;
   font-size:13px;box-shadow:var(--toast-shadow);
   opacity:0;pointer-events:none;z-index:100;
-  transition:opacity .2s ease, transform .25s cubic-bezier(.2,.8,.3,1);
+  transition:opacity 160ms var(--ease-ui,cubic-bezier(0.22,1,0.36,1)), transform 180ms var(--ease-ui,cubic-bezier(0.22,1,0.36,1));
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast-action{
-  margin-left:12px;padding:4px 9px;border:1px solid rgba(255,255,255,.38);border-radius:8px;
-  background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;
+  margin-left:12px;padding:4px 10px;border:1px solid var(--border-strong);border-radius:8px;
+  background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;
+  transition:background-color 140ms var(--ease-ui,cubic-bezier(0.22,1,0.36,1));
 }
+.toast-action:hover{background:var(--surface-hover)}
 .toast-action:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 
 .modal-backdrop{
@@ -1239,7 +1241,7 @@ html.native-sidebar .settings-sidebar{top:142px}
 .modal-backdrop.show{display:flex;animation:backdropReveal .24s ease both}
 .modal{
   background:var(--bg-elev);border:1px solid var(--border-strong);
-  border-radius:var(--radius);padding:28px 30px 24px;max-width:440px;width:calc(100% - 40px);
+  border-radius:var(--radius);padding:24px;max-width:440px;width:calc(100% - 40px);
   box-shadow:var(--toast-shadow);
 }
 .modal-backdrop.show .modal{animation:modalReveal .38s var(--ease-spring) both}
@@ -1256,7 +1258,7 @@ html.native-sidebar .settings-sidebar{top:142px}
   background:rgba(120,120,128,.12);padding:1px 6px;border-radius:6px;
   border:1px solid var(--border);
 }
-.modal-actions{display:flex;gap:10px;justify-content:flex-end}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end}
 .table-more{display:flex;justify-content:center;padding:14px 0 4px}
 .detail-modal-backdrop{
   position:fixed;inset:0;z-index:95;
@@ -1703,7 +1705,7 @@ button:focus-visible{
 }
 .category-library-swatch{
   width:14px;height:14px;border-radius:999px;background:var(--category-color, var(--accent));
-  box-shadow:0 0 0 5px color-mix(in srgb, var(--category-color, var(--accent)) 16%, transparent);
+  border:1px solid color-mix(in srgb, var(--ink) 14%, transparent);box-shadow:none;
 }
 .category-library-code{
   font-family:var(--font-mono);font-size:12px;color:var(--ink-4);
@@ -1728,7 +1730,7 @@ button:focus-visible{
   color:var(--ink);background:var(--control-bg-strong);
 }
 .category-editor{
-  display:grid;gap:12px;padding:14px;border-radius:16px;
+  display:grid;gap:12px;padding:16px;border-radius:var(--radius-sm);
   background:var(--surface-hover);border:1px solid var(--border);
 }
 .category-editor[hidden]{
@@ -1738,7 +1740,7 @@ button:focus-visible{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
 .category-editor-title{
-  font-size:13px;font-weight:700;color:var(--ink);
+  font-size:13px;font-weight:600;color:var(--ink);
 }
 .category-editor-actions{
   display:flex;gap:8px;flex-wrap:wrap;
@@ -1746,18 +1748,18 @@ button:focus-visible{
 
 /* === Settings: Goals === */
 .goals-grid{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:18px;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px;
 }
 .goal-form{
-  display:grid;gap:12px;padding:18px;border-radius:18px;
+  display:grid;gap:12px;padding:16px;border-radius:18px;
   background:var(--control-bg);border:1px solid var(--border);
 }
 .goal-form-head{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
 .goal-form-label{
-  font-size:12px;font-weight:700;color:var(--ink-3);
-  text-transform:uppercase;letter-spacing:.08em;
+  font-size:12px;font-weight:600;color:var(--ink-3);
+  text-transform:none;letter-spacing:0;
 }
 .goal-form-progress{
   font-family:var(--font-mono);font-size:12px;color:var(--ink-3);
@@ -2480,12 +2482,14 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 .row-note{width:auto;min-width:48px;height:32px;padding:0 6px;opacity:1}
 .short-session-toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);margin:12px 0}
 [hidden]{display:none!important}
-@media(max-width:520px){.header{gap:8px}.header-right{gap:8px}.logo-text{display:none}.quest-head{flex-wrap:wrap}.run-summary{line-height:1.6}}
+@media(max-width:520px){.header{gap:8px}.header-right{gap:8px}.quest-head{flex-wrap:wrap}.run-summary{line-height:1.6}}
 
 .settings-layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:24px;align-items:start}
-.settings-sidebar{display:grid;gap:6px;position:sticky;top:90px}
-.settings-nav-tab{font:inherit;font-size:13px;text-align:left;padding:12px;border:0;border-radius:10px;background:transparent;color:var(--ink-3);cursor:pointer}
+.settings-sidebar{display:grid;gap:4px;position:sticky;top:90px}
+.settings-nav-tab{font:inherit;font-size:13px;text-align:left;padding:8px 12px;min-height:36px;border:0;border-radius:10px;background:transparent;color:var(--ink-3);font-weight:500;cursor:pointer;transition:background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms cubic-bezier(0.22, 1, 0.36, 1)}
+.settings-nav-tab:hover{color:var(--ink);background:var(--surface-hover)}
 .settings-nav-tab.is-active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.settings-nav-tab.is-active:hover{background:var(--accent-soft);color:var(--accent)}
 .settings-pane{display:none}
 .settings-pane.is-active{display:grid;gap:24px}
 .settings-content{min-width:0}
@@ -2517,7 +2521,7 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 .color-hex-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .color-hex-input{min-width:0;width:160px;padding:8px;background:var(--control-bg);color:var(--ink);border:1px solid var(--border);border-radius:6px}
 .color-error{color:var(--danger);font-size:12px}
-@media(max-width:700px){.settings-layout{grid-template-columns:1fr;gap:16px}.settings-sidebar{position:static;display:flex;flex-wrap:wrap}.settings-nav-tab{font-size:12px;padding:10px}.text-input{font-size:16px}.settings-content .goal-form-row{flex-wrap:wrap}}
+@media(max-width:700px){.settings-layout{grid-template-columns:1fr;gap:16px}.settings-sidebar{position:static;display:flex;flex-wrap:wrap}.settings-nav-tab{font-size:12px;padding:8px 12px}.text-input{font-size:16px}.settings-content .goal-form-row{flex-wrap:wrap}}
 </style>
 <link rel="stylesheet" href="/static/css/dashboard.css?v=planner-3">
 <link rel="stylesheet" href="/static/css/lanes.css?v=lanes-2">
@@ -2957,7 +2961,7 @@ function updateAgendaAlertChip(summary = null) {
   if (overdue > 0) parts.push(`${overdue} overdue`);
   if (dueToday > 0) parts.push(`${dueToday} due today`);
   chip.classList.toggle('is-overdue', overdue > 0);
-  chip.textContent = `${parts.join(' · ')} — Open Agenda`;
+  chip.innerHTML = `<span class="agenda-alert-count">${parts.join(' · ')}</span><span class="agenda-alert-cta">Open Agenda</span><svg class="agenda-alert-chevron" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg>`;
   chip.setAttribute('aria-label', `${parts.join(' and ')} in Planner Agenda`);
 }
 

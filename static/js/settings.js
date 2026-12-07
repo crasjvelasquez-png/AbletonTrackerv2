@@ -300,7 +300,7 @@
           value: val.toString()
         });
         currentCondenseGap = val;
-        setFeedback(feedback, 'Saved ✓', 'success');
+        setFeedback(feedback, 'Saved', 'success');
         feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 2000);
       } catch (e) {
         setFeedback(feedback, 'Failed to save', 'error');
@@ -945,15 +945,21 @@
         const active = t === tab;
         t.classList.toggle('is-active', active);
         t.setAttribute('aria-selected', String(active));
+        t.tabIndex = active ? 0 : -1;
       });
       panes.forEach(p => p.classList.toggle('is-active', p.dataset.tabPane === target));
     };
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activateTab(tab));
       tab.addEventListener('keydown', event => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        let nextIndex;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        else return;
         event.preventDefault();
-        const next = tabs[(index + (event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length];
+        const next = tabs[nextIndex];
         activateTab(next);
         next?.focus();
       });

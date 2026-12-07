@@ -107,15 +107,15 @@ window.OnDeck = (() => {
     return `<div class="deck-head"><h3 class="section-title" id="onDeckHeading">On deck</h3>${actions ? `<div class="deck-actions">${actions}</div>` : ''}</div>`;
   }
 
-  function nextUpBanner() {
+  function nextUpBanner({ primary = false } = {}) {
     const next = state.nextUp;
     if (!next || !next.key) return '';
     const laneText = next.lane_label ? ` in ${esc(next.lane_label)}` : '';
     return `<div class="deck-next-up" role="status">
       <span class="deck-next-up-text">Up next${laneText}: <strong>${esc(next.title)}</strong></span>
       <div class="deck-next-up-actions">
-        <button class="btn small is-primary" type="button" data-deck="promote-next" data-key="${esc(next.key)}">Move ${esc(next.title)} to Deck</button>
-        <button class="btn small subtle" type="button" data-deck="dismiss-next" aria-label="Dismiss next up suggestion">×</button>
+        <button class="btn small${primary ? ' is-primary' : ''}" type="button" data-deck="promote-next" data-key="${esc(next.key)}" aria-label="Move ${esc(next.title)} to Deck">Move to Deck</button>
+        <button class="btn small subtle deck-next-up-dismiss" type="button" data-deck="dismiss-next" aria-label="Dismiss next up suggestion"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
       </div>
     </div>`;
   }
@@ -133,7 +133,7 @@ window.OnDeck = (() => {
       <p class="deck-meta"><span>${tracked}</span>${liveBadge}</p>
       <ol class="deck-stages" aria-label="Stage">${stages}</ol>
       <div class="deck-foot">${taskView(m)}${dueView(m)}</div>
-      ${nextUpBanner()}`;
+      ${nextUpBanner({ primary: false })}`;
   }
 
   function taskView(m) {
@@ -162,11 +162,11 @@ window.OnDeck = (() => {
     const picks = songRows(m.suggestions);
     const all = songRows(m.all);
     if (!picks.length && !all.length) {
-      return `${head()}${nextUpBanner()}<p class="deck-hint">Songs appear here after you save a set in Live and work on it for a few minutes.</p>`;
+      return `${head()}${nextUpBanner({ primary: true })}<p class="deck-hint">Songs appear here after you save a set in Live and work on it for a few minutes.</p>`;
     }
     const rows = picks.map(song => `<li><button class="deck-pick" type="button" data-deck="pick" data-key="${esc(song.key)}" aria-label="Put ${esc(song.title)} On Deck. Stage: ${esc(song.stage)}"><span class="deck-pick-title">${esc(song.title)}</span><span class="deck-pick-stage">${esc(song.stage)}</span></button></li>`).join('');
     return `${head(all.length ? `<button class="btn small" type="button" data-deck="change" aria-haspopup="dialog" aria-expanded="${state.menu === 'change'}">All songs</button>` : '')}
-      ${nextUpBanner()}
+      ${nextUpBanner({ primary: true })}
       <p class="deck-hint">Pick the song you're finishing. Its stage, due date and next task stay here and in the menu bar.</p>
       ${rows ? `<ul class="deck-picks">${rows}</ul>` : ''}`;
   }

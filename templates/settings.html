@@ -1,10 +1,10 @@
 <div class="settings-shell" data-settings-root>
   <div class="settings-layout">
     <nav class="settings-sidebar" data-settings-sidebar role="tablist" aria-label="Settings sections" aria-orientation="vertical">
-      <button class="settings-nav-tab is-active" type="button" role="tab" aria-selected="true" id="settingsTabGeneral" aria-controls="settingsPaneGeneral" data-tab-target="general">General</button>
-      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabAppearance" aria-controls="settingsPaneAppearance" data-tab-target="appearance">Appearance</button>
-      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabProjects" aria-controls="settingsPaneProjects" data-tab-target="projects">Projects &amp; Categories</button>
-      <button class="settings-nav-tab" type="button" role="tab" aria-selected="false" id="settingsTabAdvanced" aria-controls="settingsPaneAdvanced" data-tab-target="advanced">Advanced</button>
+      <button class="settings-nav-tab is-active" type="button" tabindex="0" role="tab" aria-selected="true" id="settingsTabGeneral" aria-controls="settingsPaneGeneral" data-tab-target="general">General</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabAppearance" aria-controls="settingsPaneAppearance" data-tab-target="appearance">Appearance</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabProjects" aria-controls="settingsPaneProjects" data-tab-target="projects">Projects &amp; Categories</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabAdvanced" aria-controls="settingsPaneAdvanced" data-tab-target="advanced">Advanced</button>
     </nav>
     <div class="settings-content">
 
@@ -56,7 +56,7 @@
         <!-- WEEKLY REFRESH -->
         <section class="chart-card settings-card" data-settings-section="week-refresh">
           <div class="section-head">
-            <h3 class="section-title">Week Start</h3>
+            <h3 class="section-title">Week start</h3>
             <span class="section-meta" data-week-refresh-meta>—</span>
           </div>
           <p class="settings-copy">
@@ -69,7 +69,7 @@
         <!-- TRACKING BEHAVIOR -->
         <section class="chart-card settings-card" data-settings-section="tracking-behavior">
           <div class="section-head">
-            <h3 class="section-title">Tracking Behavior</h3>
+            <h3 class="section-title">Tracking behavior</h3>
             <span class="section-meta">auto-resume</span>
           </div>
           <p class="settings-copy">
@@ -183,7 +183,7 @@
           <form class="category-form" data-category-create-form>
             <div class="field-grid">
               <label class="field">
-                <span class="field-label">Category Name</span>
+                <span class="field-label">Category name</span>
                 <input class="text-input" data-category-name-input name="label" type="text" maxlength="32" placeholder="Ex. Sound Design" required>
               </label>
               <label class="field">
@@ -222,21 +222,21 @@
           <div class="action-list">
             <div class="action-row" data-action-row="clear-recent">
               <div class="action-row-text">
-                <h4 class="action-row-title">Clear All Logs</h4>
+                <h4 class="action-row-title">Clear all logs</h4>
                 <p class="action-row-desc">Permanently deletes every closed session from your history.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-recent">Clear logs</button>
             </div>
             <div class="action-row" data-action-row="clear-unsaved">
               <div class="action-row-text">
-                <h4 class="action-row-title">Remove Drafts</h4>
+                <h4 class="action-row-title">Remove drafts</h4>
                 <p class="action-row-desc">Drops closed sessions logged against <code>Untitled</code> or <code>Untitled Project</code>.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-unsaved">Remove drafts</button>
             </div>
             <div class="action-row" data-action-row="clear-phantoms">
               <div class="action-row-text">
-                <h4 class="action-row-title">Clear Phantoms</h4>
+                <h4 class="action-row-title">Clear phantoms</h4>
                 <p class="action-row-desc">Removes rows that came from export dialogs or plugin windows instead of real Live sets.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-phantoms">Clean phantoms</button>
