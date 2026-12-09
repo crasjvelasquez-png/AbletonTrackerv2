@@ -137,7 +137,7 @@ class StageTests(SongTestCase):
         self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["stage"], "recording")
         neighbors = self.by_title("Neighbors - Zenny - Mixing")
         songs.set_stage(self.db, neighbors["key"], "production", now=NOW)
-        self.assertEqual(self.by_title("Neighbors - Zenny - Mixing")["stage"], "mixing")
+        self.assertEqual(self.by_title("Neighbors - Zenny - Mixing")["stage"], "production")
         with self.assertRaises(ValueError):
             songs.set_stage(self.db, prince["key"], "vibing", now=NOW)
 
@@ -152,11 +152,14 @@ class StageTests(SongTestCase):
         self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW)))
 
     def test_open_target_follows_stage(self):
-        self.add("Fall this way - Zenny - Mixing", 10, 2)
-        self.add("Fall this way - Zenny", 1, 1)
+        self.add("Fall this way - Zenny", 10, 1)
+        self.add("Fall this way - Zenny - Mixing", 2, 2)
         self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny - Mixing")
-        self.add("Fall this way - Zenny - Master", 5, 1)
+        self.add("Fall this way - Zenny - Master", 1, 1)
         self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny - Master")
+        # Editing the main arrangement set more recently than the older master file opens the newer file.
+        self.add("Fall this way - Zenny", 0, 1)
+        self.assertEqual(self.by_title("Fall this way - Zenny")["open_name"], "Fall this way - Zenny")
 
 
 class DeckTests(SongTestCase):
@@ -182,13 +185,23 @@ class DeckTests(SongTestCase):
             self.assertEqual(conn.execute("SELECT count(*) FROM song_state WHERE on_deck=1").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT count(*), sum(active_seconds) FROM sessions").fetchone(), (3, 12 * 3600))
 
-    def test_put_on_deck_sets_proposed_due_date_once(self):
+    def test_put_on_deck_never_writes_due_date(self):
         k = self.keys()
         due = songs.put_on_deck(self.db, k["April 2026 - Prince - 130 bpm Emaj"], now=NOW)
-        self.assertGreaterEqual(date.fromisoformat(due), TODAY + timedelta(days=3))
-        songs.set_due_date(self.db, k["April 2026 - Prince - 130 bpm Emaj"], (TODAY + timedelta(days=30)).isoformat(), now=NOW)
-        songs.put_on_deck(self.db, k["April 2026 - Prince - 130 bpm Emaj"], now=NOW + 60)
-        self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["due_date"], (TODAY + timedelta(days=30)).isoformat())
+        self.assertEqual(due, "")
+        self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["due_date"], "")
+        with sqlite3.connect(self.db) as conn:
+            due_events = conn.execute(
+                "SELECT value FROM song_events WHERE song_key=? AND kind='due_date'",
+                (k["April 2026 - Prince - 130 bpm Emaj"],),
+            ).fetchall()
+        self.assertEqual(due_events, [])
+
+        user_due = (TODAY + timedelta(days=30)).isoformat()
+        songs.set_due_date(self.db, k["April 2026 - Prince - 130 bpm Emaj"], user_due, now=NOW + 30)
+        kept = songs.put_on_deck(self.db, k["April 2026 - Prince - 130 bpm Emaj"], now=NOW + 60)
+        self.assertEqual(kept, user_due)
+        self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["due_date"], user_due)
 
     def test_snoozed_songs_return_after_date(self):
         k = self.keys()
@@ -268,7 +281,7 @@ class DeckTests(SongTestCase):
         self.assertEqual(self.by_title("April 2026 - Prince - 130 bpm Emaj")["next_task"], "")
         with sqlite3.connect(self.db) as conn:
             kinds = [r[0] for r in conn.execute("SELECT kind FROM song_events WHERE song_key=? ORDER BY id", (k,))]
-        self.assertEqual(kinds, ["on_deck", "due_date", "next_task", "task_done"])
+        self.assertEqual(kinds, ["on_deck", "next_task", "task_done"])
 
 
 class DueDateTests(SongTestCase):
@@ -523,7 +536,7 @@ class LanesTests(SongTestCase):
         self.assertEqual([(l["key"], l["label"]) for l in model["lanes"]],
                          [("produce", "Produce"), ("mix", "Mix"), ("master", "Master")])
         self.assertTrue(all(l["deck"] is None and l["queue"] == [] for l in model["lanes"]))
-        self.assertEqual(len(model["available"]), 40)
+        self.assertEqual(len(model["available"]), 50)
         self.assertEqual(
             model["available"][0],
             {"key": self.prince, "title": "April 2026 - Prince - 130 bpm Emaj", "stage": "Production"},
@@ -617,16 +630,16 @@ class LanesTests(SongTestCase):
         self.assertEqual(songs.lanes_model(self.db, now=NOW + 6)["now_lane"], "mix")
         self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 6))["key"], self.neighbors)
 
-        # Focusing "master" when master has no deck leaves legacy On Deck untouched (still neighbors).
+        # Focusing "master" when master has no deck clears On Deck so every surface agrees it is empty.
         songs.set_now_lane(self.db, "master", now=NOW + 7)
         self.assertEqual(songs.lanes_model(self.db, now=NOW + 7)["now_lane"], "master")
-        self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 7))["key"], self.neighbors)
+        self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW + 7)))
 
-        # Focusing "produce", then removing produce's deck leaves legacy On Deck untouched (neighbors).
+        # Focusing "produce", then removing produce's deck clears On Deck too.
         songs.set_now_lane(self.db, "produce", now=NOW + 8)
         self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 8))["key"], self.prince)
         songs.assign_lane(self.db, self.prince, None, now=NOW + 9)
-        self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 9))["key"], self.prince)
+        self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW + 9)))
 
     def test_move_in_lane_reorders_queue_and_validates(self):
         songs.assign_lane(self.db, self.prince, "produce", now=NOW + 1)
@@ -699,6 +712,401 @@ class LanesTests(SongTestCase):
             songs.assign_lane(self.db, self.dance, "invalid", now=NOW + 6)
         with self.assertRaises(ValueError):
             songs.set_now_lane(self.db, "invalid", now=NOW + 6)
+
+
+class PlaceCardTests(SongTestCase):
+    """Atomic board placement tests, written before songs.place_card.
+
+    Failure modes this class guards against:
+    1. Moving the Today (on_deck=1) card between lanes leaves now_lane stale,
+       fails to promote it to the target lane deck, or drops the previous
+       target deck instead of bumping it to the target lane queue.
+    2. place_card(db, key, None) removes the lane row without clearing on_deck=0
+       for the Today card.
+    3. place_card on a non-Today card alters song_state.on_deck or now_lane.
+    4. Unknown song keys or invalid lane names succeed instead of raising ValueError.
+    5. Existing assign_lane behavior changes for non-place callers.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.add("April 2026 - Prince - 130 bpm Emaj 12.4", 1, 4)
+        self.add("Neighbors - Zenny - Mixing", 2, 2)
+        self.add("Wonder Woman - Zenny - Master", 3, 1.5)
+        self.add("August 2026 - DANCE - 118 bpm", 4, 3)
+        loaded = {s["title"]: s["key"] for s in songs.load_songs(self.db, now=NOW)}
+        self.prince = loaded["April 2026 - Prince - 130 bpm Emaj 12.4"]
+        self.neighbors = loaded["Neighbors - Zenny - Mixing"]
+        self.wonder = loaded["Wonder Woman - Zenny - Master"]
+        self.dance = loaded["August 2026 - DANCE - 118 bpm"]
+
+    def test_place_today_card_across_lanes_syncs_now_lane_and_bumps_prev_deck(self):
+        songs.assign_lane(self.db, self.prince, "produce", now=NOW + 1)
+        songs.assign_lane(self.db, self.neighbors, "mix", now=NOW + 2)
+        songs.assign_lane(self.db, self.wonder, "mix", now=NOW + 3)
+        songs.set_lane_deck(self.db, self.neighbors, now=NOW + 4)
+        songs.put_on_deck(self.db, self.prince, now=NOW + 5)
+
+        songs.place_card(self.db, self.prince, "mix", now=NOW + 6)
+
+        lanes = songs.lanes_model(self.db, now=NOW + 6)
+        panel = songs.panel_model(songs.load_songs(self.db, now=NOW + 6), TODAY)
+        by_lane = {l["key"]: l for l in lanes["lanes"]}
+        self.assertEqual(lanes["now_lane"], "mix")
+        self.assertEqual(panel["mode"], "set")
+        self.assertEqual(panel["key"], self.prince)
+        self.assertEqual(by_lane["mix"]["deck"]["key"], self.prince)
+        self.assertIsNone(by_lane["produce"]["deck"])
+        self.assertEqual([c["key"] for c in by_lane["mix"]["queue"]], [self.neighbors, self.wonder])
+
+    def test_place_card_none_removes_from_lane_and_clears_on_deck(self):
+        songs.assign_lane(self.db, self.prince, "produce", now=NOW + 1)
+        songs.assign_lane(self.db, self.dance, "produce", now=NOW + 2)
+        songs.put_on_deck(self.db, self.prince, now=NOW + 3)
+
+        songs.place_card(self.db, self.prince, None, now=NOW + 4)
+
+        lanes = songs.lanes_model(self.db, now=NOW + 4)
+        by_lane = {l["key"]: l for l in lanes["lanes"]}
+        self.assertIsNone(by_lane["produce"]["deck"])
+        self.assertEqual([c["key"] for c in by_lane["produce"]["queue"]], [self.dance])
+        self.assertIsNone(songs.current_deck(songs.load_songs(self.db, now=NOW + 4)))
+
+    def test_place_non_today_card_leaves_on_deck_and_now_lane_unchanged(self):
+        songs.assign_lane(self.db, self.prince, "produce", now=NOW + 1)
+        songs.put_on_deck(self.db, self.prince, now=NOW + 2)
+        songs.assign_lane(self.db, self.neighbors, "mix", now=NOW + 3)
+        songs.set_lane_deck(self.db, self.neighbors, now=NOW + 4)
+
+        # Moving non-Today mix deck (neighbors) to master puts it in master queue without touching Today/now_lane.
+        songs.place_card(self.db, self.neighbors, "master", now=NOW + 5)
+        songs.place_card(self.db, self.dance, "mix", now=NOW + 6)
+
+        lanes = songs.lanes_model(self.db, now=NOW + 6)
+        by_lane = {l["key"]: l for l in lanes["lanes"]}
+        self.assertEqual(lanes["now_lane"], "produce")
+        self.assertEqual(songs.current_deck(songs.load_songs(self.db, now=NOW + 6))["key"], self.prince)
+        self.assertIsNone(by_lane["mix"]["deck"])
+        self.assertEqual([c["key"] for c in by_lane["mix"]["queue"]], [self.dance])
+        self.assertEqual([c["key"] for c in by_lane["master"]["queue"]], [self.neighbors])
+
+    def test_place_card_validates_key_and_lane(self):
+        with self.assertRaises(ValueError):
+            songs.place_card(self.db, "nonexistent song key", "produce", now=NOW)
+        with self.assertRaises(ValueError):
+            songs.place_card(self.db, "nonexistent song key", None, now=NOW)
+        with self.assertRaises(ValueError):
+            songs.place_card(self.db, self.prince, "invalid", now=NOW)
+        with self.assertRaises(ValueError):
+            songs.place_card(self.db, "", "produce", now=NOW)
+
+
+class ProjectsRedesignTests(SongTestCase):
+    """Projects redesign backend model tests, written before implementation.
+
+    Failure modes this class guards against:
+    1. column_of / forward_step disagree with placement rules or omit Idea/Released.
+    2. move_card, advance_card, set_stage, put_on_deck, or unpin leave song_lanes
+       and song_state out of sync, or put_on_deck on Idea places into now_lane.
+    3. placement_v1 reconcile misses newer manual stage events or overrides newer lane events.
+    4. Zero-file planned projects raise IndexError on files[0], auto-link fails, or merge leaves
+       orphaned planned rows / overwrites non-empty target fields.
+    5. due_kind misclassifies same-now manual dates or copied legacy dates as suggested, or
+       deck_display marks suggested dates overdue.
+    6. release_song accepts invalid dates/links/notes, release_recap reads stale released_at,
+       or stage_hours buckets fail to sum to song['seconds'].
+    """
+
+    def test_column_of_and_forward_step_contract(self):
+        self.assertEqual([k for k, _ in songs.COLUMNS], ["idea", "produce", "mix", "master"])
+        self.assertEqual(songs.NEW_FROM_LIVE_DAYS, 14)
+        self.assertEqual(songs.column_of({"stage": "released", "lane": "mix"}), "released")
+        self.assertEqual(songs.column_of({"stage": "production", "lane": "master"}), "master")
+        self.assertEqual(songs.column_of({"stage": "", "lane": ""}), "idea")
+        self.assertEqual(songs.column_of({"stage": "idea", "lane": ""}), "idea")
+        self.assertEqual(songs.column_of({"stage": "production", "lane": ""}), "produce")
+        self.assertEqual(songs.column_of({"stage": "recording", "lane": ""}), "produce")
+        self.assertEqual(songs.column_of({"stage": "mixing", "lane": ""}), "mix")
+        self.assertEqual(songs.column_of({"stage": "mastering", "lane": ""}), "master")
+
+        self.assertEqual(
+            songs.forward_step("idea"),
+            {"column": "produce", "stage": "production", "label": "Move to Produce \u2192"},
+        )
+        self.assertEqual(
+            songs.forward_step("produce"),
+            {"column": "mix", "stage": "mixing", "label": "Move to Mix \u2192"},
+        )
+        self.assertEqual(
+            songs.forward_step("mix"),
+            {"column": "master", "stage": "mastering", "label": "Move to Master \u2192"},
+        )
+        self.assertEqual(
+            songs.forward_step("master"),
+            {"column": "released", "stage": "released", "label": "Mark released\u2026"},
+        )
+        self.assertIsNone(songs.forward_step("released"))
+
+    def test_move_card_advance_card_set_stage_put_on_deck_and_unpin(self):
+        self.add("Idea Sketch", 1, 0.25)
+        self.add("Recording Song", 1, 3.0)
+        self.add("Mix Song - Mixing", 2, 2.0)
+        loaded = self.load()
+        idea_k = songs.song_key("Idea Sketch")
+        rec_k = songs.song_key("Recording Song")
+        mix_k = songs.song_key("Mix Song - Mixing")
+        self.assertEqual(loaded[idea_k]["column"], "idea")
+
+        # Initialize lanes with now_lane = "mix" via mix_k deck
+        songs.assign_lane(self.db, mix_k, "mix", now=NOW)
+        songs.set_lane_deck(self.db, mix_k, now=NOW + 1)
+        songs.set_now_lane(self.db, "mix", now=NOW + 2)
+        self.assertEqual(songs.lanes_model(self.db, now=NOW + 2)["now_lane"], "mix")
+
+        # A5: pinning Idea card puts it in produce + stage production (NOT now_lane="mix")
+        songs.put_on_deck(self.db, idea_k, now=NOW + 3)
+        after_pin = self.load(now=NOW + 4)[idea_k]
+        self.assertEqual(after_pin["lane"], "produce")
+        self.assertEqual(after_pin["column"], "produce")
+        self.assertEqual(after_pin["stage"], "production")
+        self.assertTrue(after_pin["on_deck"])
+        self.assertEqual(songs.lanes_model(self.db, now=NOW + 4)["now_lane"], "produce")
+
+        # unpin clears on_deck, demotes lane deck, writes off_deck
+        songs.unpin(self.db, idea_k, now=NOW + 5)
+        after_unpin = self.load(now=NOW + 6)[idea_k]
+        self.assertFalse(after_unpin["on_deck"])
+        self.assertFalse(after_unpin["lane_is_deck"])
+        self.assertEqual(after_unpin["column"], "produce")
+
+        # moving back to Idea removes lane row and clears on_deck
+        songs.put_on_deck(self.db, idea_k, now=NOW + 7)
+        res = songs.move_card(self.db, idea_k, "idea", now=NOW + 8)
+        self.assertEqual(res, {"key": idea_k, "column": "idea", "stage": "idea", "lane": ""})
+        after_idea = self.load(now=NOW + 9)[idea_k]
+        self.assertEqual(after_idea["lane"], "")
+        self.assertFalse(after_idea["on_deck"])
+
+        # advance_card walks idea -> produce -> mix -> master, then raises at master
+        self.assertEqual(songs.advance_card(self.db, idea_k, now=NOW + 10)["column"], "produce")
+        self.assertEqual(songs.advance_card(self.db, idea_k, now=NOW + 11)["column"], "mix")
+        self.assertEqual(songs.advance_card(self.db, idea_k, now=NOW + 12)["column"], "master")
+        with self.assertRaisesRegex(ValueError, "Mark it released instead"):
+            songs.advance_card(self.db, idea_k, now=NOW + 13)
+
+        # move_card preserves "recording" when target column is "produce"
+        songs.set_stage(self.db, rec_k, "recording", now=NOW + 14)
+        res_rec = songs.move_card(self.db, rec_k, "produce", now=NOW + 15)
+        self.assertEqual(res_rec["stage"], "recording")
+        self.assertEqual(self.load(now=NOW + 16)[rec_k]["stage"], "recording")
+
+        # set_stage syncs existing lane row to new column
+        songs.set_stage(self.db, rec_k, "mixing", now=NOW + 17)
+        self.assertEqual(self.load(now=NOW + 18)[rec_k]["lane"], "mix")
+        self.assertEqual(self.load(now=NOW + 18)[rec_k]["column"], "mix")
+
+        # set_stage("released") then advance raises ValueError
+        songs.set_stage(self.db, rec_k, "released", now=NOW + 19)
+        with self.assertRaises(ValueError):
+            songs.advance_card(self.db, rec_k, now=NOW + 20)
+
+    def test_placement_v1_reconcile_runs_once_and_respects_newer_event(self):
+        self.add("Newer Stage Song", 1, 2.0)
+        self.add("Newer Lane Song", 1, 2.0)
+        k_stage = songs.song_key("Newer Stage Song")
+        k_lane = songs.song_key("Newer Lane Song")
+        with sqlite3.connect(self.db) as conn:
+            songs.ensure_song_schema(conn)
+            conn.execute("INSERT INTO lane_settings(key, value) VALUES('migrated', '1')")
+            conn.execute(
+                "INSERT INTO song_lanes(song_key, lane, position, is_deck, updated_at) VALUES(?, 'produce', 0, 0, ?)",
+                (k_stage, NOW),
+            )
+            conn.execute(
+                "INSERT INTO song_state(song_key, stage, updated_at) VALUES(?, 'mixing', ?)",
+                (k_stage, NOW + 10),
+            )
+            conn.execute("INSERT INTO song_events(song_key, kind, value, at) VALUES(?, 'lane_assign', 'produce', ?)", (k_stage, NOW))
+            conn.execute("INSERT INTO song_events(song_key, kind, value, at) VALUES(?, 'stage', 'mixing', ?)", (k_stage, NOW + 10))
+
+            conn.execute(
+                "INSERT INTO song_lanes(song_key, lane, position, is_deck, updated_at) VALUES(?, 'produce', 1, 0, ?)",
+                (k_lane, NOW + 20),
+            )
+            conn.execute(
+                "INSERT INTO song_state(song_key, stage, updated_at) VALUES(?, 'mixing', ?)",
+                (k_lane, NOW),
+            )
+            conn.execute("INSERT INTO song_events(song_key, kind, value, at) VALUES(?, 'stage', 'mixing', ?)", (k_lane, NOW))
+            conn.execute("INSERT INTO song_events(song_key, kind, value, at) VALUES(?, 'lane_assign', 'produce', ?)", (k_lane, NOW + 20))
+
+        model = songs.lanes_model(self.db, now=NOW + 30)
+        by_lane = {l["key"]: [s["key"] for s in l["queue"]] for l in model["lanes"]}
+        self.assertIn(k_stage, by_lane["mix"])
+        self.assertIn(k_lane, by_lane["produce"])
+        with sqlite3.connect(self.db) as conn:
+            flag = conn.execute("SELECT value FROM lane_settings WHERE key='placement_v1'").fetchone()
+            reconcile_events = conn.execute(
+                "SELECT song_key, value FROM song_events WHERE kind='lane_reconcile'"
+            ).fetchall()
+        self.assertEqual(flag, ("1",))
+        self.assertEqual(reconcile_events, [(k_stage, "mix")])
+
+    def test_planned_projects_zero_files_autolink_and_merge(self):
+        with sqlite3.connect(self.db) as conn:
+            songs.ensure_song_schema(conn)
+            conn.execute(
+                "INSERT INTO planned_projects(song_key, title, created_at) VALUES(?, ?, ?)",
+                ("midnight drive", "Midnight Drive", NOW - 10 * DAY),
+            )
+            conn.execute(
+                "INSERT INTO planned_projects(song_key, title, created_at) VALUES(?, ?, ?)",
+                ("sunrise", "Sunrise", NOW - 5 * DAY),
+            )
+            conn.execute("INSERT INTO song_state(song_key, stage, due_date, updated_at) VALUES(?, 'production', '2026-12-01', ?)",
+                         ("sunrise", NOW))
+            conn.execute("INSERT INTO song_names(song_key, name, updated_at) VALUES(?, 'Sunrise Custom', ?)",
+                         ("sunrise", NOW))
+
+        loaded = self.load()
+        p_mid = loaded["midnight drive"]
+        self.assertTrue(p_mid["planned"])
+        self.assertEqual(p_mid["planned_at"], NOW - 10 * DAY)
+        self.assertEqual(p_mid["files"], [])
+        self.assertEqual(p_mid["seconds"], 0)
+        self.assertEqual(p_mid["last_seen"], NOW - 10 * DAY)
+        self.assertEqual(p_mid["open_name"], "")
+        self.assertEqual(p_mid["column"], "idea")
+
+        # Auto-link when a Live set with the exact song_key appears
+        self.add("Midnight Drive 12.4", 1, 2.0)
+        linked = self.load()["midnight drive"]
+        self.assertFalse(linked["planned"])
+        self.assertEqual(linked["planned_at"], NOW - 10 * DAY)
+        self.assertEqual(len(linked["files"]), 1)
+
+        # Merge planned source (sunrise) into Live target (midnight drive) preserves target's non-empty stage & name
+        self.add("Other Set", 2, 1.0)
+        other_k = songs.song_key("Other Set")
+        songs.merge_songs(self.db, "sunrise", other_k, now=NOW + 1)
+        loaded_after = self.load(now=NOW + 2)
+        self.assertNotIn("sunrise", loaded_after)
+        self.assertEqual(loaded_after[other_k]["stage"], "production")
+        self.assertEqual(loaded_after[other_k]["due_date"], "2026-12-01")
+        self.assertEqual(loaded_after[other_k]["custom_title"], "Sunrise Custom")
+
+        # Merge Live source into planned target resolves aliases to planned key
+        with sqlite3.connect(self.db) as conn:
+            conn.execute(
+                "INSERT INTO planned_projects(song_key, title, created_at) VALUES(?, ?, ?)",
+                ("velvet sky", "Velvet Sky", NOW - 3 * DAY),
+            )
+        self.add("Rough Sketch 128bpm", 1, 1.5)
+        songs.merge_songs(self.db, songs.song_key("Rough Sketch 128bpm"), "velvet sky", now=NOW + 5)
+        merged_target = self.load(now=NOW + 6)["velvet sky"]
+        self.assertFalse(merged_target["planned"])
+        self.assertEqual(merged_target["planned_at"], NOW - 3 * DAY)
+        self.assertEqual([f["name"] for f in merged_target["files"]], ["Rough Sketch 128bpm"])
+
+    def test_due_kind_and_deck_display_suggested_never_overdue(self):
+        self.add("Suggested Song", 1, 2.0)
+        self.add("Same Now Manual", 1, 2.0)
+        self.add("Legacy Copied", 1, 2.0)
+        self.legacy(metadata=[("Legacy Copied", "", "2026-11-20")])
+        s_k = songs.song_key("Suggested Song")
+        m_k = songs.song_key("Same Now Manual")
+        l_k = songs.song_key("Legacy Copied")
+
+        # Legacy auto-suggested pattern: on_deck + due_date with same `at`
+        with sqlite3.connect(self.db) as conn:
+            songs.ensure_song_schema(conn)
+            for key, due, pred_kind in (
+                (s_k, "2026-11-01", "on_deck"),
+                (l_k, "2026-11-20", "on_deck"),
+            ):
+                songs._upsert(conn, key, NOW, on_deck=0, due_date=due)
+                songs._event(conn, key, pred_kind, "", NOW)
+                songs._event(conn, key, "due_date", due, NOW)
+            # test_songs:192 pattern: legacy auto-date at NOW, then manual set_due_date at same NOW
+            songs._upsert(conn, m_k, NOW + 10, on_deck=1, due_date="2026-11-18")
+            songs._event(conn, m_k, "on_deck", "production", NOW + 10)
+            songs._event(conn, m_k, "due_date", "2026-11-18", NOW + 10)
+
+        songs.set_due_date(self.db, m_k, "2026-11-25", now=NOW + 10)
+
+        loaded = self.load(now=NOW + 20)
+        self.assertEqual(loaded[s_k]["due_kind"], "suggested")
+        self.assertEqual(loaded[m_k]["due_kind"], "set")
+        self.assertEqual(loaded[l_k]["due_kind"], "set")
+
+        # deck_display never marks suggested dates overdue even when in the past
+        disp = songs.deck_display(loaded[s_k], today=TODAY)
+        self.assertFalse(disp["overdue"])
+        self.assertEqual(disp["due"], "Suggested: Nov 1")
+        self.assertEqual(disp["due_primary"], "Suggested")
+        self.assertEqual(disp["due_secondary"], "Nov 1")
+
+    def test_release_song_validation_recap_and_stage_hours(self):
+        # Single-file song with no stage events -> 100% untracked
+        self.add("Single File", 5, 2.0)
+        sf_k = songs.song_key("Single File")
+        sf_song = self.load()[sf_k]
+        hours_sf = songs.stage_hours(self.db, sf_song)
+        self.assertEqual(hours_sf["untracked"], 7200.0)
+        self.assertEqual(hours_sf["total"], 7200.0)
+        self.assertAlmostEqual(sum(v for k, v in hours_sf.items() if k != "total"), sf_song["seconds"], places=6)
+
+        # Multi-stage song with stage events + mixing/mastering files + post-release session
+        self.add("Album Track", 20, 1.0)  # before stage events -> untracked (3600)
+        t_k = songs.song_key("Album Track")
+        songs.move_card(self.db, t_k, "idea", now=ts(TODAY - timedelta(days=15)))
+        self.add("Album Track", 14, 1.5)  # idea (5400)
+        songs.move_card(self.db, t_k, "produce", now=ts(TODAY - timedelta(days=10)))
+        self.add("Album Track", 9, 2.5)   # produce (9000)
+        self.add("Album Track - Mixing", 6, 3.0)  # file_stage mixing -> mix (10800)
+        self.add("Album Track - Master", 4, 1.0)  # file_stage mastering -> master (3600)
+
+        # Validation failures
+        with self.assertRaises(ValueError):
+            songs.release_song(self.db, t_k, (TODAY + timedelta(days=400)).isoformat(), now=NOW)
+        with self.assertRaises(ValueError):
+            songs.release_song(self.db, t_k, TODAY.isoformat(), note="x" * 501, now=NOW)
+        with self.assertRaises(ValueError):
+            songs.release_song(self.db, t_k, TODAY.isoformat(), link="ftp://bad", now=NOW)
+
+        # Before release, recap is None
+        self.assertIsNone(songs.release_recap(self.db, self.load()[t_k], now=NOW))
+
+        rel_date = TODAY.isoformat()
+        songs.release_song(self.db, t_k, rel_date, note="Out now", link="https://example.com/track", now=ts(TODAY - timedelta(days=2)))
+        self.add("Album Track", 1, 0.5)  # post-release session -> released (1800)
+
+        rel_song = self.load(now=NOW)[t_k]
+        hours = songs.stage_hours(self.db, rel_song)
+        self.assertEqual(hours["untracked"], 3600.0)
+        self.assertEqual(hours["idea"], 5400.0)
+        self.assertEqual(hours["produce"], 9000.0)
+        self.assertEqual(hours["mix"], 10800.0)
+        self.assertEqual(hours["master"], 3600.0)
+        self.assertEqual(hours["released"], 1800.0)
+        self.assertEqual(hours["total"], rel_song["seconds"])
+        self.assertAlmostEqual(sum(v for k, v in hours.items() if k != "total"), rel_song["seconds"], places=6)
+
+        recap = songs.release_recap(self.db, rel_song, now=NOW)
+        self.assertIsNotNone(recap)
+        self.assertEqual(recap["release_date"], rel_date)
+        self.assertEqual(recap["note"], "Out now")
+        self.assertEqual(recap["link"], "https://example.com/track")
+        self.assertEqual(recap["total_seconds"], rel_song["seconds"])
+        self.assertEqual(recap["session_count"], 6)
+        self.assertEqual(recap["live_set_count"], 3)
+        self.assertEqual(recap["first_date"], (TODAY - timedelta(days=20)).isoformat())
+        self.assertEqual(recap["days_to_release"], 20)
+        self.assertEqual(recap["stage_hours"], hours)
+
+        # Un-releasing returns recap=None even though a historical release event exists
+        songs.move_card(self.db, t_k, "master", now=NOW + 1)
+        self.assertIsNone(songs.release_recap(self.db, self.load(now=NOW + 2)[t_k], now=NOW + 2))
 
 
 if __name__ == "__main__":

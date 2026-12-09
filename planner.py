@@ -190,8 +190,8 @@ def _group(song: dict, plan: dict, todo_open: int, days_idle: int, today: date, 
     on_hold = plan["status"] == "on_hold"
     if (plan["list_override"] != "active" and plan["priority"] == 0 and not on_hold and plan["notes"] == ""
             and todo_open == 0 and not songs._parse_date(song["due_date"]) and days_idle > AUTO_ARCHIVE_DAYS
-            and not song["on_deck"] and not in_lane):
-        return "archive"
+            and not song["on_deck"] and not in_lane and not song.get("planned") and not song.get("manual_stage")):
+        return "dormant"
     return "on_hold" if on_hold and not _hold_expired(plan, today) else "active"
 
 
@@ -207,12 +207,16 @@ def _project(song: dict, ctx: dict, today: date) -> dict:
     contact = ctx["contacts"].get(plan["waiting_on"]) if plan["waiting_on"] is not None else None
     lane, is_deck = ctx["lanes"].get(song["key"], ("", False))
     next_todo = next((row[2] for row in ctx["open"] if row[1] == song["key"]), "")
+    col = song.get("column") or songs.column_of(song)
     return {
         "key": song["key"],
-        "title": songs.display_title(song["title"]),
+        "title": songs.song_title(song),
         "full_title": song["title"],
+        "renamed": bool(song.get("custom_title")),
         "stage": song["stage"],
         "stage_label": disp["stage_label"],
+        "column": col,
+        "forward": songs.forward_step(col),
         "status": plan["status"],
         "effective_status": effective,
         "hold_expired": expired,
@@ -224,6 +228,7 @@ def _project(song: dict, ctx: dict, today: date) -> dict:
         "list_override": plan["list_override"],
         "priority": plan["priority"],
         "due_value": due.isoformat() if due else "",
+        "due_kind": song.get("due_kind", ""),
         "due": disp["due"],
         "overdue": disp["overdue"],
         "days_idle": days_idle,
@@ -234,6 +239,9 @@ def _project(song: dict, ctx: dict, today: date) -> dict:
         "in_lane": lane,
         "is_deck": is_deck,
         "on_deck": bool(song["on_deck"]),
+        "pinned": bool(song["on_deck"]),
+        "planned": bool(song.get("planned")),
+        "planned_at": song.get("planned_at"),
         "settled": bool(song["settled"]),
         "group": _group(song, plan, open_count, days_idle, today, lane),
         "last_seen": song["last_seen"],
@@ -287,7 +295,7 @@ def get_overview(db_path, now: float | None = None) -> dict:
     now = time.time() if now is None else now
     today, ctx, all_songs, projects, by_key = _build(db_path, now)
     agenda = _agenda(ctx, by_key, today)
-    counted = {p["key"] for p in projects if p["group"] != "archive" and p["effective_status"] != "on_hold"}
+    counted = {p["key"] for p in projects if p["group"] not in ("archive", "dormant") and p["effective_status"] != "on_hold"}
     deck = songs.current_deck(all_songs)
     link_counts: dict[int, int] = {}
     for contact_id, _key_ in ctx["links"]:
@@ -299,11 +307,15 @@ def get_overview(db_path, now: float | None = None) -> dict:
         "counts": {
             "active": sum(1 for p in projects if p["group"] == "active"),
             "on_hold": sum(1 for p in projects if p["group"] == "on_hold"),
+            "dormant": sum(1 for p in projects if p["group"] == "dormant"),
+            "released": sum(1 for p in projects if p["group"] == "archive"),
             "overdue_todos": sum(1 for a in agenda if a["overdue"] and (not a["song_key"] or a["song_key"] not in by_key
                                                                          or a["song_key"] in counted)),
+            "due_today_todos": sum(1 for a in agenda if a["bucket"] == "today" and (not a["song_key"] or a["song_key"] not in by_key
+                                                                                    or a["song_key"] in counted)),
             "overdue_projects": sum(1 for p in projects if p["key"] in counted and p["overdue"]),
         },
-        "deck": {"key": deck["key"], "title": songs.display_title(deck["title"]),
+        "deck": {"key": deck["key"], "title": songs.song_title(deck),
                  "stage_label": songs.STAGE_LABELS.get(deck["stage"], deck["stage"]),
                  "due": songs.deck_display(deck, today)["due"]} if deck else None,
         "projects": projects,
@@ -323,10 +335,32 @@ def get_project(db_path, key: str, now: float | None = None) -> dict:
     own_due = songs._parse_date(song["due_date"])
     linked = sorted((ctx["contacts"][cid] for cid, k in ctx["links"] if k == key and cid in ctx["contacts"]),
                     key=lambda c: (c["name"].casefold(), c["id"]))
+    _, due_hint = songs.propose_due_date(all_songs, song, today)
+    link_candidates = []
+    if song.get("planned") and len(key) >= 3:
+        for candidate in all_songs:
+            cand_key = candidate["key"]
+            if not candidate["settled"] and not candidate.get("planned") and cand_key != key and len(cand_key) >= 3:
+                if key in cand_key or cand_key in key:
+                    link_candidates.append({
+                        "key": candidate["key"],
+                        "title": songs.song_title(candidate),
+                        "seconds": candidate["seconds"],
+                        "last_seen": candidate["last_seen"],
+                    })
+                    if len(link_candidates) >= 5:
+                        break
     return {
         "project": {**project, "notes": plan.get("notes", ""), "next_task": song["next_task"], "seconds": song["seconds"],
                     "inferred_stage": song["inferred_stage"], "list_override": plan.get("list_override", ""),
-                    "due_source": "song" if own_due else "legacy" if project["due_value"] else ""},
+                    "due_source": "song" if own_due else "legacy" if project["due_value"] else "",
+                    "due_hint": due_hint,
+                    "stage_hours": songs.stage_hours(db_path, song),
+                    "release": songs.latest_release_event(db_path, key),
+                    "recap": songs.release_recap(db_path, song, now=now),
+                    "link_candidates": link_candidates,
+                    "files": [{"name": f["name"], "seconds": f["seconds"], "last_seen": f["last_seen"],
+                               "aliased": bool(f.get("aliased"))} for f in song["files"]]},
         "todos": songs.list_song_tasks(db_path, key, now=now),
         "people": [{k: c[k] for k in ("id", "name", "role", "email", "phone")} for c in linked],
         "contacts_all": sorted(({k: c[k] for k in ("id", "name", "role")} for c in ctx["contacts"].values()),
@@ -346,7 +380,7 @@ def get_contact(db_path, contact_id: int, now: float | None = None) -> dict:
         if cid != contact_id:
             continue
         song = by_key.get(key)
-        linked.append({"key": key, "title": songs.display_title(song["title"]) if song else key,
+        linked.append({"key": key, "title": songs.song_title(song) if song else key,
                        "stage_label": songs.STAGE_LABELS.get(song["stage"], song["stage"]) if song else "",
                        "orphan": song is None})
     linked.sort(key=lambda s: (s["title"].casefold(), s["key"]))
@@ -359,25 +393,58 @@ def known_song_keys(db_path, now: float | None = None) -> set[str]:
 
 # --- project plan writes ----------------------------------------------------
 
+def _validate_hold(reason, until, today: date) -> tuple[str, str]:
+    clean_reason = _text(reason, "Reason", MAX_REASON)
+    clean_until = _date(until)
+    if clean_until and songs._parse_date(clean_until) <= today:
+        raise ValueError("Pick a back-on date after today")
+    return clean_reason, clean_until
+
+
+def _hold_in(conn: sqlite3.Connection, key: str, reason: str, until: str,
+             contact_id: int | None, today: date, now: float) -> None:
+    row = conn.execute("SELECT status, hold_until, hold_since FROM project_plan WHERE song_key = ?", (key,)).fetchone()
+    held = bool(row and row[0] == "on_hold" and not _hold_expired({"status": row[0], "hold_until": row[1]}, today))
+    since = row[2] if held and row[2] is not None else now
+    _set_plan(conn, key, now, status="on_hold", hold_reason=reason, hold_until=until, hold_since=since, waiting_on=contact_id)
+    if contact_id is not None:
+        _link(conn, contact_id, key, now)
+    songs._event(conn, key, "plan_hold", reason or until, now)
+
+
 def set_hold(db_path, key: str, reason, until, waiting_on, now: float | None = None) -> None:
     now = time.time() if now is None else now
     today = _today(now)
-    reason = _text(reason, "Reason", MAX_REASON)
-    until = _date(until)
-    if until and songs._parse_date(until) <= today:
-        raise ValueError("Pick a back-on date after today")
+    reason, until = _validate_hold(reason, until, today)
     contact_id = None if waiting_on is None else _id(waiting_on, "Contact")
     _require_song(db_path, key, now)
     with _connect(db_path) as conn:
         if contact_id is not None:
             _require_contact(conn, contact_id)
-        row = conn.execute("SELECT status, hold_until, hold_since FROM project_plan WHERE song_key = ?", (key,)).fetchone()
-        held = bool(row and row[0] == "on_hold" and not _hold_expired({"status": row[0], "hold_until": row[1]}, today))
-        since = row[2] if held and row[2] is not None else now
-        _set_plan(conn, key, now, status="on_hold", hold_reason=reason, hold_until=until, hold_since=since, waiting_on=contact_id)
-        if contact_id is not None:
-            _link(conn, contact_id, key, now)
-        songs._event(conn, key, "plan_hold", reason or until, now)
+        _hold_in(conn, key, reason, until, contact_id, today, now)
+
+
+def hold_card(db_path, key: str, reason="", until="", now: float | None = None) -> None:
+    """Put a board card on hold, demoting any lane deck and clearing Today in one transaction."""
+    now = time.time() if now is None else now
+    today = _today(now)
+    key = _key(key)
+    reason, until = _validate_hold(reason, until, today)
+    _require_song(db_path, key, now)
+    with _connect(db_path) as conn:
+        _hold_in(conn, key, reason, until, None, today, now)
+        lane_row = conn.execute("SELECT lane, is_deck FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
+        if lane_row and lane_row[1]:
+            conn.execute(
+                "UPDATE song_lanes SET is_deck = 0, position = -1, updated_at = ? WHERE song_key = ?",
+                (now, key),
+            )
+            songs._reindex_lane_queue(conn, lane_row[0])
+        conn.execute(
+            "UPDATE song_state SET on_deck = 0, on_deck_since = NULL, updated_at = ? "
+            "WHERE song_key = ? AND on_deck = 1",
+            (now, key),
+        )
 
 
 def resume(db_path, key: str, now: float | None = None) -> None:
@@ -412,6 +479,16 @@ def set_notes(db_path, key: str, text, now: float | None = None) -> None:
         _set_plan(conn, key, now, notes=notes)
 
 
+def rename(db_path, key: str, name, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    if name is None:
+        name = ""
+    if not isinstance(name, str):
+        raise ValueError("Name must be text")
+    _require_song(db_path, key, now)
+    songs.rename_song(db_path, key, name, now=now)
+
+
 def set_list(db_path, key: str, value, now: float | None = None) -> None:
     if value is None:
         value = ""
@@ -427,16 +504,125 @@ def set_stage(db_path, key: str, stage, now: float | None = None) -> None:
     now = time.time() if now is None else now
     if not isinstance(stage, str) or stage not in songs.STAGE_RANK:
         raise ValueError(f"Unknown stage: {stage}")
-    song = _require_song(db_path, key, now)
-    if songs.STAGE_RANK[stage] < songs.STAGE_RANK[song["inferred_stage"]]:
-        raise ValueError("That stage is detected from your files")
+    _require_song(db_path, key, now)
     songs.set_stage(db_path, key, stage, now=now)
+
+
+def merge(db_path, source_key: str, target_key: str, now: float | None = None) -> str:
+    now = time.time() if now is None else now
+    return songs.merge_songs(db_path, source_key, target_key, now=now)
+
+
+def unalias(db_path, file_name: str, now: float | None = None) -> bool:
+    now = time.time() if now is None else now
+    return songs.unalias_file(db_path, file_name, now=now)
 
 
 def set_due(db_path, key: str, value, now: float | None = None) -> None:
     now = time.time() if now is None else now
     _require_song(db_path, key, now)
     songs.set_due_date(db_path, key, _date(value), now=now)
+
+
+def _ensure_active_list_override(conn: sqlite3.Connection, key: str, now: float) -> None:
+    row = conn.execute("SELECT list_override FROM project_plan WHERE song_key = ?", (key,)).fetchone()
+    if not row or row[0] == "":
+        _set_plan(conn, key, now, list_override="active")
+
+
+def suggested_column_for(song: dict) -> str:
+    files = song.get("files") or []
+    if any(f.get("stage") == "mastering" for f in files):
+        return "master"
+    if any(f.get("stage") == "mixing" for f in files):
+        return "mix"
+    return "idea"
+
+
+def create_planned(db_path, title, due_date="", now: float | None = None) -> str:
+    """Create a planned project with no Live set yet, placed in Idea."""
+    now = time.time() if now is None else now
+    clean_title = _text(title, "Project name", songs.MAX_SONG_NAME, required=True)
+    key = songs.song_key(clean_title)
+    if not key:
+        raise ValueError("Use a more specific project name")
+    if songs.is_noise(clean_title):
+        raise ValueError("Use a real project name")
+    existing = next((s for s in songs.load_songs(db_path, now=now) if s["key"] == key), None)
+    if existing is not None:
+        raise ValueError(f"A project called \u201c{songs.song_title(existing)}\u201d already exists")
+    clean_due = _date(due_date)
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO planned_projects(song_key, title, created_at) VALUES(?, ?, ?)",
+            (key, clean_title, now),
+        )
+        conn.execute(
+            "INSERT INTO song_names(song_key, name, updated_at) VALUES(?, ?, ?) "
+            "ON CONFLICT(song_key) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+            (key, clean_title, now),
+        )
+        songs._upsert(conn, key, now, stage="idea", due_date=clean_due)
+        _set_plan(conn, key, now, list_override="active")
+        songs._event(conn, key, "planned_create", clean_title, now)
+        songs._event(conn, key, "stage", "idea", now)
+        if clean_due:
+            songs._event(conn, key, "due_date", clean_due, now)
+    return key
+
+
+def adopt(db_path, key: str, now: float | None = None) -> dict:
+    """Promote an undecided Live set onto the Board in its suggested column."""
+    now = time.time() if now is None else now
+    key = _key(key)
+    song = _require_song(db_path, key, now)
+    col = suggested_column_for(song)
+    res = songs.move_card(db_path, key, col, now=now)
+    with _connect(db_path) as conn:
+        _set_plan(conn, key, now, list_override="active")
+        songs._event(conn, key, "adopt", col, now)
+    return res
+
+
+def dismiss(db_path, key: str, now: float | None = None) -> None:
+    """Move an undecided Live set to Paused > Set aside."""
+    now = time.time() if now is None else now
+    key = _key(key)
+    _require_song(db_path, key, now)
+    with _connect(db_path) as conn:
+        _set_plan(conn, key, now, list_override="archive")
+        songs._event(conn, key, "dismiss", "", now)
+
+
+def move(db_path, key: str, column: str, now: float | None = None) -> dict:
+    """Move a card to a board column and keep it active on the Board."""
+    now = time.time() if now is None else now
+    key = _key(key)
+    _require_song(db_path, key, now)
+    res = songs.move_card(db_path, key, column, now=now)
+    with _connect(db_path) as conn:
+        _ensure_active_list_override(conn, key, now)
+    return res
+
+
+def advance(db_path, key: str, now: float | None = None) -> dict:
+    """Advance a card one column forward and keep it active on the Board."""
+    now = time.time() if now is None else now
+    key = _key(key)
+    _require_song(db_path, key, now)
+    res = songs.advance_card(db_path, key, now=now)
+    with _connect(db_path) as conn:
+        _ensure_active_list_override(conn, key, now)
+    return res
+
+
+def release(db_path, key: str, release_date="", note="", link="", now: float | None = None) -> None:
+    """Release a project with optional date (defaults to today), note, and link."""
+    now = time.time() if now is None else now
+    key = _key(key)
+    _require_song(db_path, key, now)
+    clean_date = _date(release_date) or _today(now).isoformat()
+    songs.release_song(db_path, key, clean_date, note=note or "", link=link or "", now=now)
 
 
 # --- to-dos -----------------------------------------------------------------

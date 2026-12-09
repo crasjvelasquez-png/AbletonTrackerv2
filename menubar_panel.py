@@ -1,11 +1,14 @@
 """Native menu-bar presentation. Owns no tracking, persistence or app processes."""
 from __future__ import annotations
 
+import inspect
 import logging
 
 import AppKit as AK
 import objc
 from Foundation import NSMakeRect, NSMakeSize, NSPoint
+
+_STAGES = ('idea', 'production', 'recording', 'mixing', 'mastering', 'released')
 
 
 def _dynamic(role):
@@ -277,9 +280,12 @@ class MenuBarPanel(AK.NSObject):
         self._focus_buttons = []
         self._show_open_ableton = False
         self._deck = None
+        self._detection_mode = ''
+        self._active_project = None
         self._menu_callbacks = []
         self._chosen = None
         self._editing = False
+        self._edit_target = 'deck'
         self._edit_original = ''
         self._update_args = None
         self._lane_keys = ['produce', 'mix', 'master']
@@ -301,13 +307,28 @@ class MenuBarPanel(AK.NSObject):
         self.deck_empty_button.multiline = True
         self.deck_check_button = self._button('', 'deckDone:', cls=CheckButton)
         self.deck_next_button = self._button('', 'deckNext:')
+        self.deck_forward_button = self._button('', 'deckForward:', tone='secondary')
+        self.deck_forward_button.title_font = _font(12, AK.NSFontWeightMedium)
+        self.deck_forward_button.setHidden_(True)
         self.deck_next_field = self._field('The one next thing\u2026')
 
         self.lane_buttons = [self._button('', 'laneFocus:', cls=SegmentButton) for _ in range(3)]
         for index, button in enumerate(self.lane_buttons):
             button.setTag_(index)
 
+        self.live_status_label = self._label('', 12, secondary=True)
+        self.live_status_label.setLineBreakMode_(AK.NSLineBreakByTruncatingTail)
+        self.live_status_label.cell().setUsesSingleLineMode_(True)
+        self.accessibility_button = self._button('Open Accessibility Settings', 'openAccessibility:', tone='warning')
+        self.accessibility_button.title_font = _font(12, AK.NSFontWeightMedium)
+        self.accessibility_button.setHidden_(True)
+        self.active_note_button = self._button('', 'activeNote:', tone='secondary')
+        self.active_note_button.title_font = _font(12)
+        self.active_note_button.setHidden_(True)
+
         self.stats_label = self._label('', 12, secondary=True)
+        self.stats_label.setLineBreakMode_(AK.NSLineBreakByTruncatingTail)
+        self.stats_label.cell().setUsesSingleLineMode_(True)
         self.tracker_button = self._button('Open Tracker', 'openTracker:', primary=True)
         self.more_button = self._button('\u22ef', 'showMore:', tone='secondary')
         self.more_button.align = AK.NSTextAlignmentCenter
@@ -396,27 +417,62 @@ class MenuBarPanel(AK.NSObject):
         return str(now_lane).capitalize()
 
     @objc.python_method
-    def update(self, *, status, today, week, run, show_open_ableton, state, deck=None):
-        self._update_args = dict(status=status, today=today, week=week, run=run,
-                                 show_open_ableton=show_open_ableton, state=state, deck=deck)
-        display = (status, today, week, run, show_open_ableton, state, repr(deck), self._editing)
+    def update(
+        self,
+        *,
+        status,
+        today,
+        week,
+        run,
+        show_open_ableton,
+        state,
+        deck=None,
+        detection_mode='',
+        active_project=None,
+    ):
+        self._update_args = dict(
+            status=status,
+            today=today,
+            week=week,
+            run=run,
+            show_open_ableton=show_open_ableton,
+            state=state,
+            deck=deck,
+            detection_mode=detection_mode,
+            active_project=active_project,
+        )
+        display = (
+            status, today, week, run, show_open_ableton, state,
+            repr(deck), detection_mode, repr(active_project), self._editing, self._edit_target,
+        )
         if display == self._display:
             return
         self._display = display
         self.root.display_state = state
         self._show_open_ableton = bool(show_open_ableton)
         self._deck = deck
+        self._detection_mode = detection_mode or ''
+        self._active_project = active_project
 
         deck_buttons, y = self._layout_deck(deck, 14)
         lane_buttons, y = self._layout_lanes(deck, y)
+        status_buttons, y = self._layout_status(status, state, detection_mode, y)
+        active_buttons, y = self._layout_active_note(active_project, y)
 
         today_val = today.removeprefix('Today: ')
         week_val = week.removeprefix('This week: ').removeprefix('Week: ')
-        stats_text = f'Today {today_val} \u00b7 Week {week_val}'
+        run_val = (run or '').removeprefix('Streak: ').strip()
+        if run_val and run_val not in ('\u2014', '-', '0', '0 days'):
+            if 'streak' not in run_val.casefold():
+                run_val = f'{run_val} streak'
+            stats_text = f'Today {today_val} \u00b7 Week {week_val} \u00b7 {run_val}'
+        else:
+            stats_text = f'Today {today_val} \u00b7 Week {week_val}'
         self.stats_label.setStringValue_(stats_text)
         self.stats_label.setAccessibilityLabel_(stats_text)
+        self.stats_label.setToolTip_(stats_text)
         self.stats_label.setFrame_(NSMakeRect(16, y, 288, 16))
-        y += 26
+        y += 24
 
         self.root.separator_ys = [y]
         y += 10
@@ -427,27 +483,88 @@ class MenuBarPanel(AK.NSObject):
         self.root.setFrameSize_(NSMakeSize(320, height))
         self.popover.setContentSize_(NSMakeSize(320, height))
 
-        buttons = deck_buttons + lane_buttons + [self.tracker_button, self.more_button]
+        buttons = deck_buttons + lane_buttons + status_buttons + active_buttons + [self.tracker_button, self.more_button]
         self._focus_buttons = buttons
         for index, button in enumerate(buttons):
             button.setNextKeyView_(buttons[(index + 1) % len(buttons)])
         if self._editing:
-            self.deck_next_field.setNextKeyView_(lane_buttons[0] if lane_buttons else self.tracker_button)
+            if self._edit_target == 'active':
+                self.deck_next_field.setNextKeyView_(self.tracker_button)
+            else:
+                after_edit = lane_buttons or status_buttons or active_buttons or [self.tracker_button]
+                self.deck_next_field.setNextKeyView_(after_edit[0])
         self.root.setNeedsDisplay_(True)
+
+    @objc.python_method
+    def _layout_status(self, status, state, detection_mode, y):
+        self.accessibility_button.setHidden_(True)
+        status_text = (status or '').strip()
+        if detection_mode and state != 'error':
+            status_text = f'{status_text} \u00b7 {detection_mode}' if status_text else detection_mode
+        self.live_status_label.setStringValue_(status_text)
+        self.live_status_label.setAccessibilityLabel_(status_text or 'Status')
+        self.live_status_label.setToolTip_(status_text)
+        self.live_status_label.setTextColor_(_dynamic('warning' if state == 'error' else 'secondary'))
+        self.live_status_label.setFrame_(NSMakeRect(16, y, 288, 16))
+        self.live_status_label.setHidden_(False)
+        y += 20
+        buttons = []
+        if state == 'error':
+            self.accessibility_button.setFrame_(NSMakeRect(12, y, 296, 26))
+            self.accessibility_button.setHidden_(False)
+            self.accessibility_button.setNeedsDisplay_(True)
+            buttons.append(self.accessibility_button)
+            y += 30
+        return buttons, y
+
+    @objc.python_method
+    def _layout_active_note(self, active_project, y):
+        self.active_note_button.setHidden_(True)
+        lane_deck = self._current_lane_deck()
+        deck_key = lane_deck.get('key') if lane_deck else None
+        if not active_project or not active_project.get('key') or active_project.get('key') == deck_key:
+            return [], y
+        title = active_project.get('title') or 'Active project'
+        task = active_project.get('next_task') or ''
+        label = f'Next for {title}: {task}' if task else f'Next step for {title}\u2026'
+        self.active_note_button.setTitle_(label)
+        self.active_note_button.tone = 'text' if task else 'secondary'
+        self.active_note_button.shortcut = '' if task else '+'
+        self.active_note_button.setToolTip_(label)
+        self.active_note_button.setAccessibilityLabel_(label)
+        row = NSMakeRect(12, y, 296, 28)
+        if self._editing and self._edit_target == 'active':
+            self.root.edit_rect = row
+            self.deck_next_field.setPlaceholderString_(f'Next step for {title}\u2026')
+            self.deck_next_field.setFrame_(NSMakeRect(row.origin.x + 6, y + 5, row.size.width - 14, 18))
+            self.deck_next_field.setHidden_(False)
+            return [], y + 32
+        self.active_note_button.setFrame_(row)
+        self.active_note_button.setHidden_(False)
+        self.active_note_button.setNeedsDisplay_(True)
+        return [self.active_note_button], y + 32
 
     @objc.python_method
     def _layout_deck(self, deck, y):
         """Place the Now-lane deck card; returns visible buttons in keyboard order and next y."""
         for view in (
             self.deck_caption, self.deck_title_button, self.deck_empty_button,
-            self.deck_check_button, self.deck_next_button,
+            self.deck_check_button, self.deck_next_button, self.deck_forward_button,
         ):
             view.setHidden_(True)
         self.root.deck_card = None
         self.root.edit_rect = None
         lane_deck = self._current_lane_deck()
-        editing = self._editing and (lane_deck is not None)
-        if not editing:
+        active_project = self._active_project
+        editing_deck = self._editing and self._edit_target == 'deck' and (lane_deck is not None)
+        editing_active = (
+            self._editing
+            and self._edit_target == 'active'
+            and active_project is not None
+            and bool(active_project.get('key'))
+            and active_project.get('key') != (lane_deck.get('key') if lane_deck else None)
+        )
+        if not (editing_deck or editing_active):
             # Never hide the field mid-edit: hiding the first responder would end the edit.
             self.deck_next_field.setHidden_(True)
         if not deck:
@@ -474,7 +591,9 @@ class MenuBarPanel(AK.NSObject):
             full = lane_deck.get('title', title)
             self.deck_title_button.setTitle_(title)
             self.deck_title_button.setToolTip_(full)
-            self.deck_title_button.setAccessibilityLabel_(f'Open {full} in Live')
+            self.deck_title_button.setAccessibilityLabel_(
+                f'Open {full}' if lane_deck.get('planned') else f'Open {full} in Live'
+            )
             show(self.deck_title_button, NSMakeRect(12, y + 4, 296, 34))
             y += 40
 
@@ -491,13 +610,22 @@ class MenuBarPanel(AK.NSObject):
             nxt.setToolTip_(task or 'Add the next task')
             nxt.setAccessibilityLabel_(f'Edit next task: {task}' if task else 'Add the next task')
             row = NSMakeRect(42, y, 266, 32) if task else NSMakeRect(12, y, 296, 32)
-            if editing:
+            if editing_deck:
                 self.root.edit_rect = row
+                self.deck_next_field.setPlaceholderString_('The one next thing\u2026')
                 self.deck_next_field.setFrame_(NSMakeRect(row.origin.x + 6, y + 7, row.size.width - 14, 18))
                 self.deck_next_field.setHidden_(False)
             else:
                 show(nxt, row)
             y += 36
+
+            forward_label = lane_deck.get('forward_label') or ''
+            if forward_label and 'deck_forward' in self.actions:
+                self.deck_forward_button.setTitle_(forward_label)
+                self.deck_forward_button.setToolTip_(forward_label)
+                self.deck_forward_button.setAccessibilityLabel_(forward_label)
+                show(self.deck_forward_button, NSMakeRect(12, y, 296, 26))
+                y += 30
         else:
             hint = f'Nothing on deck in {lane_label}. Pick one in Tracker.'
             self.deck_empty_button.setTitle_(hint)
@@ -551,9 +679,81 @@ class MenuBarPanel(AK.NSObject):
                 return item
         return None
 
+    @staticmethod
+    @objc.python_method
+    def _accepts_song_key(fn):
+        try:
+            params = inspect.signature(fn).parameters
+        except (TypeError, ValueError):
+            return False
+        return 'song_key' in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+
+    @objc.python_method
+    def _call_deck_action(self, name, *args, song_key=None):
+        fn = self.actions[name]
+        if song_key is not None and self._accepts_song_key(fn):
+            return fn(*args, song_key=song_key)
+        return fn(*args)
+
+    @objc.python_method
+    def _deck_act(self, name, *args, song_key=None):
+        return lambda: self._call_deck_action(name, *args, song_key=song_key)
+
     @objc.python_method
     def _more_entries(self):
         entries = []
+        lane_deck = self._current_lane_deck()
+        deck_key = lane_deck.get('key') if lane_deck else None
+        if lane_deck is not None and deck_key:
+            forward_label = lane_deck.get('forward_label') or ''
+            has_forward = bool('deck_forward' in self.actions and forward_label)
+            if has_forward:
+                entries.append((
+                    forward_label,
+                    self._deck_act('deck_forward', song_key=deck_key),
+                ))
+            if 'deck_stage' in self.actions:
+                cur = (lane_deck.get('stage_key') or lane_deck.get('stage') or '').strip().casefold()
+                if not has_forward and cur in _STAGES:
+                    idx = _STAGES.index(cur)
+                    if idx + 1 < len(_STAGES) - 1:
+                        nxt = _STAGES[idx + 1]
+                        entries.append((
+                            f'Advance to {nxt.capitalize()}',
+                            self._deck_act('deck_stage', nxt, song_key=deck_key),
+                        ))
+                if cur != 'released':
+                    entries.append((
+                        'Mark Released',
+                        self._deck_act('deck_stage', 'released', song_key=deck_key),
+                    ))
+            if 'deck_snooze' in self.actions:
+                entries.append((
+                    'Snooze On Deck',
+                    [
+                        ('7 days', self._deck_act('deck_snooze', 7, song_key=deck_key)),
+                        ('30 days', self._deck_act('deck_snooze', 30, song_key=deck_key)),
+                    ],
+                ))
+        suggestions = ((self._deck or {}).get('suggestions') or [])[:3]
+        if suggestions and 'deck_pick' in self.actions:
+            entries.append((
+                'Put On Deck',
+                [
+                    (
+                        f"{s.get('title', '')} ({s.get('stage_label') or s.get('stage', '')})"
+                        if (s.get('stage_label') or s.get('stage'))
+                        else s.get('title', ''),
+                        self._act('deck_pick', s['key']),
+                    )
+                    for s in suggestions
+                    if s.get('key')
+                ],
+            ))
+        if entries:
+            entries.append(None)
         if self.project_menu is not None:
             entries.append(('Open Project', self.project_menu))
         if self._show_open_ableton:
@@ -634,7 +834,12 @@ class MenuBarPanel(AK.NSObject):
         return lambda: self.actions[name](*args)
 
     def deckOpen_(self, sender):
-        self._dispatch('deck_open')
+        lane_deck = self._current_lane_deck() or {}
+        self.close()
+        try:
+            self._call_deck_action('deck_open', song_key=lane_deck.get('key'))
+        except Exception:
+            logging.exception('Menu-bar action failed: deck_open')
 
     def laneFocus_(self, sender):
         if self._editing:
@@ -648,15 +853,43 @@ class MenuBarPanel(AK.NSObject):
 
     def deckNext_(self, sender):
         lane_deck = self._current_lane_deck() or {}
-        self._begin_edit(lane_deck.get('next_task') or lane_deck.get('task') or '')
+        self._begin_edit(lane_deck.get('next_task') or lane_deck.get('task') or '', target='deck')
+
+    def activeNote_(self, sender):
+        active = self._active_project or {}
+        self._begin_edit(active.get('next_task') or '', target='active')
+
+    def openAccessibility_(self, sender):
+        self.close()
+        if 'accessibility' in self.actions:
+            try:
+                self.actions['accessibility']()
+                return
+            except Exception:
+                logging.exception('Menu-bar action failed: accessibility')
+        url = AK.NSURL.URLWithString_('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility')
+        if url is not None:
+            AK.NSWorkspace.sharedWorkspace().openURL_(url)
 
     def deckDone_(self, sender):
+        lane_deck = self._current_lane_deck() or {}
         try:
-            self.actions['deck_next_complete']()
+            self._call_deck_action('deck_next_complete', song_key=lane_deck.get('key'))
         except Exception:
             logging.exception('Menu-bar action failed: deck_next_complete')
             return
-        self._begin_edit('')
+        self._begin_edit('', target='deck')
+
+    def deckForward_(self, sender):
+        if self._editing:
+            self._finish_edit(True)
+        lane_deck = self._current_lane_deck() or {}
+        if lane_deck.get('column') == 'master':
+            self.close()
+        try:
+            self._call_deck_action('deck_forward', song_key=lane_deck.get('key'))
+        except Exception:
+            logging.exception('Menu-bar action failed: deck_forward')
 
     @objc.python_method
     def _relayout(self):
@@ -665,14 +898,17 @@ class MenuBarPanel(AK.NSObject):
             self.update(**self._update_args)
 
     @objc.python_method
-    def _begin_edit(self, text):
+    def _begin_edit(self, text, target='deck'):
         """Turn the next-task row into an in-place field (Reminders-style), keeping the panel open."""
         self._editing = True
+        self._edit_target = target
         self._edit_original = text
+        self.deck_next_field.setPlaceholderString_('The one next thing\u2026')
         self.deck_next_field.setStringValue_(text)
         self._relayout()
         if self.deck_next_field.isHidden():
             self._editing = False
+            self._edit_target = 'deck'
             return
         window = self.root.window()
         if window is not None:
@@ -685,19 +921,31 @@ class MenuBarPanel(AK.NSObject):
     def _finish_edit(self, commit):
         if not self._editing:
             return
+        target = self._edit_target
         self._editing = False
+        self._edit_target = 'deck'
         text = self.deck_next_field.stringValue().strip()
         window = self.root.window()
+        restore_btn = self.active_note_button if target == 'active' else self.deck_next_button
         if window is not None:
-            window.makeFirstResponder_(self.deck_next_button if self.popover.isShown() else None)
+            window.makeFirstResponder_(restore_btn if self.popover.isShown() else None)
         self._relayout()
         if commit and text != self._edit_original:
             try:
-                self.actions['deck_next_save'](text)
+                if target == 'active':
+                    active_key = (self._active_project or {}).get('key')
+                    if active_key:
+                        if 'project_next_save' in self.actions:
+                            self.actions['project_next_save'](active_key, text)
+                        elif 'deck_next_save' in self.actions:
+                            self._call_deck_action('deck_next_save', text, song_key=active_key)
+                else:
+                    lane_deck = self._current_lane_deck() or {}
+                    self._call_deck_action('deck_next_save', text, song_key=lane_deck.get('key'))
             except Exception:
-                logging.exception('Menu-bar action failed: deck_next_save')
-        if self.popover.isShown() and window is not None and not self.deck_next_button.isHidden():
-            window.makeFirstResponder_(self.deck_next_button)
+                logging.exception('Menu-bar action failed: %s', target)
+        if self.popover.isShown() and window is not None and not restore_btn.isHidden():
+            window.makeFirstResponder_(restore_btn)
 
     def controlTextDidEndEditing_(self, notification):
         # Clicking elsewhere or tabbing away keeps what was typed, like other macOS inline fields.

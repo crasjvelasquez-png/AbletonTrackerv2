@@ -26,7 +26,6 @@
     { name: 'Sunday',    abbrev: 'Sun', jsDay: 6 },
   ];
   let currentWeekStartDay = null;
-  let currentLaneHeaderColors = {};
 
   let inited = false;
   let lastData = null;
@@ -242,10 +241,9 @@
     }
   }
 
-  async function loadWeekStartDay() {
+  async function loadWeekStartDay(appSettingsPromise) {
     try {
-      const res = await fetch('/api/app-settings');
-      const data = await res.json();
+      const data = await (appSettingsPromise || fetch('/api/app-settings').then(r => r.json()));
       currentWeekStartDay = (data && data.week_start_weekday != null) ? String(data.week_start_weekday) : '4'; // Python weekday: Friday=4
     } catch (_) {
       currentWeekStartDay = '4';
@@ -256,10 +254,9 @@
 
   let currentCondenseGap = 15;
 
-  async function loadCondenseGap() {
+  async function loadCondenseGap(appSettingsPromise) {
     try {
-      const res = await fetch('/api/app-settings');
-      const data = await res.json();
+      const data = await (appSettingsPromise || fetch('/api/app-settings').then(r => r.json()));
       if (data && data.session_condense_gap_minutes != null) {
         currentCondenseGap = parseInt(data.session_condense_gap_minutes, 10);
       }
@@ -286,6 +283,7 @@
     const saveBtn = $('[data-gap-save]', root);
     const feedback = $('[data-gap-feedback]', root);
     if (!slider || !saveBtn) return;
+    let feedbackTimer = null;
 
     slider.addEventListener('input', () => {
       display.textContent = `${slider.value} mins`;
@@ -294,6 +292,7 @@
 
     saveBtn.addEventListener('click', async () => {
       saveBtn.disabled = true;
+      window.clearTimeout(feedbackTimer);
       const val = parseInt(slider.value, 10);
       try {
         await window.postJson('/api/app-settings', {
@@ -301,14 +300,12 @@
           value: val.toString()
         });
         currentCondenseGap = val;
-        feedback.textContent = 'Saved ✓';
-        feedback.hidden = false;
-        setTimeout(() => feedback.hidden = true, 2000);
+        setFeedback(feedback, 'Saved', 'success');
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 2000);
       } catch (e) {
-        feedback.textContent = 'Failed to save';
-        feedback.hidden = false;
+        setFeedback(feedback, 'Failed to save', 'error');
         saveBtn.disabled = false;
-        setTimeout(() => feedback.hidden = true, 3000);
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 3000);
       }
     });
   }
@@ -364,6 +361,11 @@
       const themeBtn = event.target.closest('[data-theme-option]');
       if (themeBtn) {
         applyTheme(themeBtn.dataset.themeOption);
+        return;
+      }
+      const guideBtn = event.target.closest('[data-settings-open-guide]');
+      if (guideBtn) {
+        window.Guide?.open?.(guideBtn);
         return;
       }
     });
@@ -690,11 +692,10 @@
     if (output) output.textContent = `${scale}%`;
   }
 
-  async function loadUiScale() {
+  async function loadUiScale(appSettingsPromise) {
     let scale = currentUiScale();
     try {
-      const res = await fetch('/api/app-settings');
-      const data = await res.json();
+      const data = await (appSettingsPromise || fetch('/api/app-settings').then(r => r.json()));
       if (data && data.ui_scale != null && typeof window.applyUiScale === 'function') {
         scale = window.applyUiScale(data.ui_scale);
       }
@@ -726,7 +727,7 @@
   }
 
   // Folder edits are a draft until Save; dashboard polling never replaces them.
-  function bindProjectFolders(root) {
+  function bindProjectFolders(root, appSettingsPromise) {
     const form = $('[data-project-folders-form]', root);
     const list = $('[data-project-folders-list]', root);
     const feedback = $('[data-project-folders-feedback]', root);
@@ -838,12 +839,13 @@
         render();
       }
     });
-    fetch('/api/app-settings').then(async response => {
+    (appSettingsPromise || fetch('/api/app-settings').then(async response => {
       if (!response.ok) throw new Error('Could not load pinned folders. Reopen Settings to try again.');
-      const data = await response.json();
+      return response.json();
+    })).then(data => {
       let parsed;
       try {
-        parsed = JSON.parse(data.pinned_project_folders || '[]');
+        parsed = JSON.parse((data && data.pinned_project_folders) || '[]');
         if (!Array.isArray(parsed) || parsed.some(folder => !folder || typeof folder.path !== 'string' || typeof folder.label !== 'string')) throw new Error();
       } catch (_) {
         parsed = [];
@@ -853,13 +855,13 @@
       folders = parsed;
       ready = true;
       render();
-    }).catch(error => {
-      setFeedback(feedback, error.message, 'error');
+    }).catch(() => {
+      setFeedback(feedback, 'Could not load pinned folders. Reopen Settings to try again.', 'error');
     });
   }
 
   // Template choices are a draft until Save; missing selected files stay listed so they can be cleared.
-  function bindProjectTemplates(root) {
+  function bindProjectTemplates(root, appSettingsPromise) {
     const form = $('[data-project-templates-form]', root);
     const list = $('[data-project-templates-list]', root);
     const feedback = $('[data-project-templates-feedback]', root);
@@ -913,11 +915,20 @@
         render();
       }
     });
-    Promise.all([fetch('/api/project-templates'), fetch('/api/app-settings')]).then(async ([templatesResponse, settingsResponse]) => {
-      if (!templatesResponse.ok || !settingsResponse.ok) throw new Error('Could not load templates. Reopen Settings to try again.');
-      available = (await templatesResponse.json()).available || [];
+    const settingsFetch = appSettingsPromise || fetch('/api/app-settings').then(async r => {
+      if (!r.ok) throw new Error('Could not load templates. Reopen Settings to try again.');
+      return r.json();
+    });
+    Promise.all([
+      fetch('/api/project-templates').then(async r => {
+        if (!r.ok) throw new Error('Could not load templates. Reopen Settings to try again.');
+        return r.json();
+      }),
+      settingsFetch,
+    ]).then(([templatesData, settingsData]) => {
+      available = templatesData.available || [];
       try {
-        const parsed = JSON.parse((await settingsResponse.json()).project_templates || '[]');
+        const parsed = JSON.parse((settingsData && settingsData.project_templates) || '[]');
         if (!Array.isArray(parsed) || parsed.some(name => typeof name !== 'string')) throw new Error();
         selected = new Set(parsed);
       } catch (_) {
@@ -925,7 +936,129 @@
         setFeedback(feedback, 'Saved template settings are invalid. Choose templates and save to replace them.', 'error');
       }
       render();
-    }).catch(error => setFeedback(feedback, error.message, 'error'));
+    }).catch(() => setFeedback(feedback, 'Could not load templates. Reopen Settings to try again.', 'error'));
+  }
+
+  let currentNewLiveSetsMode = 'tray';
+  let currentMenubarTimeFormat = 'plain';
+  let radioSettingsBusy = { new_live_sets_mode: false, menubar_time_format: false };
+
+  function syncRadioSettingUI(root, { groupSelector, optionAttr, value, metaSelector, metaLabels }) {
+    if (!root) return;
+    const group = $(groupSelector, root);
+    if (!group) return;
+    $all(`[${optionAttr}]`, group).forEach(btn => {
+      const val = btn.getAttribute(optionAttr);
+      const active = val === value;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+    const meta = $(metaSelector, root);
+    if (meta) meta.textContent = (metaLabels && metaLabels[value]) || value;
+  }
+
+  function bindRadioSetting(root, config) {
+    const group = $(config.groupSelector, root);
+    if (!group) return;
+    const feedback = $(config.feedbackSelector, root);
+    let feedbackTimer = null;
+
+    const selectOption = async value => {
+      if (!config.validValues.includes(value) || radioSettingsBusy[config.settingKey]) return;
+      const prev = config.getValue();
+      if (prev === value) return;
+      radioSettingsBusy[config.settingKey] = true;
+      config.setValue(value);
+      syncRadioSettingUI(root, { ...config, value });
+      window.clearTimeout(feedbackTimer);
+      setFeedback(feedback, '');
+      try {
+        await window.postJson('/api/app-settings', { key: config.settingKey, value });
+        setFeedback(feedback, 'Saved', 'success');
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 2000);
+        config.onSaved?.(value);
+      } catch (error) {
+        config.setValue(prev);
+        syncRadioSettingUI(root, { ...config, value: prev });
+        setFeedback(feedback, error.message || 'Could not save setting.', 'error');
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 3000);
+      } finally {
+        radioSettingsBusy[config.settingKey] = false;
+      }
+    };
+
+    const options = $all(`[${config.optionAttr}]`, group);
+    options.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        selectOption(btn.getAttribute(config.optionAttr));
+      });
+      btn.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const delta = (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : -1;
+        const next = options[(idx + delta + options.length) % options.length];
+        next?.focus();
+        if (next) selectOption(next.getAttribute(config.optionAttr));
+      });
+    });
+  }
+
+  const NEW_LIVE_SETS_CONFIG = {
+    groupSelector: '[data-new-live-sets-mode]',
+    optionAttr: 'data-new-live-sets-option',
+    settingKey: 'new_live_sets_mode',
+    defaultValue: 'tray',
+    validValues: ['tray', 'auto'],
+    metaSelector: '[data-new-live-sets-meta]',
+    metaLabels: { tray: 'ask me', auto: 'automatic' },
+    feedbackSelector: '[data-new-live-sets-feedback]',
+    getValue: () => currentNewLiveSetsMode,
+    setValue: v => { currentNewLiveSetsMode = v; },
+    onSaved: v => {
+      window.toast?.(v === 'auto' ? 'New Live sets will be added to Idea automatically' : 'New Live sets will appear in the tray');
+      window.Board?.refresh?.();
+    },
+  };
+
+  const MENUBAR_TIME_CONFIG = {
+    groupSelector: '[data-menubar-time-format]',
+    optionAttr: 'data-menubar-time-option',
+    settingKey: 'menubar_time_format',
+    defaultValue: 'plain',
+    validValues: ['plain', 'quarter'],
+    metaSelector: '[data-menubar-time-meta]',
+    metaLabels: { plain: 'plain', quarter: 'quarter hours' },
+    feedbackSelector: '[data-menubar-time-feedback]',
+    getValue: () => currentMenubarTimeFormat,
+    setValue: v => { currentMenubarTimeFormat = v; },
+    onSaved: v => {
+      window.toast?.(v === 'quarter' ? 'Menu bar time set to quarter hours' : 'Menu bar time set to plain time');
+    },
+  };
+
+  async function hydrateAppSettingsRadios(appSettingsPromise) {
+    const root = $('[data-settings-root]');
+    if (!root) return;
+    try {
+      const data = await (appSettingsPromise || fetch('/api/app-settings', { cache: 'no-store' }).then(r => r.json()));
+      if (!radioSettingsBusy.new_live_sets_mode) {
+        const mode = (data && NEW_LIVE_SETS_CONFIG.validValues.includes(data.new_live_sets_mode))
+          ? data.new_live_sets_mode
+          : NEW_LIVE_SETS_CONFIG.defaultValue;
+        currentNewLiveSetsMode = mode;
+        syncRadioSettingUI(root, { ...NEW_LIVE_SETS_CONFIG, value: mode });
+      }
+      if (!radioSettingsBusy.menubar_time_format) {
+        const fmtVal = (data && MENUBAR_TIME_CONFIG.validValues.includes(data.menubar_time_format))
+          ? data.menubar_time_format
+          : MENUBAR_TIME_CONFIG.defaultValue;
+        currentMenubarTimeFormat = fmtVal;
+        syncRadioSettingUI(root, { ...MENUBAR_TIME_CONFIG, value: fmtVal });
+      }
+    } catch (_) {
+      syncRadioSettingUI(root, { ...NEW_LIVE_SETS_CONFIG, value: currentNewLiveSetsMode });
+      syncRadioSettingUI(root, { ...MENUBAR_TIME_CONFIG, value: currentMenubarTimeFormat });
+    }
   }
 
   // ── lifecycle ──────────────────────────────────────────────────────
@@ -933,75 +1066,32 @@
   function bindTabNavigation(root) {
     const tabs = $all('.settings-nav-tab', root);
     const panes = $all('.settings-pane', root);
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        const target = tab.dataset.tabTarget;
-        tabs.forEach(t => t.classList.toggle('is-active', t === tab));
-        panes.forEach(p => p.classList.toggle('is-active', p.dataset.tabPane === target));
+    const activateTab = tab => {
+      const target = tab.dataset.tabTarget;
+      tabs.forEach(t => {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+        t.tabIndex = active ? 0 : -1;
+      });
+      panes.forEach(p => p.classList.toggle('is-active', p.dataset.tabPane === target));
+    };
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', event => {
+        let nextIndex;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        const next = tabs[nextIndex];
+        activateTab(next);
+        next?.focus();
       });
     });
   }
-
-  function bindAppearanceControls(root) {
-    const accentPicker = $('[data-accent-picker]', root);
-    if (accentPicker) {
-      $all('.color-preset', accentPicker).forEach(btn => {
-        btn.addEventListener('click', () => {
-          const hex = btn.dataset.accentValue;
-          document.documentElement.style.setProperty('--accent', hex);
-          localStorage.setItem('ableton_tracker_accent', hex);
-        });
-      });
-    }
-    const fontPicker = $('[data-typography-picker]', root);
-    if (fontPicker) {
-      $all('[data-font-value]', fontPicker).forEach(btn => {
-        btn.addEventListener('click', () => {
-          const val = btn.dataset.fontValue;
-          localStorage.setItem('ableton_tracker_typography', val);
-          if (val === 'Inter') document.documentElement.style.setProperty('--font-body', "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif");
-          if (val === 'System') document.documentElement.style.setProperty('--font-body', "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif");
-          if (val === 'Mono') document.documentElement.style.setProperty('--font-body', "'SF Mono', SFMono-Regular, ui-monospace, Menlo, monospace");
-        });
-      });
-    }
-  }
-
-
-  function bindWidgetControls(root) {
-    const heatmapToggle = $('[data-widget-toggle="heatmap"]', root);
-    const rhythmToggle = $('[data-widget-toggle="rhythm"]', root);
-
-    if (heatmapToggle) {
-      const stored = localStorage.getItem('ableton_tracker_hide_heatmap');
-      heatmapToggle.checked = stored !== '1';
-      heatmapToggle.addEventListener('change', () => {
-        const hide = !heatmapToggle.checked;
-        localStorage.setItem('ableton_tracker_hide_heatmap', hide ? '1' : '0');
-        if (hide) {
-          document.documentElement.setAttribute('data-hide-heatmap', 'true');
-        } else {
-          document.documentElement.removeAttribute('data-hide-heatmap');
-        }
-      });
-    }
-
-    if (rhythmToggle) {
-      const stored = localStorage.getItem('ableton_tracker_hide_rhythm');
-      rhythmToggle.checked = stored !== '1';
-      rhythmToggle.addEventListener('change', () => {
-        const hide = !rhythmToggle.checked;
-        localStorage.setItem('ableton_tracker_hide_rhythm', hide ? '1' : '0');
-        if (hide) {
-          document.documentElement.setAttribute('data-hide-rhythm', 'true');
-        } else {
-          document.documentElement.removeAttribute('data-hide-rhythm');
-        }
-      });
-    }
-  }
-
-
 
   function init() {
     if (inited) return;
@@ -1012,19 +1102,24 @@
     root.querySelectorAll('[data-daily-input], [data-weekly-input]').forEach(input => {
       input.addEventListener('input', () => { input.dataset.dirty = 'true'; });
     });
+    const appSettingsPromise = fetch('/api/app-settings').then(async res => {
+      if (!res.ok) throw new Error('Could not load settings.');
+      return res.json();
+    });
     bindTabNavigation(root);
-    bindProjectFolders(root);
-    bindProjectTemplates(root);
-    bindAppearanceControls(root);
-    bindWidgetControls(root);
+    bindProjectFolders(root, appSettingsPromise);
+    bindProjectTemplates(root, appSettingsPromise);
     bindCategoryDelegation(root);
     bindScaleControl(root);
     syncThemePicker();
-    loadUiScale();
+    loadUiScale(appSettingsPromise);
     refreshGoals();
-    loadWeekStartDay();
-    loadCondenseGap();
+    loadWeekStartDay(appSettingsPromise);
+    loadCondenseGap(appSettingsPromise);
     bindCondenseGap(root);
+    bindRadioSetting(root, NEW_LIVE_SETS_CONFIG);
+    bindRadioSetting(root, MENUBAR_TIME_CONFIG);
+    hydrateAppSettingsRadios(appSettingsPromise);
   }
 
   function render(data) {
@@ -1032,6 +1127,7 @@
     const root = $('[data-settings-root]');
     if (!root) return;
     if (!inited) init();
+    else hydrateAppSettingsRadios();
     if (lastData && !root.querySelector('.category-editor:not([hidden])') && !document.activeElement?.closest('[data-category-create-form]')) {
       renderCategories(lastData);
     }

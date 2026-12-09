@@ -8,8 +8,12 @@ import threading
 import subprocess
 import os
 import fcntl
+import importlib.util
+import json
 import math
 import struct
+import tempfile
+import urllib.parse
 import zlib
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -27,6 +31,7 @@ from tracker import (
     STATE_TRACKING,
     day_seconds,
     is_ableton_running,
+    is_phantom_session_name,
     production_run_days,
     week_seconds,
     yesterday_seconds,
@@ -45,6 +50,7 @@ REFRESH_INTERVAL = 5
 TRACKER_WAKE_INTERVAL = 5
 NOTIFICATION_CHECK_INTERVAL = 30
 NOTIFICATION_STATE_PATH = Path.home() / ".ableton_tracker" / "notification_state.json"
+WINDOW_ROUTE_PATH = Path.home() / ".ableton_tracker" / "window-route"
 INSTANCE_LOCK_PATH = Path.home() / ".ableton_tracker" / "tracker-app.lock"
 BADGE_DIR = Path.home() / ".ableton_tracker" / "menubar-badges"
 BADGE_PX = 40  # rumps sizes status icons to 20pt; draw at 2x.
@@ -89,6 +95,26 @@ def render_badge_png(state: str, progress: float) -> bytes:
     header = struct.pack(">IIBBBBB", BADGE_PX, BADGE_PX, 8, 6, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
             + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+
+
+def _dispatch_main(fn) -> None:
+    """Run UI callbacks on the AppKit main thread, or directly in unit tests."""
+    if "unittest" in sys.modules:
+        fn()
+        return
+    try:
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(fn)
+        return
+    except Exception:
+        pass
+    try:
+        from Foundation import NSOperationQueue
+        NSOperationQueue.mainQueue().addOperationWithBlock_(fn)
+        return
+    except Exception:
+        pass
+    fn()
 
 
 def acquire_instance_lock(path: Path = INSTANCE_LOCK_PATH):
@@ -145,6 +171,18 @@ def fmt_dur(seconds: float) -> str:
     return f"{h}h {m}m" if h else f"{m}m"
 
 
+def fmt_plain(seconds: float) -> str:
+    s = int(seconds or 0)
+    if s < 60:
+        return "0m"
+    h, m = divmod(s // 60, 60)
+    if h and m:
+        return f"{h}h {m}m"
+    if h:
+        return f"{h}h"
+    return f"{m}m"
+
+
 _QUARTER_GLYPH = {0: "", 1: "¼", 2: "½", 3: "¾"}
 
 
@@ -161,14 +199,45 @@ def fmt_quarter(seconds: float) -> str:
     return _QUARTER_GLYPH[frac]
 
 
-def fmt_goal_time(seconds: float, goal_hours: float | None) -> str:
-    """Format time with optional goal suffix like '1¾/3h'."""
-    frac = fmt_quarter(seconds)
+def _menubar_time_format() -> str:
+    try:
+        from dashboard import get_app_setting
+        return "quarter" if get_app_setting("menubar_time_format") == "quarter" else "plain"
+    except Exception:
+        return "plain"
+
+
+def fmt_goal_time(seconds: float, goal_hours: float | None, style: str = "plain") -> str:
+    """Format time with optional goal suffix like '1h 45m/3h' or '1¾/3h'."""
+    if style == "quarter":
+        frac = fmt_quarter(seconds)
+        prefix = frac if frac else "0m"
+    else:
+        prefix = fmt_plain(seconds)
     if goal_hours is not None and goal_hours > 0:
         g = f"{int(goal_hours)}h" if goal_hours == int(goal_hours) else f"{goal_hours}h"
-        prefix = frac if frac else "0m"
         return f"{prefix}/{g}"
-    return frac if frac else "0m"
+    return prefix
+
+
+def _write_window_route(route: str, path: Path | None = None, now: float | None = None) -> Path:
+    """Atomically write the pending deep-link route for dashboard_window."""
+    target = WINDOW_ROUTE_PATH if path is None else Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps({"route": route, "at": time.time() if now is None else float(now)})
+    fd, tmp_name = tempfile.mkstemp(prefix=".window-route.", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return target
 
 
 def today_seconds() -> float:
@@ -410,16 +479,19 @@ class AbletonTrackerApp(rumps.App):
 
         failures = self.tracker_thread.consecutive_failures
         last_error = self.tracker_thread.last_error
+        time_style = _menubar_time_format()
         if failures > 0:
             self.icon, self._badge_key = None, None
-            self.title = f"⚠ {fmt_goal_time(today, None)}"
+            self.title = f"⚠ {fmt_goal_time(today, None, style=time_style)}"
             trunc = (last_error or "unknown")[:60]
             self.status_item.title = f"Error ({failures}): {trunc}"
-            self.today_item.title = f"Today: {fmt_goal_time(today, daily_goal)}"
+            self.today_item.title = f"Today: {fmt_goal_time(today, daily_goal, style=time_style)}"
             self.yesterday_item.title = f"Yesterday: {fmt_dur(yesterday)}"
-            self.week_item.title = f"This week: {fmt_goal_time(week, weekly_goal)}"
+            self.week_item.title = f"This week: {fmt_goal_time(week, weekly_goal, style=time_style)}"
             self._update_streak(streak)
             self._update_open_ableton(False)
+            self._detection_mode = ""
+            self._active_project = None
             self._sync_panel("error")
             return
 
@@ -427,10 +499,10 @@ class AbletonTrackerApp(rumps.App):
         ableton_up = status.state not in (STATE_ABLETON_CLOSED,)
 
         if status.state == STATE_PAUSED:
-            self.title = self._build_title("idle", today, daily_goal, streak, active=False)
+            self.title = self._build_title("idle", today, daily_goal, streak, active=False, time_style=time_style)
             self.status_item.title = "Paused"
         elif status.state == STATE_IDLE_PAUSED:
-            self.title = self._build_title("idle", today, daily_goal, streak, active=False)
+            self.title = self._build_title("idle", today, daily_goal, streak, active=False, time_style=time_style)
             idle_seconds = int(status.hid_idle_seconds)
             if idle_seconds < 60:
                 idle_label = f"{idle_seconds}s"
@@ -439,16 +511,16 @@ class AbletonTrackerApp(rumps.App):
             project = status.resume_hint_project or "last project"
             self.status_item.title = f"Idle {idle_label} — {project}"
         elif status.state == STATE_TRACKING and status.project_name:
-            self.title = self._build_title("tracking", today, daily_goal, streak, active=True)
+            self.title = self._build_title("tracking", today, daily_goal, streak, active=True, time_style=time_style)
             self.status_item.title = f"Working on: {status.project_name}"
         elif status.state == STATE_ABLETON_OPEN:
-            self.title = self._build_title("open", today, daily_goal, streak, active=False)
+            self.title = self._build_title("open", today, daily_goal, streak, active=False, time_style=time_style)
             self.status_item.title = "Ableton open (no project)"
         elif status.state == STATE_ABLETON_CLOSED:
-            self.title = self._build_title("idle", today, daily_goal, streak, active=False)
+            self.title = self._build_title("idle", today, daily_goal, streak, active=False, time_style=time_style)
             self.status_item.title = "Ableton not running"
         else:
-            self.title = self._build_title("idle", today, daily_goal, streak, active=False)
+            self.title = self._build_title("idle", today, daily_goal, streak, active=False, time_style=time_style)
             self.status_item.title = "Idle"
         if status.checked_at and status.message:
             self.status_item.title = status.message
@@ -459,14 +531,16 @@ class AbletonTrackerApp(rumps.App):
                                and "Accessibility permission" in (status.source_error or ""))
         if needs_accessibility:
             self.icon, self._badge_key = None, None
-            self.title = f"⚠ {fmt_goal_time(today, None)}"
+            self.title = f"⚠ {fmt_goal_time(today, None, style=time_style)}"
             self.status_item.title = "Not tracking: allow Tracker in Accessibility settings"
 
-        self.today_item.title = f"Today: {fmt_goal_time(today, daily_goal)}"
+        self.today_item.title = f"Today: {fmt_goal_time(today, daily_goal, style=time_style)}"
         self.yesterday_item.title = f"Yesterday: {fmt_dur(yesterday)}"
-        self.week_item.title = f"This week: {fmt_goal_time(week, weekly_goal)}"
+        self.week_item.title = f"This week: {fmt_goal_time(week, weekly_goal, style=time_style)}"
         self._update_streak(streak)
         self._update_open_ableton(not ableton_up)
+        self._detection_mode = "" if needs_accessibility else self._compute_detection_mode(status)
+        self._active_project = self._active_project_info(status, getattr(self, "_deck_model", None))
         self._sync_panel("error" if needs_accessibility else "tracking" if status.state == STATE_TRACKING else "idle")
 
     def _install_panel(self):
@@ -486,15 +560,18 @@ class AbletonTrackerApp(rumps.App):
                 {
                     "tracker": lambda: self.open_dashboard(None),
                     "ableton": lambda: self.open_ableton(None),
+                    "accessibility": lambda: self.open_accessibility_settings(None),
                     "quit": lambda: self.quit_app(None),
                     "deck_open": self.deck_open,
                     "deck_pick": self.deck_pick,
+                    "deck_forward": self.deck_forward,
                     "deck_stage": self.deck_stage,
                     "deck_next_save": self.deck_next_save,
                     "deck_next_complete": self.deck_next_complete,
                     "deck_due": self.deck_due,
                     "deck_snooze": self.deck_snooze,
                     "lane_focus": self.lane_focus,
+                    "project_next_save": self.project_next_save,
                 },
             )
             self._refresh(None)
@@ -508,7 +585,7 @@ class AbletonTrackerApp(rumps.App):
         if self.panel is None:
             return
         try:
-            self.panel.update(
+            kwargs = dict(
                 status=self.status_item.title,
                 today=self.today_item.title,
                 week=self.week_item.title,
@@ -517,6 +594,13 @@ class AbletonTrackerApp(rumps.App):
                 state=state,
                 deck=getattr(self, "_deck_model", None),
             )
+            detection_mode = getattr(self, "_detection_mode", "")
+            if detection_mode:
+                kwargs["detection_mode"] = detection_mode
+            active_project = getattr(self, "_active_project", None)
+            if active_project is not None:
+                kwargs["active_project"] = active_project
+            self.panel.update(**kwargs)
         except Exception as exc:
             self.panel.dispose()
             self.panel = None
@@ -572,10 +656,17 @@ class AbletonTrackerApp(rumps.App):
             raise RuntimeError(result.stderr.strip() or f"Tracker notification sender exited {result.returncode}")
 
     def _build_title(
-        self, state: str, seconds: float, goal: float | None, streak: int, active: bool
+        self,
+        state: str,
+        seconds: float,
+        goal: float | None,
+        streak: int,
+        active: bool,
+        time_style: str | None = None,
     ) -> str:
-        time_str = fmt_goal_time(seconds, None)
-        progress = seconds / (goal * 3600) if goal and goal > 0 else 1.0
+        style = _menubar_time_format() if time_style is None else time_style
+        time_str = fmt_goal_time(seconds, None, style=style)
+        progress = seconds / (goal * 3600) if goal and goal > 0 else 0.0
         if self._set_badge(state, progress):
             return time_str
         return f"{BADGE_GLYPHS[state]} {time_str}"
@@ -633,11 +724,34 @@ class AbletonTrackerApp(rumps.App):
     def open_dashboard(self, _):
         self.dashboard.open()
 
-    def customize_projects(self, _):
-        # Always reaches Projects, even when the embedded dashboard is open.
+    def open_accessibility_settings(self, _=None):
+        subprocess.Popen(
+            ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    def _native_window_available(self) -> bool:
+        if self.dashboard.proc is not None and self.dashboard.proc.poll() is None:
+            return True
+        if not DASHBOARD_WINDOW_SCRIPT.exists():
+            return False
+        return importlib.util.find_spec("webview") is not None
+
+    def _open_route(self, route: str) -> None:
+        if self._native_window_available():
+            try:
+                _write_window_route(route)
+                self.dashboard.open()
+                return
+            except Exception as exc:
+                print(f"[dashboard] native window failed, falling back to browser: {exc}", file=sys.stderr)
         import webbrowser
         self.dashboard.start_server()
-        webbrowser.open(f"{DASHBOARD_URL}/#settings-projects")
+        webbrowser.open(f"{DASHBOARD_URL}/#{route}")
+
+    def customize_projects(self, _):
+        self._open_route("settings-projects")
 
     def _refresh_projects(self):
         now = time.monotonic()
@@ -688,11 +802,34 @@ class AbletonTrackerApp(rumps.App):
         menu.add(None)
         menu.add(rumps.MenuItem("Customize…", callback=self.customize_projects))
 
+    def _run_async_open(self, work, on_success, error_title):
+        def _task():
+            try:
+                result = work()
+            except Exception as exc:
+                message = str(exc)
+                _dispatch_main(lambda: rumps.alert(title=error_title, message=message))
+                return
+
+            def _finish():
+                try:
+                    on_success(result)
+                except Exception as exc:
+                    rumps.alert(title=error_title, message=str(exc))
+
+            _dispatch_main(_finish)
+
+        if "unittest" in sys.modules:
+            _task()
+        else:
+            threading.Thread(target=_task, daemon=True).start()
+
     def _open_project(self, path):
-        try:
-            open_project(path, _find_ableton_app())
-        except Exception as exc:
-            rumps.alert(title="Could not open project", message=str(exc))
+        self._run_async_open(
+            lambda: (path, _find_ableton_app()),
+            lambda resolved: open_project(resolved[0], resolved[1]),
+            "Could not open project",
+        )
 
     # -- On Deck ----------------------------------------------------------
 
@@ -701,10 +838,48 @@ class AbletonTrackerApp(rumps.App):
         import tracker
         return tracker.DB_PATH
 
+    def _compute_detection_mode(self, status) -> str:
+        if status is None or status.state in (STATE_PAUSED, STATE_ABLETON_CLOSED):
+            return ""
+        play_mode = bool(getattr(self.tracker_thread.tracker, "_play_mode", False))
+        evidence = (status.evidence_source or "").lower()
+        source_err = (status.source_error or "").lower()
+        if status.reason == "listening" or "osc" in evidence or status.audio_active or play_mode:
+            return "Playback"
+        if "playback/audio unavailable" in source_err or (
+            status.checked_at and status.state == STATE_TRACKING and not play_mode
+        ):
+            return "Input fallback"
+        return ""
+
+    def _active_project_info(self, status, deck_model):
+        name = status.project_name if status is not None else None
+        if not name or songs.is_noise(name) or is_phantom_session_name(name):
+            return None
+        key = songs.song_key(name)
+        if not key:
+            return None
+        deck_song = (deck_model or {}).get("deck")
+        deck_key = deck_song.get("key") if deck_song else None
+        if key == deck_key:
+            return None
+        lookup = getattr(self, "_song_lookup", None) or {}
+        if key in lookup:
+            title, next_task = lookup[key]
+        else:
+            title, next_task = songs.display_title(name), ""
+        return {"key": key, "title": title, "next_task": next_task}
+
     def _build_deck_model(self):
         """Display-only snapshot for the panel; None hides the section on failure."""
         try:
-            model = songs.lanes_model(self._db_path())
+            db_path = self._db_path()
+            all_songs = songs.load_songs(db_path)
+            self._song_lookup = {
+                s["key"]: (songs.song_title(s), s.get("next_task") or "")
+                for s in all_songs
+            }
+            model = songs.lanes_model(db_path)
             now_lane = model.get("now_lane", "produce")
             lanes = model.get("lanes") or []
             active = next((lane for lane in lanes if lane.get("key") == now_lane), None)
@@ -712,6 +887,35 @@ class AbletonTrackerApp(rumps.App):
                 active = lanes[0]
             now_label = active["label"] if active else now_lane.capitalize()
             deck_song = active.get("deck") if active else None
+            if deck_song is not None:
+                deck_song = dict(deck_song)
+                full_song = next((s for s in all_songs if s["key"] == deck_song.get("key")), None)
+                if full_song is not None:
+                    deck_song.setdefault("stage_key", full_song["stage"])
+                    deck_song["planned"] = bool(full_song.get("planned"))
+                    col_fn = getattr(songs, "column_of", None)
+                    fwd_fn = getattr(songs, "forward_step", None)
+                    if callable(col_fn) and callable(fwd_fn):
+                        col = col_fn(full_song)
+                        step = fwd_fn(col)
+                        deck_song["column"] = col
+                        deck_song["forward_label"] = step["label"] if step else ""
+                    else:
+                        deck_song.setdefault("column", now_lane)
+                        deck_song.setdefault("forward_label", "")
+                else:
+                    deck_song.setdefault("planned", False)
+            deck_key = deck_song.get("key") if deck_song else None
+            sug_list = [
+                {
+                    "key": s["key"],
+                    "title": songs.song_title(s),
+                    "stage": s["stage"],
+                    "stage_label": songs.STAGE_LABELS.get(s["stage"], s["stage"]),
+                }
+                for s in songs.suggestions(all_songs, date.today(), limit=4)
+                if s["key"] != deck_key
+            ][:3]
             return {
                 "now_lane": now_lane,
                 "now_lane_label": now_label,
@@ -724,13 +928,32 @@ class AbletonTrackerApp(rumps.App):
                     for lane in lanes
                 ],
                 "deck": deck_song,
+                "suggestions": sug_list,
             }
         except Exception as exc:
             print(f"[deck] unavailable: {exc}", file=sys.stderr)
             return None
 
-    def _deck_song(self):
-        return songs.current_deck(songs.load_songs(self._db_path()))
+    def _deck_song(self, song_key=None):
+        db_path = self._db_path()
+        all_songs = songs.load_songs(db_path)
+        if song_key is not None:
+            return next((s for s in all_songs if s["key"] == song_key), None)
+        try:
+            model = songs.lanes_model(db_path)
+            now_lane = model.get("now_lane", "produce")
+            lanes = model.get("lanes") or []
+            active = next((lane for lane in lanes if lane.get("key") == now_lane), None)
+            if active is None and lanes:
+                active = lanes[0]
+            lane_deck = active.get("deck") if active else None
+            if lane_deck and lane_deck.get("key"):
+                match = next((s for s in all_songs if s["key"] == lane_deck["key"]), None)
+                if match is not None:
+                    return match
+        except Exception:
+            pass
+        return songs.current_deck(all_songs)
 
     def _deck_changed(self):
         self._totals_key = None
@@ -741,60 +964,80 @@ class AbletonTrackerApp(rumps.App):
         self._deck_changed()
 
     def _open_song(self, song):
-        try:
-            open_project(resolve_song_path(self._db_path(), song, resolver=resolve_project_path), _find_ableton_app())
-        except Exception as exc:
-            rumps.alert(title="Could not open the On Deck song", message=str(exc))
+        if song.get("planned") and not song.get("files"):
+            route = f"project/{urllib.parse.quote(song['key'], safe='')}"
+            self._open_route(route)
+            return
+        db_path = self._db_path()
+        self._run_async_open(
+            lambda: (resolve_song_path(db_path, song, resolver=resolve_project_path), _find_ableton_app()),
+            lambda resolved: open_project(resolved[0], resolved[1]),
+            "Could not open the On Deck song",
+        )
 
     def deck_pick(self, key):
-        current = self._deck_song()
-        snooze_days = None
-        if current and current["key"] != key:
-            choice = rumps.alert(
-                title=f"Snooze \u201c{current['title']}\u201d?",
-                message="Only one song is On Deck at a time. The snoozed song returns to your suggestions when the snooze ends.",
-                ok="Snooze 1 week", cancel="Cancel", other="Snooze 1 month")
-            if choice == 0:
-                return
-            snooze_days = 7 if choice == 1 else 30
-        songs.put_on_deck(self._db_path(), key, snooze_previous_days=snooze_days)
+        songs.put_on_deck(self._db_path(), key, snooze_previous_days=None)
         self._deck_changed()
-        song = self._deck_song()
+        song = self._deck_song(key)
         if song:
             self._open_song(song)
 
-    def deck_open(self):
-        song = self._deck_song()
+    def deck_forward(self, song_key=None):
+        song = self._deck_song(song_key)
+        if not song:
+            return
+        col_fn = getattr(songs, "column_of", None)
+        col = col_fn(song) if callable(col_fn) else None
+        if col is None:
+            stage = song.get("stage", "")
+            col = "master" if stage == "mastering" else "mix" if stage == "mixing" else "produce"
+        if col == "master":
+            route = f"project/{urllib.parse.quote(song['key'], safe='')}/release"
+            self._open_route(route)
+            return
+        songs.advance_card(self._db_path(), song["key"])
+        self._deck_changed()
+
+    def deck_open(self, song_key=None):
+        song = self._deck_song(song_key)
         if song:
             self._open_song(song)
 
-    def deck_stage(self, stage):
-        song = self._deck_song()
+    def deck_stage(self, stage, song_key=None):
+        song = self._deck_song(song_key)
         if song:
             songs.set_stage(self._db_path(), song["key"], stage)
             self._deck_changed()
 
-    def deck_next_save(self, text):
-        song = self._deck_song()
+    def deck_next_save(self, text, song_key=None):
+        song = self._deck_song(song_key)
         if song:
             songs.set_next_task(self._db_path(), song["key"], text)
             self._deck_changed()
 
-    def deck_next_complete(self):
-        song = self._deck_song()
+    def deck_next_complete(self, song_key=None):
+        song = self._deck_song(song_key)
         if song:
             songs.complete_next_task(self._db_path(), song["key"])
             self._deck_changed()
 
-    def deck_due(self, days):
-        song = self._deck_song()
+    def deck_due(self, days, song_key=None):
+        song = self._deck_song(song_key)
         if song:
             value = (date.today() + timedelta(days=days)).isoformat() if days else ""
             songs.set_due_date(self._db_path(), song["key"], value)
             self._deck_changed()
 
-    def deck_snooze(self, days):
-        songs.snooze_deck(self._db_path(), days)
+    def deck_snooze(self, days, song_key=None):
+        song = self._deck_song(song_key)
+        if song:
+            songs.snooze_deck(self._db_path(), days, key=song["key"])
+            self._deck_changed()
+
+    def project_next_save(self, song_key, text):
+        if not song_key:
+            return
+        songs.set_next_task(self._db_path(), song_key, text)
         self._deck_changed()
 
     def toggle_pause(self, sender):
