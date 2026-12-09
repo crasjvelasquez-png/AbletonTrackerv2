@@ -307,6 +307,9 @@ class MenuBarPanel(AK.NSObject):
         self.deck_empty_button.multiline = True
         self.deck_check_button = self._button('', 'deckDone:', cls=CheckButton)
         self.deck_next_button = self._button('', 'deckNext:')
+        self.deck_forward_button = self._button('', 'deckForward:', tone='secondary')
+        self.deck_forward_button.title_font = _font(12, AK.NSFontWeightMedium)
+        self.deck_forward_button.setHidden_(True)
         self.deck_next_field = self._field('The one next thing\u2026')
 
         self.lane_buttons = [self._button('', 'laneFocus:', cls=SegmentButton) for _ in range(3)]
@@ -546,7 +549,7 @@ class MenuBarPanel(AK.NSObject):
         """Place the Now-lane deck card; returns visible buttons in keyboard order and next y."""
         for view in (
             self.deck_caption, self.deck_title_button, self.deck_empty_button,
-            self.deck_check_button, self.deck_next_button,
+            self.deck_check_button, self.deck_next_button, self.deck_forward_button,
         ):
             view.setHidden_(True)
         self.root.deck_card = None
@@ -588,7 +591,9 @@ class MenuBarPanel(AK.NSObject):
             full = lane_deck.get('title', title)
             self.deck_title_button.setTitle_(title)
             self.deck_title_button.setToolTip_(full)
-            self.deck_title_button.setAccessibilityLabel_(f'Open {full} in Live')
+            self.deck_title_button.setAccessibilityLabel_(
+                f'Open {full}' if lane_deck.get('planned') else f'Open {full} in Live'
+            )
             show(self.deck_title_button, NSMakeRect(12, y + 4, 296, 34))
             y += 40
 
@@ -613,6 +618,14 @@ class MenuBarPanel(AK.NSObject):
             else:
                 show(nxt, row)
             y += 36
+
+            forward_label = lane_deck.get('forward_label') or ''
+            if forward_label and 'deck_forward' in self.actions:
+                self.deck_forward_button.setTitle_(forward_label)
+                self.deck_forward_button.setToolTip_(forward_label)
+                self.deck_forward_button.setAccessibilityLabel_(forward_label)
+                show(self.deck_forward_button, NSMakeRect(12, y, 296, 26))
+                y += 30
         else:
             hint = f'Nothing on deck in {lane_label}. Pick one in Tracker.'
             self.deck_empty_button.setTitle_(hint)
@@ -694,9 +707,16 @@ class MenuBarPanel(AK.NSObject):
         lane_deck = self._current_lane_deck()
         deck_key = lane_deck.get('key') if lane_deck else None
         if lane_deck is not None and deck_key:
+            forward_label = lane_deck.get('forward_label') or ''
+            has_forward = bool('deck_forward' in self.actions and forward_label)
+            if has_forward:
+                entries.append((
+                    forward_label,
+                    self._deck_act('deck_forward', song_key=deck_key),
+                ))
             if 'deck_stage' in self.actions:
                 cur = (lane_deck.get('stage_key') or lane_deck.get('stage') or '').strip().casefold()
-                if cur in _STAGES:
+                if not has_forward and cur in _STAGES:
                     idx = _STAGES.index(cur)
                     if idx + 1 < len(_STAGES) - 1:
                         nxt = _STAGES[idx + 1]
@@ -859,6 +879,17 @@ class MenuBarPanel(AK.NSObject):
             logging.exception('Menu-bar action failed: deck_next_complete')
             return
         self._begin_edit('', target='deck')
+
+    def deckForward_(self, sender):
+        if self._editing:
+            self._finish_edit(True)
+        lane_deck = self._current_lane_deck() or {}
+        if lane_deck.get('column') == 'master':
+            self.close()
+        try:
+            self._call_deck_action('deck_forward', song_key=lane_deck.get('key'))
+        except Exception:
+            logging.exception('Menu-bar action failed: deck_forward')
 
     @objc.python_method
     def _relayout(self):

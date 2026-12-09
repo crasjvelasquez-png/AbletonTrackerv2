@@ -3,6 +3,7 @@
 
 from datetime import datetime
 import fcntl
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,8 +19,94 @@ DASHBOARD_URL = f"http://127.0.0.1:{DASHBOARD_PORT}"
 LOG_DIR = Path.home() / ".ableton_tracker"
 LOG_PATH = LOG_DIR / "dashboard.log"
 WINDOW_LOCK_PATH = LOG_DIR / "dashboard-window.lock"
+WINDOW_ROUTE_PATH = LOG_DIR / "window-route"
 MENUBAR_LOCK_PATH = LOG_DIR / "tracker-app.lock"
 TRACKER_BUNDLE_ID = "com.abletontracker.tracker"
+ROUTE_TTL_SECONDS = 30.0
+ROUTE_POLL_SECONDS = 0.5
+_ALLOWED_EXACT_ROUTES = frozenset({"settings-projects", "settings", "dashboard", "board"})
+
+
+def _is_allowed_route(route: str) -> bool:
+    if not isinstance(route, str) or not route:
+        return False
+    if any(ch.isspace() or ord(ch) < 32 for ch in route):
+        return False
+    if route in _ALLOWED_EXACT_ROUTES:
+        return True
+    return route.startswith("project/") and len(route) > len("project/")
+
+
+def consume_window_route(path: Path | None = None, now: float | None = None) -> str | None:
+    """Read, validate, and unlink a pending window-route IPC file."""
+    target = WINDOW_ROUTE_PATH if path is None else Path(path)
+    if not target.exists():
+        return None
+    raw = ""
+    try:
+        raw = target.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    finally:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    route = payload.get("route")
+    at = payload.get("at")
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        return None
+    if not _is_allowed_route(route):
+        return None
+    current = time.time() if now is None else float(now)
+    age = current - float(at)
+    if age > ROUTE_TTL_SECONDS or age < -5.0:
+        return None
+    return route
+
+
+def poll_window_route_once(window) -> str | None:
+    """Consume a pending route and navigate the running window if present."""
+    route = consume_window_route()
+    if not route:
+        return None
+    target_hash = json.dumps("#" + route)
+    js = (
+        f"(() => {{ const h = {target_hash}; "
+        f"if (location.hash === h) {{ window.applyLocationView && applyLocationView(); }} "
+        f"else {{ location.hash = h; }} }})();"
+    )
+    window.evaluate_js(js)
+    activate_current_app()
+    return route
+
+
+def start_route_watcher(window) -> None:
+    """Poll WINDOW_ROUTE_PATH after loaded so menu-bar actions deep-link the open window."""
+    if getattr(window, "_route_watcher_started", False):
+        return
+    window._route_watcher_started = True
+    stop_event = threading.Event()
+    try:
+        window.events.closed += stop_event.set
+    except Exception:
+        pass
+
+    def _watch() -> None:
+        while not stop_event.is_set():
+            try:
+                poll_window_route_once(window)
+            except Exception as exc:
+                log(f"Route watcher error: {exc}")
+            stop_event.wait(ROUTE_POLL_SECONDS)
+
+    threading.Thread(target=_watch, daemon=True).start()
 
 
 def python_executable() -> str:
@@ -360,7 +447,8 @@ def run_window() -> None:
             log("ERROR: pywebview is not installed. Run: python3 -m pip install --user pywebview")
             raise RuntimeError("pywebview is not installed") from exc
 
-        app_url = f"{DASHBOARD_URL}/#dashboard"
+        initial_route = consume_window_route() or "board"
+        app_url = f"{DASHBOARD_URL}/#{initial_route}"
         log("Opening embedded Tracker window")
         configure_macos_app_icon()
         window = webview.create_window(
@@ -371,7 +459,12 @@ def run_window() -> None:
             min_size=(900, 650),
         )
         window.events.shown += activate_current_app
-        window.events.loaded += lambda: install_native_sidebar(window)
+
+        def _on_loaded():
+            install_native_sidebar(window)
+            start_route_watcher(window)
+
+        window.events.loaded += _on_loaded
         webview.start()
 
         if server_proc and server_proc.poll() is None:

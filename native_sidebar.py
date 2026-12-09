@@ -1,8 +1,8 @@
-"""Native macOS floating glass sidebar for the Tracker window.
+"""Native macOS docked glass sidebar for the Tracker window.
 
-The sidebar is a rounded glass panel that floats over the full-width detail
-view. Showing or hiding it never resizes or shifts the detail view. Navigation
-lives only here; the detail view never knows about the rows.
+The sidebar is an always-visible rounded glass panel (expanded 232px or compact
+56px) docked on the left, with the detail view sized beside it so content is
+never obscured behind the glass.
 """
 from __future__ import annotations
 
@@ -14,12 +14,15 @@ import objc
 
 # (view id, label, SF Symbol). Flat list, no section headings.
 ITEMS = [
-    ("dashboard", "Dashboard", "chart.bar.xaxis"),
+    ("board", "Projects", "rectangle.split.3x1"),
+    ("dashboard", "Activity", "chart.bar.xaxis"),
     ("settings", "Settings", "gearshape"),
-    ("planner", "Planner", "calendar"),
 ]
-DEFAULT_VIEW = "dashboard"
-SIDEBAR_WIDTH = 232
+DEFAULT_VIEW = "board"
+EXPANDED_WIDTH = 232
+COMPACT_WIDTH = 56
+AUTO_BREAKPOINT = 1100
+SIDEBAR_WIDTH = EXPANDED_WIDTH
 MARGIN = 10            # gap between the glass panel and the window edges
 TOP_INSET = 52         # rows start below the traffic lights / toolbar
 ROW_HEIGHT = 40
@@ -66,6 +69,62 @@ class PillRowView(AK.NSTableRowView):
         return False  # keep our own pill colors even when the list has focus
 
 
+class SidebarCellView(AK.NSTableCellView):
+    """Sidebar row cell supporting expanded (icon + label) and compact (icon-only) modes."""
+
+    def initWithFrame_(self, frame):
+        self = objc.super(SidebarCellView, self).initWithFrame_(frame)
+        if self is None:
+            return None
+        self.setIdentifier_("SidebarCell")
+        text = AK.NSTextField.labelWithString_("")
+        text.setTranslatesAutoresizingMaskIntoConstraints_(False)
+        image = AK.NSImageView.alloc().init()
+        image.setTranslatesAutoresizingMaskIntoConstraints_(False)
+        self.addSubview_(image)
+        self.addSubview_(text)
+        self.setTextField_(text)
+        self.setImageView_(image)
+        self._expanded_constraints = (
+            image.leadingAnchor().constraintEqualToAnchor_constant_(self.leadingAnchor(), 20),
+            text.leadingAnchor().constraintEqualToAnchor_constant_(image.trailingAnchor(), 10),
+            text.trailingAnchor().constraintLessThanOrEqualToAnchor_constant_(self.trailingAnchor(), -12),
+        )
+        self._compact_constraints = (
+            image.centerXAnchor().constraintEqualToAnchor_(self.centerXAnchor()),
+        )
+        for c in (
+            image.widthAnchor().constraintEqualToConstant_(22),
+            image.centerYAnchor().constraintEqualToAnchor_(self.centerYAnchor()),
+            text.centerYAnchor().constraintEqualToAnchor_(self.centerYAnchor()),
+        ):
+            c.setActive_(True)
+        for c in self._expanded_constraints:
+            c.setActive_(True)
+        self._compact = None
+        return self
+
+    @objc.python_method
+    def apply_mode(self, compact: bool, title: str):
+        self.setToolTip_(title if compact else None)
+        self.setAccessibilityLabel_(title)
+        if self._compact == compact:
+            return
+        self._compact = compact
+        if compact:
+            for c in self._expanded_constraints:
+                c.setActive_(False)
+            for c in self._compact_constraints:
+                c.setActive_(True)
+            self.textField().setHidden_(True)
+        else:
+            for c in self._compact_constraints:
+                c.setActive_(False)
+            for c in self._expanded_constraints:
+                c.setActive_(True)
+            self.textField().setHidden_(False)
+
+
 class SidebarController(AK.NSObject):
     """Outline-view data source + delegate. Calls on_select(view_id) on user selection."""
 
@@ -77,6 +136,8 @@ class SidebarController(AK.NSObject):
         self.rows = build_rows()
         self.outline = None
         self._silent = False
+        self._selection_changed = False
+        self.compact = False
         return self
 
     # --- data source -------------------------------------------------
@@ -102,25 +163,7 @@ class SidebarController(AK.NSObject):
     def outlineView_viewForTableColumn_item_(self, ov, column, item):
         cell = ov.makeViewWithIdentifier_owner_("SidebarCell", self)
         if cell is None:
-            cell = AK.NSTableCellView.alloc().initWithFrame_(FN.NSMakeRect(0, 0, 200, ROW_HEIGHT))
-            cell.setIdentifier_("SidebarCell")
-            text = AK.NSTextField.labelWithString_("")
-            text.setTranslatesAutoresizingMaskIntoConstraints_(False)
-            image = AK.NSImageView.alloc().init()
-            image.setTranslatesAutoresizingMaskIntoConstraints_(False)
-            cell.addSubview_(image)
-            cell.addSubview_(text)
-            cell.setTextField_(text)
-            cell.setImageView_(image)
-            for c in (
-                image.leadingAnchor().constraintEqualToAnchor_constant_(cell.leadingAnchor(), 20),
-                image.widthAnchor().constraintEqualToConstant_(22),
-                image.centerYAnchor().constraintEqualToAnchor_(cell.centerYAnchor()),
-                text.leadingAnchor().constraintEqualToAnchor_constant_(image.trailingAnchor(), 10),
-                text.trailingAnchor().constraintLessThanOrEqualToAnchor_constant_(cell.trailingAnchor(), -12),
-                text.centerYAnchor().constraintEqualToAnchor_(cell.centerYAnchor()),
-            ):
-                c.setActive_(True)
+            cell = SidebarCellView.alloc().initWithFrame_(FN.NSMakeRect(0, 0, 200, ROW_HEIGHT))
         cell.textField().setStringValue_(item.title)
         cell.textField().setFont_(AK.NSFont.systemFontOfSize_weight_(14, AK.NSFontWeightMedium))
         cell.textField().setTextColor_(AK.NSColor.labelColor())
@@ -131,12 +174,38 @@ class SidebarController(AK.NSObject):
             img = img.imageWithSymbolConfiguration_(cfg)
         cell.imageView().setImage_(img)
         cell.imageView().setContentTintColor_(AK.NSColor.controlAccentColor())
+        cell.apply_mode(self.compact, item.title)
         return cell
+
+    @objc.python_method
+    def set_compact(self, compact: bool):
+        self.compact = bool(compact)
+        if self.outline is None:
+            return
+        for row_idx, item in enumerate(self.rows):
+            cell = self.outline.viewAtColumn_row_makeIfNecessary_(0, row_idx, False)
+            if cell is not None and hasattr(cell, "apply_mode"):
+                cell.apply_mode(self.compact, item.title)
+        self.outline.sizeLastColumnToFit()
 
     def outlineViewSelectionDidChange_(self, note):
         if self._silent:
             return
         row = self.outline.selectedRow()
+        if row < 0:
+            return
+        item = self.outline.itemAtRow_(row)
+        if item is not None:
+            self._selection_changed = True
+            self.on_select(item.view_id)
+
+    def outlineClicked_(self, sender):
+        if self._silent:
+            return
+        if self._selection_changed:
+            self._selection_changed = False
+            return
+        row = self.outline.clickedRow() if self.outline is not None else -1
         if row < 0:
             return
         item = self.outline.itemAtRow_(row)
@@ -174,8 +243,28 @@ class GlassContainerView(AK.NSView):
     def validateMenuItem_(self, item):
         owner = getattr(self, "owner", None)
         if item.action() == b"toggleSidebar:" and owner is not None:
-            item.setTitle_("Show Sidebar" if owner.collapsed else "Hide Sidebar")
+            item.setTitle_("Expand Sidebar" if owner.collapsed else "Compact Sidebar")
         return True
+
+
+class WindowResizeObserver(AK.NSObject):
+    """Forwards window resize and close notifications to NativeSidebar."""
+
+    def initWithOwner_(self, owner):
+        self = objc.super(WindowResizeObserver, self).init()
+        if self is None:
+            return None
+        self.owner = owner
+        return self
+
+    def windowDidResize_(self, note):
+        owner = getattr(self, "owner", None)
+        if owner is not None:
+            owner._handle_window_resize()
+
+    def windowWillClose_(self, note):
+        FN.NSNotificationCenter.defaultCenter().removeObserver_(self)
+        self.owner = None
 
 
 class ToolbarDelegate(AK.NSObject):
@@ -240,18 +329,18 @@ def _make_glass(frame):
 
 
 class NativeSidebar:
-    """Floating glass sidebar; install() makes it the window's content with the detail view below."""
+    """Always-visible glass sidebar (expanded 232px or compact 56px) beside the detail view."""
 
     def __init__(self, window, detail_view, on_select: Callable[[str], None]):
         self.window = window
         self.detail_view = detail_view
         def _picked(view_id):
-            # Picking a tab hides the sidebar so the page gets the full window.
             on_select(view_id)
-            self.set_collapsed(True)
 
         self.controller = SidebarController.alloc().initWithSelect_(_picked)
         self._collapsed = False
+        self._last_below_breakpoint = None
+        self._resize_observer = None
 
         outline = AK.NSOutlineView.alloc().init()
         outline.setHeaderView_(None)
@@ -268,6 +357,8 @@ class NativeSidebar:
         outline.setOutlineTableColumn_(column)
         outline.setDataSource_(self.controller)
         outline.setDelegate_(self.controller)
+        outline.setTarget_(self.controller)
+        outline.setAction_("outlineClicked:")
         self.controller.outline = outline
 
         self.scroll = AK.NSScrollView.alloc().init()
@@ -278,7 +369,7 @@ class NativeSidebar:
         self.scroll.setAutomaticallyAdjustsContentInsets_(False)
         self.scroll.setContentInsets_(AK.NSEdgeInsetsMake(TOP_INSET - MARGIN, 0, 8, 0))
 
-        self.glass, self.real_glass = _make_glass(FN.NSMakeRect(0, 0, SIDEBAR_WIDTH, 400))
+        self.glass, self.real_glass = _make_glass(FN.NSMakeRect(0, 0, EXPANDED_WIDTH, 400))
         if self.real_glass and hasattr(self.glass, "setContentView_"):
             self.glass.setContentView_(self.scroll)
         else:
@@ -301,12 +392,33 @@ class NativeSidebar:
         shadow.setShadowColor_(AK.NSColor.colorWithWhite_alpha_(0, 0.28))
         return shadow
 
-    def _panel_frame(self, shown=True):
-        h = self.container.bounds().size.height
-        x = MARGIN if shown else -(SIDEBAR_WIDTH + MARGIN * 2)
-        return FN.NSMakeRect(x, MARGIN, SIDEBAR_WIDTH, max(h - MARGIN * 2, 0))
+    def _sidebar_width(self, compact=None):
+        if compact is None:
+            compact = self._collapsed
+        return COMPACT_WIDTH if compact else EXPANDED_WIDTH
 
-    def install(self, initial=DEFAULT_VIEW, collapsed=True):
+    def _panel_frame(self, compact=None):
+        h = self.container.bounds().size.height
+        w = self._sidebar_width(compact)
+        return FN.NSMakeRect(MARGIN, MARGIN, w, max(h - MARGIN * 2, 0))
+
+    def _detail_frame(self, compact=None):
+        bounds = self.container.bounds()
+        dx = self._sidebar_width(compact) + 2 * MARGIN
+        return FN.NSMakeRect(dx, 0, max(bounds.size.width - dx, 0), bounds.size.height)
+
+    def _handle_window_resize(self):
+        win_w = self.window.frame().size.width
+        below = win_w < AUTO_BREAKPOINT
+        if self._last_below_breakpoint is None:
+            self._last_below_breakpoint = below
+        elif below != self._last_below_breakpoint:
+            self._last_below_breakpoint = below
+            self.set_collapsed(below, animate=True)
+        else:
+            self.controller.outline.sizeLastColumnToFit()
+
+    def install(self, initial=DEFAULT_VIEW, collapsed=None):
         frame = self.window.frame()
         self.window.setStyleMask_(self.window.styleMask() | AK.NSWindowStyleMaskFullSizeContentView)
         self.window.setTitlebarAppearsTransparent_(True)
@@ -315,14 +427,20 @@ class NativeSidebar:
         self.container.setFrame_(FN.NSMakeRect(0, 0, content.size.width, content.size.height))
         self.container.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
 
-        # Detail view fills the window and never changes size when the sidebar moves.
-        self.detail_view.setFrame_(self.container.bounds())
+        below = frame.size.width < AUTO_BREAKPOINT
+        self._last_below_breakpoint = below
+        if collapsed is None:
+            collapsed = below
+        self._collapsed = bool(collapsed)
+        self.controller.set_compact(self._collapsed)
+
+        # Detail view sits beside the sidebar so nothing is obscured behind the glass.
+        self.detail_view.setFrame_(self._detail_frame(self._collapsed))
         self.detail_view.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
         self.container.addSubview_(self.detail_view)
 
-        self._collapsed = collapsed
-        self.glass.setFrame_(self._panel_frame(not collapsed))
-        self.glass.setAlphaValue_(0.0 if collapsed else 1.0)
+        self.glass.setFrame_(self._panel_frame(self._collapsed))
+        self.glass.setAlphaValue_(1.0)
         self.glass.setAutoresizingMask_(AK.NSViewHeightSizable | AK.NSViewMaxXMargin)
         self.container.addSubview_positioned_relativeTo_(self.glass, AK.NSWindowAbove, self.detail_view)
 
@@ -341,25 +459,42 @@ class NativeSidebar:
 
         self.controller.outline.reloadData()
         self.controller.select(initial)
+        self.controller.outline.sizeLastColumnToFit()
+
+        if self._resize_observer is None:
+            self._resize_observer = WindowResizeObserver.alloc().initWithOwner_(self)
+            center = FN.NSNotificationCenter.defaultCenter()
+            center.addObserver_selector_name_object_(
+                self._resize_observer, "windowDidResize:", AK.NSWindowDidResizeNotification, self.window
+            )
+            center.addObserver_selector_name_object_(
+                self._resize_observer, "windowWillClose:", AK.NSWindowWillCloseNotification, self.window
+            )
 
     def select(self, view_id):
         return self.controller.select(view_id)
 
     def set_collapsed(self, collapsed, animate=True):
+        collapsed = bool(collapsed)
         if collapsed == self._collapsed:
             return
         self._collapsed = collapsed
-        target = self._panel_frame(not collapsed)
+        self.controller.set_compact(collapsed)
+        glass_target = self._panel_frame(collapsed)
+        detail_target = self._detail_frame(collapsed)
         if animate and not _reduce_motion():
             def _anim(ctx):
                 ctx.setDuration_(ANIM_SECONDS)
                 ctx.setAllowsImplicitAnimation_(True)
-                self.glass.animator().setFrame_(target)
-                self.glass.animator().setAlphaValue_(0.0 if collapsed else 1.0)
-            AK.NSAnimationContext.runAnimationGroup_completionHandler_(_anim, None)
+                self.glass.animator().setFrame_(glass_target)
+                self.detail_view.animator().setFrame_(detail_target)
+            def _done():
+                self.controller.outline.sizeLastColumnToFit()
+            AK.NSAnimationContext.runAnimationGroup_completionHandler_(_anim, _done)
         else:
-            self.glass.setFrame_(target)
-            self.glass.setAlphaValue_(0.0 if collapsed else 1.0)
+            self.glass.setFrame_(glass_target)
+            self.detail_view.setFrame_(detail_target)
+            self.controller.outline.sizeLastColumnToFit()
 
     def toggle(self):
         self.set_collapsed(not self._collapsed)

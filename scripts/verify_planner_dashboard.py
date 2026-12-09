@@ -45,7 +45,7 @@ Artifact: results.json in --output.
 
 Usage:
   verify_planner_dashboard.py [--output DIR] [--source PATH]
-  verify_planner_dashboard.py --serve PORT [--output DIR] [--synthetic]   (PORT 0 = any free port)
+  verify_planner_dashboard.py --serve PORT [--output DIR] [--synthetic] [--board-seed]   (PORT 0 = any free port)
     Serves a copy seeded with the SEED_* data below for UI tests and runs until killed.
 """
 import argparse
@@ -81,6 +81,22 @@ SEED_SONGS = (
 )
 K = {name: songs.song_key(title) for name, (title, _, _) in zip(
     ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot"), SEED_SONGS)}
+BOARD_SEED_SONGS = (
+    ("Board Alpha - Zed", 0.5, 3.0),                              # active in produce, priority=1 (top suggestion)
+    ("Board Mix - Zed - Mixing", 1.5, 2.5),                       # active in mix
+    ("Board <img src=x onerror=window.__xss=1> - Zed", 2.0, 1.5), # active in produce, XSS title check
+    ("Board Unassigned - Zed", 3.0, 1.2),                         # undecided recent set (tray / auto-adopt check)
+    ("Board Merge Extra - Zed", 3.5, 0.8),                        # undecided recent set (tray dismiss check)
+    ("Board Fresh Tray - Zed", 1.0, 0.5),                         # undecided recent set (>= 15m, tray adopt + drag check)
+    ("Board Midnight Sketch Demo - Zed", 2.5, 1.0),               # undecided recent set matching planned "Midnight Sketch"
+    ("Board Untracked - Zed", 2.2, 2.0),                          # single-file song with 0 stage events -> untracked == total
+    ("Board Suggested Due - Zed", 1.8, 1.5),                      # active in produce with legacy auto-generated due_kind='suggested'
+    ("Board Held - Zed", 4.0, 2.0),                               # status='on_hold'
+    ("Board Archived Lane - Zed", 5.0, 1.5),                      # list_override='archive' + song_lanes row in mix -> Set aside
+)
+BOARD_K = {name: songs.song_key(title) for name, (title, _, _) in zip(
+    ("alpha", "mix", "xss", "unassigned", "merge_extra", "fresh_tray", "sketch_demo",
+     "untracked", "suggested_due", "held", "archived_lane"), BOARD_SEED_SONGS)}
 SEED_GENERAL_TODOS = ("Back up the sample library", "Renew plugin licence")
 OVERVIEW_KEYS = {"today", "counts", "deck", "projects", "agenda", "contacts"}
 PROJECT_KEYS = {"key", "title", "full_title", "stage", "stage_label", "status", "effective_status", "hold_expired",
@@ -161,6 +177,14 @@ def add_seed_sessions(db: Path) -> None:
     conn.close()
 
 
+def add_board_seed_sessions(db: Path) -> None:
+    conn = sqlite3.connect(db)
+    with conn:
+        for title, days_ago, hours in BOARD_SEED_SONGS:
+            add_session(conn, title, days_ago, hours)
+    conn.close()
+
+
 class Client:
     def __init__(self, port: int):
         self.base = f"http://127.0.0.1:{port}"
@@ -218,6 +242,39 @@ def seed_planner(client: Client) -> dict:
         client.act(action="todo_add", key="", text=text)
     client.act(action="todo_add", key="", text="Send invoice to the label", due_date=today.isoformat())
     return {"ana": ana_id, "ben": ben_id}
+
+
+def seed_board(client: Client, db: Path) -> dict:
+    """Deterministic board rows for Board UI E2E tests (no on_deck song initially)."""
+    # Ensure lanes are initialized with now_lane='produce' and no on_deck song.
+    client.call("GET", "/api/lanes")
+    client.call("POST", "/api/lanes", {"action": "focus", "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["alpha"], "lane": "produce"})
+    client.act(action="priority", key=BOARD_K["alpha"], value=True)
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["xss"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["untracked"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["suggested_due"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["mix"], "lane": "mix"})
+    client.act(action="hold", key=BOARD_K["held"], reason="Waiting on vocals")
+    # Mirror real-DB edge case: archived via list_override='archive' while a stale song_lanes row exists in 'mix'.
+    client.act(action="list", key=BOARD_K["archived_lane"], value="archive")
+    # One planned project (0 files, starts in Idea, matches sketch_demo via key substring).
+    planned_key = planner.create_planned(db, "Midnight Sketch")
+    # Legacy auto-generated due date: consecutive on_deck + due_date events at the exact same timestamp -> due_kind='suggested'.
+    suggested_due_date = (date.today() - timedelta(days=2)).isoformat()
+    suggested_ts = time.time() - 3600
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO song_lanes(song_key, lane, position, is_deck, updated_at) VALUES(?, 'mix', 99, 0, ?)",
+            (BOARD_K["archived_lane"], time.time()),
+        )
+        conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL")
+        songs._upsert(conn, BOARD_K["suggested_due"], suggested_ts, due_date=suggested_due_date)
+        songs._event(conn, BOARD_K["suggested_due"], "on_deck", "production", suggested_ts)
+        songs._event(conn, BOARD_K["suggested_due"], "due_date", suggested_due_date, suggested_ts)
+    conn.close()
+    return {"keys": {**BOARD_K, "planned": planned_key}}
 
 
 def safe_output(output: Path, source: Path) -> None:
@@ -779,7 +836,7 @@ def finish(output: Path, checks: list, source: Path, source_hash: str, server: H
     return 0 if passed else 1
 
 
-def serve_seeded(output: Path, source: Path, port: int, synthetic: bool) -> int:
+def serve_seeded(output: Path, source: Path, port: int, synthetic: bool, board_seed: bool = False) -> int:
     """Serve a seeded copy until killed, for the UI test."""
     safe_output(output, source)
     if output.exists():
@@ -792,13 +849,21 @@ def serve_seeded(output: Path, source: Path, port: int, synthetic: bool) -> int:
         effective_source = source
     db = output / "sessions-copy.db"
     copy_db(effective_source, db)
-    add_seed_sessions(db)
+    if board_seed:
+        add_board_seed_sessions(db)
+    else:
+        add_seed_sessions(db)
     dashboard.open_project = lambda path, app: None  # never launch Live from a served test copy
     server = serve(db, port)
     client = Client(server.server_address[1])
-    ids = seed_planner(client)
-    (output / "seed.json").write_text(json.dumps({"keys": K, "contacts": ids, "general_todos": list(SEED_GENERAL_TODOS)}, indent=2))
-    print(f"URL: {client.base}/#planner", flush=True)
+    if board_seed:
+        seed_info = seed_board(client, db)
+        (output / "seed.json").write_text(json.dumps({"keys": seed_info["keys"], "board_seed": True}, indent=2))
+        print(f"URL: {client.base}/#board", flush=True)
+    else:
+        ids = seed_planner(client)
+        (output / "seed.json").write_text(json.dumps({"keys": K, "contacts": ids, "general_todos": list(SEED_GENERAL_TODOS)}, indent=2))
+        print(f"URL: {client.base}/#planner", flush=True)
     print(f"Seeded copy: {db} (Ctrl+C to stop)", flush=True)
     try:
         threading.Event().wait()
@@ -814,7 +879,8 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--serve", type=int, metavar="PORT", default=None, help="serve a seeded copy for UI checks (0 = any free port)")
     parser.add_argument("--synthetic", action="store_true", help="use a small synthetic database instead of copying the real one")
+    parser.add_argument("--board-seed", action="store_true", help="seed deterministic Board UI fixtures with no on_deck song initially")
     args = parser.parse_args()
     if args.serve is not None:
-        sys.exit(serve_seeded(args.output, args.source, args.serve, args.synthetic))
+        sys.exit(serve_seeded(args.output, args.source, args.serve, args.synthetic, args.board_seed))
     sys.exit(verify(args.output, args.source))

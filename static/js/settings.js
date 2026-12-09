@@ -363,6 +363,11 @@
         applyTheme(themeBtn.dataset.themeOption);
         return;
       }
+      const guideBtn = event.target.closest('[data-settings-open-guide]');
+      if (guideBtn) {
+        window.Guide?.open?.(guideBtn);
+        return;
+      }
     });
   }
 
@@ -934,6 +939,128 @@
     }).catch(() => setFeedback(feedback, 'Could not load templates. Reopen Settings to try again.', 'error'));
   }
 
+  let currentNewLiveSetsMode = 'tray';
+  let currentMenubarTimeFormat = 'plain';
+  let radioSettingsBusy = { new_live_sets_mode: false, menubar_time_format: false };
+
+  function syncRadioSettingUI(root, { groupSelector, optionAttr, value, metaSelector, metaLabels }) {
+    if (!root) return;
+    const group = $(groupSelector, root);
+    if (!group) return;
+    $all(`[${optionAttr}]`, group).forEach(btn => {
+      const val = btn.getAttribute(optionAttr);
+      const active = val === value;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+    const meta = $(metaSelector, root);
+    if (meta) meta.textContent = (metaLabels && metaLabels[value]) || value;
+  }
+
+  function bindRadioSetting(root, config) {
+    const group = $(config.groupSelector, root);
+    if (!group) return;
+    const feedback = $(config.feedbackSelector, root);
+    let feedbackTimer = null;
+
+    const selectOption = async value => {
+      if (!config.validValues.includes(value) || radioSettingsBusy[config.settingKey]) return;
+      const prev = config.getValue();
+      if (prev === value) return;
+      radioSettingsBusy[config.settingKey] = true;
+      config.setValue(value);
+      syncRadioSettingUI(root, { ...config, value });
+      window.clearTimeout(feedbackTimer);
+      setFeedback(feedback, '');
+      try {
+        await window.postJson('/api/app-settings', { key: config.settingKey, value });
+        setFeedback(feedback, 'Saved', 'success');
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 2000);
+        config.onSaved?.(value);
+      } catch (error) {
+        config.setValue(prev);
+        syncRadioSettingUI(root, { ...config, value: prev });
+        setFeedback(feedback, error.message || 'Could not save setting.', 'error');
+        feedbackTimer = window.setTimeout(() => setFeedback(feedback, ''), 3000);
+      } finally {
+        radioSettingsBusy[config.settingKey] = false;
+      }
+    };
+
+    const options = $all(`[${config.optionAttr}]`, group);
+    options.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        selectOption(btn.getAttribute(config.optionAttr));
+      });
+      btn.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const delta = (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : -1;
+        const next = options[(idx + delta + options.length) % options.length];
+        next?.focus();
+        if (next) selectOption(next.getAttribute(config.optionAttr));
+      });
+    });
+  }
+
+  const NEW_LIVE_SETS_CONFIG = {
+    groupSelector: '[data-new-live-sets-mode]',
+    optionAttr: 'data-new-live-sets-option',
+    settingKey: 'new_live_sets_mode',
+    defaultValue: 'tray',
+    validValues: ['tray', 'auto'],
+    metaSelector: '[data-new-live-sets-meta]',
+    metaLabels: { tray: 'ask me', auto: 'automatic' },
+    feedbackSelector: '[data-new-live-sets-feedback]',
+    getValue: () => currentNewLiveSetsMode,
+    setValue: v => { currentNewLiveSetsMode = v; },
+    onSaved: v => {
+      window.toast?.(v === 'auto' ? 'New Live sets will be added to Idea automatically' : 'New Live sets will appear in the tray');
+      window.Board?.refresh?.();
+    },
+  };
+
+  const MENUBAR_TIME_CONFIG = {
+    groupSelector: '[data-menubar-time-format]',
+    optionAttr: 'data-menubar-time-option',
+    settingKey: 'menubar_time_format',
+    defaultValue: 'plain',
+    validValues: ['plain', 'quarter'],
+    metaSelector: '[data-menubar-time-meta]',
+    metaLabels: { plain: 'plain', quarter: 'quarter hours' },
+    feedbackSelector: '[data-menubar-time-feedback]',
+    getValue: () => currentMenubarTimeFormat,
+    setValue: v => { currentMenubarTimeFormat = v; },
+    onSaved: v => {
+      window.toast?.(v === 'quarter' ? 'Menu bar time set to quarter hours' : 'Menu bar time set to plain time');
+    },
+  };
+
+  async function hydrateAppSettingsRadios(appSettingsPromise) {
+    const root = $('[data-settings-root]');
+    if (!root) return;
+    try {
+      const data = await (appSettingsPromise || fetch('/api/app-settings', { cache: 'no-store' }).then(r => r.json()));
+      if (!radioSettingsBusy.new_live_sets_mode) {
+        const mode = (data && NEW_LIVE_SETS_CONFIG.validValues.includes(data.new_live_sets_mode))
+          ? data.new_live_sets_mode
+          : NEW_LIVE_SETS_CONFIG.defaultValue;
+        currentNewLiveSetsMode = mode;
+        syncRadioSettingUI(root, { ...NEW_LIVE_SETS_CONFIG, value: mode });
+      }
+      if (!radioSettingsBusy.menubar_time_format) {
+        const fmtVal = (data && MENUBAR_TIME_CONFIG.validValues.includes(data.menubar_time_format))
+          ? data.menubar_time_format
+          : MENUBAR_TIME_CONFIG.defaultValue;
+        currentMenubarTimeFormat = fmtVal;
+        syncRadioSettingUI(root, { ...MENUBAR_TIME_CONFIG, value: fmtVal });
+      }
+    } catch (_) {
+      syncRadioSettingUI(root, { ...NEW_LIVE_SETS_CONFIG, value: currentNewLiveSetsMode });
+      syncRadioSettingUI(root, { ...MENUBAR_TIME_CONFIG, value: currentMenubarTimeFormat });
+    }
+  }
+
   // ── lifecycle ──────────────────────────────────────────────────────
 
   function bindTabNavigation(root) {
@@ -990,6 +1117,9 @@
     loadWeekStartDay(appSettingsPromise);
     loadCondenseGap(appSettingsPromise);
     bindCondenseGap(root);
+    bindRadioSetting(root, NEW_LIVE_SETS_CONFIG);
+    bindRadioSetting(root, MENUBAR_TIME_CONFIG);
+    hydrateAppSettingsRadios(appSettingsPromise);
   }
 
   function render(data) {
@@ -997,6 +1127,7 @@
     const root = $('[data-settings-root]');
     if (!root) return;
     if (!inited) init();
+    else hydrateAppSettingsRadios();
     if (lastData && !root.querySelector('.category-editor:not([hidden])') && !document.activeElement?.closest('[data-category-create-form]')) {
       renderCategories(lastData);
     }

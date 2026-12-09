@@ -90,6 +90,20 @@
           </div>
         </section>
 
+        <!-- GUIDE -->
+        <section class="chart-card settings-card" data-settings-section="guide">
+          <div class="section-head">
+            <h3 class="section-title">How Tracker works</h3>
+            <span class="section-meta">guide</span>
+          </div>
+          <p class="settings-copy">
+            See how Projects, Activity and the menu bar fit together.
+          </p>
+          <div class="settings-actions" style="margin-top: 16px;">
+            <button class="btn" type="button" data-settings-open-guide>Show guide</button>
+          </div>
+        </section>
+
       </div>
 
       <!-- ───────────────────────────  APPEARANCE TAB  ────────────────────────── -->
@@ -131,10 +145,47 @@
             </div>
           </div>
         </section>
+
+        <section class="chart-card settings-card" data-settings-section="menubar-time">
+          <div class="section-head">
+            <h3 class="section-title">Menu bar time</h3>
+            <span class="section-meta" data-menubar-time-meta>plain</span>
+          </div>
+          <p class="settings-copy">
+            Choose how tracked time appears in the macOS menu bar.
+          </p>
+          <div class="weekday-picker" role="radiogroup" aria-label="Menu bar time" data-menubar-time-format>
+            <button class="weekday-option is-active" type="button" role="radio" data-menubar-time-option="plain" data-value="plain" aria-checked="true">
+              <span class="weekday-option-day">Plain time (1h 45m)</span>
+            </button>
+            <button class="weekday-option" type="button" role="radio" data-menubar-time-option="quarter" data-value="quarter" aria-checked="false">
+              <span class="weekday-option-day">Quarter hours (1¾)</span>
+            </button>
+          </div>
+          <div class="goal-form-feedback" data-menubar-time-feedback role="status" aria-live="polite" hidden style="margin-top: 12px;"></div>
+        </section>
       </div>
 
       <!-- ───────────────────────  PROJECTS & CATEGORIES TAB  ───────────────────── -->
       <div class="settings-pane" data-tab-pane="projects" role="tabpanel" id="settingsPaneProjects" aria-labelledby="settingsTabProjects">
+        <section class="chart-card settings-card" data-settings-section="new-live-sets">
+          <div class="section-head">
+            <h3 class="section-title">New Live sets</h3>
+            <span class="section-meta" data-new-live-sets-meta>ask me</span>
+          </div>
+          <p class="settings-copy">
+            Choose what happens when you spend 15 minutes or more in a new Live set.
+          </p>
+          <div class="weekday-picker" role="radiogroup" aria-label="New Live sets" data-new-live-sets-mode>
+            <button class="weekday-option is-active" type="button" role="radio" data-new-live-sets-option="tray" data-value="tray" aria-checked="true">
+              <span class="weekday-option-day">Ask me in the New from Live tray</span>
+            </button>
+            <button class="weekday-option" type="button" role="radio" data-new-live-sets-option="auto" data-value="auto" aria-checked="false">
+              <span class="weekday-option-day">Add to Idea automatically</span>
+            </button>
+          </div>
+          <div class="goal-form-feedback" data-new-live-sets-feedback role="status" aria-live="polite" hidden style="margin-top: 12px;"></div>
+        </section>
         <section class="chart-card settings-card" data-settings-section="project-folders">
           <div class="section-head">
             <h3 class="section-title">Open Project</h3>
@@ -223,35 +274,35 @@
             <div class="action-row" data-action-row="clear-recent">
               <div class="action-row-text">
                 <h4 class="action-row-title">Clear all logs</h4>
-                <p class="action-row-desc">Permanently deletes every closed session from your history.</p>
+                <p class="action-row-desc">Deletes all closed sessions from your history. Live tracking keeps running.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-recent">Clear logs</button>
             </div>
             <div class="action-row" data-action-row="clear-unsaved">
               <div class="action-row-text">
                 <h4 class="action-row-title">Remove drafts</h4>
-                <p class="action-row-desc">Drops closed sessions logged against <code>Untitled</code> or <code>Untitled Project</code>.</p>
+                <p class="action-row-desc">Removes closed sessions saved as <code>Untitled</code> or <code>Untitled Project</code>.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-unsaved">Remove drafts</button>
             </div>
             <div class="action-row" data-action-row="clear-phantoms">
               <div class="action-row-text">
                 <h4 class="action-row-title">Clear phantoms</h4>
-                <p class="action-row-desc">Removes rows that came from export dialogs or plugin windows instead of real Live sets.</p>
+                <p class="action-row-desc">Removes accidental entries from export dialogs or plugin windows.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-phantoms">Clean phantoms</button>
             </div>
             <div class="action-row" data-action-row="clear-notes">
               <div class="action-row-text">
                 <h4 class="action-row-title">Clear Notes &amp; To-dos</h4>
-                <p class="action-row-desc">Permanently deletes all written notes and to-dos from your history without deleting the tracking sessions themselves.</p>
+                <p class="action-row-desc">Deletes all written session notes and to-dos while keeping your tracked time.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-notes">Clear notes</button>
             </div>
             <div class="action-row" data-action-row="consolidate-sessions">
               <div class="action-row-text">
                 <h4 class="action-row-title">Consolidate Sessions</h4>
-                <p class="action-row-desc">Merges same-day fragments of the same project when separated by idle breaks (&le;&thinsp;90&thinsp;min) or brief sessions in other projects (&le;&thinsp;15&thinsp;min each, &le;&thinsp;20&thinsp;min total, return within 30&thinsp;min). Notes and to-dos are preserved. Active sessions are never touched.</p>
+                <p class="action-row-desc">Combines short same-day breaks (up to 90&thinsp;min) or quick visits to other sets (up to 15&thinsp;min each, returning within 30&thinsp;min) into one session. Notes, to-dos, and tracked time are kept.</p>
               </div>
               <button class="btn" type="button" data-action="consolidate-sessions">Consolidate</button>
             </div>

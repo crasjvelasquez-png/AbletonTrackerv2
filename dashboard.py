@@ -674,12 +674,15 @@ def ensure_app_settings_table(conn: sqlite3.Connection) -> None:
 def get_app_setting(key: str, default: str | None = None) -> str | None:
     if not DB_PATH.exists():
         return default
-    with db_connection() as conn:
-        conn.row_factory = sqlite3.Row
-        row = conn.execute(
-            "SELECT value FROM app_settings WHERE key = ?", (key,)
-        ).fetchone()
-        return row["value"] if row else default
+    try:
+        with db_connection() as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT value FROM app_settings WHERE key = ?", (key,)
+            ).fetchone()
+            return row["value"] if row else default
+    except sqlite3.OperationalError:
+        return default
 
 
 def _cache_get(key: str):
@@ -704,11 +707,21 @@ def _cache_clear(key: str | None = None) -> None:
         CONFIG_CACHE.pop(key, None)
 
 
+VALID_NEW_LIVE_SETS_MODES = ("tray", "auto")
+VALID_MENUBAR_TIME_FORMATS = ("plain", "quarter")
+
+
 def set_app_setting(key: str, value: str) -> None:
     if key == PINNED_FOLDERS_KEY:
         value = json.dumps(normalize_pinned_folders(value), ensure_ascii=False)
     elif key == TEMPLATES_KEY:
         value = json.dumps(normalize_templates(value), ensure_ascii=False)
+    elif key == "new_live_sets_mode":
+        if value not in VALID_NEW_LIVE_SETS_MODES:
+            raise ValueError("new_live_sets_mode must be 'tray' or 'auto'")
+    elif key == "menubar_time_format":
+        if value not in VALID_MENUBAR_TIME_FORMATS:
+            raise ValueError("menubar_time_format must be 'plain' or 'quarter'")
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db_connection() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -1974,6 +1987,9 @@ def _load_html() -> str:
 ON_DECK_SNOOZE_DAYS = (7, 30)
 
 
+PLANNED_OPEN_ERROR = "This project has no Live set yet. Save one in Live with the same name, or link a Live set."
+
+
 class OnDeckConflict(Exception):
     """The client acted on a song that is no longer On Deck."""
 
@@ -2028,6 +2044,8 @@ def on_deck_action(payload: dict) -> dict:
     elif action == "task_done":
         songs.complete_next_task(DB_PATH, key)
     elif action == "open":
+        if deck.get("planned") or not deck.get("files"):
+            raise ValueError(PLANNED_OPEN_ERROR)
         open_project(resolve_song_path(DB_PATH, deck, resolver=resolve_project_path), find_ableton_app())
     result = get_on_deck()
     if next_up:
@@ -2064,9 +2082,290 @@ def lanes_action(payload: dict, now: float | None = None) -> dict:
         if not key:
             raise ValueError("Song key is required")
         songs.move_in_lane(DB_PATH, key, payload.get("delta"), now=now)
+    elif action == "place":
+        key = str(payload.get("key") or "")
+        if not key:
+            raise ValueError("Song key is required")
+        lane = payload.get("lane")
+        if lane is not None and not isinstance(lane, str):
+            raise ValueError("Unknown lane")
+        songs.place_card(DB_PATH, key, lane, now=now)
+        return {"ok": True, "lanes": get_lanes(now=now), "board": get_board(now=now)}
     else:
         raise ValueError("Unknown lanes action")
     return get_lanes(now=now)
+
+
+def _board_card(project: dict, song: dict, is_today: bool, is_deck: bool) -> dict:
+    col = song.get("column") or songs.column_of(song)
+    due_kind = song.get("due_kind", "")
+    return {
+        "key": project["key"],
+        "title": project["title"],
+        "lane": project["in_lane"],
+        "column": col,
+        "forward": songs.forward_step(col),
+        "stage": project["stage"],
+        "inferred_stage": song["inferred_stage"],
+        "group": project["group"],
+        "settled": bool(project["settled"]),
+        "list_override": project["list_override"],
+        "is_today": is_today,
+        "is_deck": is_deck,
+        "next_task": song["next_task"],
+        "due_value": project["due_value"],
+        "due_kind": due_kind,
+        "due": project["due"],
+        "overdue": False if due_kind == "suggested" else bool(project["overdue"]),
+        "planned": bool(song.get("planned")),
+        "last_seen": song["last_seen"],
+        "todo_open": project["todo_open"],
+        "seconds": song["seconds"],
+        "file_count": len(song["files"]),
+        "hold_reason": project["hold_reason"],
+        "hold_until": project["hold_until"],
+    }
+
+
+def _board_suggestion(song: dict) -> dict:
+    due = songs._effective_due(song)
+    return {
+        "key": song["key"],
+        "title": songs.song_title(song),
+        "lane": song.get("lane") or "",
+        "stage": song["stage"],
+        "seconds": song["seconds"],
+        "due_value": due.isoformat() if due else "",
+    }
+
+
+def _is_board_project(project: dict, song: dict) -> bool:
+    if project["group"] != "active":
+        return False
+    return bool(
+        project["list_override"] == "active"
+        or project["in_lane"]
+        or song.get("manual_stage")
+        or project["on_deck"]
+        or project["priority"]
+        or song.get("planned")
+    )
+
+
+def _is_new_from_live(project: dict, song: dict, cutoff: float) -> bool:
+    return (
+        project["group"] == "active"
+        and not _is_board_project(project, song)
+        and song["last_seen"] >= cutoff
+        and song["seconds"] >= songs.MIN_SUGGEST_SECONDS
+    )
+
+
+def _release_dates_by_key() -> dict[str, str]:
+    if not DB_PATH.exists():
+        return {}
+    dates: dict[str, str] = {}
+    try:
+        conn = sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True, timeout=3)
+    except sqlite3.OperationalError:
+        return {}
+    try:
+        with conn:
+            rows = songs._optional_rows(
+                conn,
+                "SELECT song_key, value FROM song_events WHERE kind = 'release' ORDER BY at ASC, id ASC",
+            )
+    finally:
+        conn.close()
+    for sk, val in rows:
+        try:
+            data = json.loads(val)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("date"):
+            dates[sk] = str(data["date"])
+    return dates
+
+
+def get_board(now: float | None = None) -> dict:
+    """Unified board read model composing columns, planner state, Today deck, tray, and shelves."""
+    now = time.time() if now is None else now
+    today_date = datetime.fromtimestamp(now).date()
+    cutoff = now - songs.NEW_FROM_LIVE_DAYS * 86400
+    mode = get_app_setting("new_live_sets_mode", "tray")
+    if mode not in VALID_NEW_LIVE_SETS_MODES:
+        mode = "tray"
+
+    lanes = songs.lanes_model(DB_PATH, now=now)
+    all_songs = songs.load_songs(DB_PATH, now=now)
+    songs_by_key = {s["key"]: s for s in all_songs}
+    overview = planner.get_overview(DB_PATH, now=now)
+
+    if mode == "auto":
+        adopted_any = False
+        for p in overview["projects"]:
+            song = songs_by_key.get(p["key"])
+            if song is None:
+                continue
+            if _is_new_from_live(p, song, cutoff):
+                planner.adopt(DB_PATH, p["key"], now=now)
+                adopted_any = True
+        if adopted_any:
+            lanes = songs.lanes_model(DB_PATH, now=now)
+            all_songs = songs.load_songs(DB_PATH, now=now)
+            songs_by_key = {s["key"]: s for s in all_songs}
+            overview = planner.get_overview(DB_PATH, now=now)
+
+    on_deck = get_on_deck(now=now)
+    today_key = on_deck.get("key") if on_deck.get("mode") == "set" else None
+
+    lane_deck_keys = {l["deck"]["key"] for l in lanes["lanes"] if l["deck"]}
+    projects_by_key = {p["key"]: p for p in overview["projects"]}
+    cards_by_key: dict[str, dict] = {}
+    for p in overview["projects"]:
+        k = p["key"]
+        song = songs_by_key.get(k)
+        if song is None:
+            continue
+        col = song.get("column") or songs.column_of(song)
+        is_today = (k == today_key)
+        is_deck = (p["group"] == "active" and k in lane_deck_keys and col == p["in_lane"])
+        cards_by_key[k] = _board_card(p, song, is_today, is_deck)
+
+    lanes_by_key = {l["key"]: l for l in lanes["lanes"]}
+    columns = []
+    placed_keys: set[str] = set()
+    for col_key, col_label in songs.COLUMNS:
+        cards = []
+        lane_obj = lanes_by_key.get(col_key)
+        if lane_obj:
+            ordered = ([lane_obj["deck"]] if lane_obj["deck"] else []) + list(lane_obj["queue"])
+            for item in ordered:
+                card = cards_by_key.get(item["key"])
+                proj = projects_by_key.get(item["key"])
+                song = songs_by_key.get(item["key"])
+                if (
+                    card
+                    and proj
+                    and song
+                    and card["group"] == "active"
+                    and card["column"] == col_key
+                    and _is_board_project(proj, song)
+                ):
+                    cards.append(card)
+                    placed_keys.add(card["key"])
+        no_lane_cards = []
+        for p in overview["projects"]:
+            k = p["key"]
+            if k in placed_keys:
+                continue
+            card = cards_by_key[k]
+            song = songs_by_key[k]
+            if card["group"] == "active" and card["column"] == col_key and _is_board_project(p, song):
+                no_lane_cards.append(((-p["priority"], -song["last_seen"], card["title"].casefold()), card))
+        no_lane_cards.sort(key=lambda pair: pair[0])
+        for _, card in no_lane_cards:
+            cards.append(card)
+            placed_keys.add(card["key"])
+        columns.append({"key": col_key, "label": col_label, "cards": cards})
+
+    not_on_board_active = []
+    not_on_board_dormant = []
+    on_hold = []
+    done = []
+    released = []
+    set_aside = []
+    for p in overview["projects"]:
+        k = p["key"]
+        card = cards_by_key[k]
+        song = songs_by_key[k]
+        grp = card["group"]
+        if grp == "archive":
+            done.append(card)
+            if song["stage"] == "released" or song.get("legacy_status") == "finished":
+                released.append(card)
+            else:
+                set_aside.append(card)
+        elif grp == "on_hold":
+            on_hold.append(card)
+        elif grp == "dormant":
+            not_on_board_dormant.append(card)
+        elif k not in placed_keys:
+            not_on_board_active.append(card)
+
+    release_dates = _release_dates_by_key()
+    released.sort(key=lambda c: (release_dates.get(c["key"], ""), c["last_seen"]), reverse=True)
+
+    unlinked_planned = [s for s in all_songs if s.get("planned") and len(s["key"]) >= 3]
+    new_from_live = []
+    for card in sorted(not_on_board_active, key=lambda c: (-c["last_seen"], c["title"].casefold())):
+        k = card["key"]
+        song = songs_by_key[k]
+        proj = projects_by_key[k]
+        if not _is_new_from_live(proj, song, cutoff):
+            continue
+        matches = [p for p in unlinked_planned if p["key"] in k]
+        link = None
+        if matches:
+            best = max(matches, key=lambda p: (len(p["key"]), p.get("planned_at") or 0.0))
+            link = {"key": best["key"], "title": songs.song_title(best)}
+        new_from_live.append({
+            "key": k,
+            "title": card["title"],
+            "last_seen": song["last_seen"],
+            "seconds": song["seconds"],
+            "file_count": len(song["files"]),
+            "suggested_column": planner.suggested_column_for(song),
+            "suggested_link": link,
+        })
+
+    not_on_board = not_on_board_active + not_on_board_dormant
+    due_today = [item for item in overview["agenda"] if item.get("bucket") in ("overdue", "today")]
+
+    seen_sugg: set[str] = set()
+    board_suggestions: list[dict] = []
+    for s in songs.suggestions(all_songs, today_date):
+        c = cards_by_key.get(s["key"])
+        if c and c["group"] not in ("archive", "on_hold") and not c["is_today"] and s["key"] not in seen_sugg:
+            seen_sugg.add(s["key"])
+            board_suggestions.append(_board_suggestion(s))
+    for lane_obj in lanes["lanes"]:
+        deck_item = lane_obj["deck"]
+        if not deck_item:
+            continue
+        dk = deck_item["key"]
+        c = cards_by_key.get(dk)
+        if c and c["group"] == "active" and not c["is_today"] and dk not in seen_sugg:
+            seen_sugg.add(dk)
+            board_suggestions.append(_board_suggestion(songs_by_key[dk]))
+
+    today_card = cards_by_key.get(today_key) if today_key else None
+    board_count = sum(len(col["cards"]) for col in columns)
+
+    return {
+        "now_lane": lanes["now_lane"],
+        "today": today_card,
+        "suggestions": board_suggestions,
+        "columns": columns,
+        "released": released,
+        "paused": {"on_hold": on_hold, "set_aside": set_aside},
+        "new_from_live": new_from_live,
+        "new_live_sets_mode": mode,
+        "not_on_board": not_on_board,
+        "on_hold": on_hold,
+        "done": done,
+        "due_today": due_today,
+        "counts": {
+            "board": board_count,
+            "not_on_board": len(not_on_board),
+            "on_hold": len(on_hold),
+            "done": len(done),
+            "due_today": len(due_today),
+            "released": len(released),
+            "paused": len(on_hold) + len(set_aside),
+            "new_from_live": len(new_from_live),
+        },
+    }
 
 
 def get_song_planner_list(query: str = "", now: float | None = None) -> dict:
@@ -2187,9 +2486,9 @@ def get_planner(key=None, contact=None, now: float | None = None) -> dict:
     return planner.get_overview(DB_PATH, now=now)
 
 
-PLANNER_ACTIONS = ("hold", "resume", "priority", "notes", "due", "stage", "todo_add", "todo_update", "todo_delete",
+PLANNER_ACTIONS = ("hold", "hold_card", "resume", "priority", "notes", "due", "stage", "todo_add", "todo_update", "todo_delete",
                    "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open", "rename",
-                   "merge", "unalias")
+                   "merge", "unalias", "move", "advance", "release", "create", "adopt", "dismiss", "unpin")
 
 
 def _planner_project(key: str, now) -> dict:
@@ -2207,6 +2506,9 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
     key = planner._key(payload.get("key"))
     if action == "hold":
         planner.set_hold(DB_PATH, key, payload.get("reason"), payload.get("until"), payload.get("waiting_on"), now=now)
+    elif action == "hold_card":
+        planner.hold_card(DB_PATH, key, payload.get("reason", ""), payload.get("until", ""), now=now)
+        return {"ok": True, **_planner_project(key, now), "board": get_board(now=now)}
     elif action == "resume":
         planner.resume(DB_PATH, key, now=now)
     elif action == "priority":
@@ -2272,8 +2574,57 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
         planner.unlink_contact(DB_PATH, payload.get("id"), key, now=now)
         if payload.get("from") == "contact" or key not in planner.known_song_keys(DB_PATH, now=now):
             return {"view": "contact", **planner.get_contact(DB_PATH, planner._id(payload.get("id")), now=now)}
+    elif action == "move":
+        planner.move(DB_PATH, key, payload.get("column"), now=now)
+        return {**_planner_project(key, now), "board": get_board(now=now)}
+    elif action == "advance":
+        existing = next((s for s in songs.load_songs(DB_PATH, now=now) if s["key"] == key), None)
+        prev_lane = existing.get("lane") if existing else None
+        res = planner.advance(DB_PATH, key, now=now)
+        resp = {**_planner_project(key, now), "board": get_board(now=now)}
+        if prev_lane and prev_lane != res.get("lane"):
+            next_up = songs.lane_next_up(DB_PATH, prev_lane, now=now)
+            if next_up:
+                resp["next_up"] = next_up
+        return resp
+    elif action == "release":
+        existing = next((s for s in songs.load_songs(DB_PATH, now=now) if s["key"] == key), None)
+        prev_lane = existing.get("lane") if existing else None
+        planner.release(
+            DB_PATH,
+            key,
+            payload.get("date", ""),
+            payload.get("note", ""),
+            payload.get("link", ""),
+            now=now,
+        )
+        resp = {**_planner_project(key, now), "board": get_board(now=now)}
+        if prev_lane:
+            next_up = songs.lane_next_up(DB_PATH, prev_lane, now=now)
+            if next_up:
+                resp["next_up"] = next_up
+        return resp
+    elif action == "create":
+        created_key = planner.create_planned(
+            DB_PATH,
+            payload.get("title"),
+            due_date=payload.get("due_date", ""),
+            now=now,
+        )
+        return {**_planner_project(created_key, now), "board": get_board(now=now), "created_key": created_key}
+    elif action == "adopt":
+        planner.adopt(DB_PATH, key, now=now)
+        return {**_planner_project(key, now), "board": get_board(now=now)}
+    elif action == "dismiss":
+        planner.dismiss(DB_PATH, key, now=now)
+        return {**_planner_project(key, now), "board": get_board(now=now)}
+    elif action == "unpin":
+        songs.unpin(DB_PATH, key, now=now)
+        return {**_planner_project(key, now), "board": get_board(now=now)}
     elif action == "open":
         song = planner._require_song(DB_PATH, key, time.time() if now is None else now)
+        if song.get("planned") or not song.get("files"):
+            raise ValueError(PLANNED_OPEN_ERROR)
         open_project(resolve_song_path(DB_PATH, song, resolver=resolve_project_path), find_ableton_app())
         return {}
     return _planner_project(key, now)
@@ -2385,6 +2736,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(get_on_deck())
         elif parsed.path == "/api/lanes":
             self._json(get_lanes())
+        elif parsed.path == "/api/board":
+            self._json(get_board())
         elif parsed.path == "/api/song-planner":
             query = parse_qs(parsed.query, keep_blank_values=True)
             if "key" in query:
@@ -2679,7 +3032,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "request body is required"}, status=400)
                 return
             try:
-                self._json({"ok": True, "lanes": lanes_action(payload)})
+                result = lanes_action(payload)
+                if payload.get("action") == "place":
+                    self._json(result)
+                else:
+                    self._json({"ok": True, "lanes": result})
             except ValueError as exc:
                 self._json({"error": str(exc)}, status=400)
         elif self.path == "/api/song-planner":
@@ -2722,11 +3079,15 @@ class Handler(BaseHTTPRequestHandler):
                 project_name = str(payload.get("project_name") or "").strip()
                 if song_key_val:
                     song = songs._find(songs.load_songs(DB_PATH), song_key_val)
+                    if song.get("planned") or not song.get("files"):
+                        raise ValueError(PLANNED_OPEN_ERROR)
                     resolved = resolve_song_path(DB_PATH, song, resolver=resolve_project_path)
                 elif project_name:
                     all_songs = songs.load_songs(DB_PATH)
                     matched = next((s for s in all_songs if s["key"] == songs.song_key(project_name)), None)
                     if matched is not None:
+                        if matched.get("planned") or not matched.get("files"):
+                            raise ValueError(PLANNED_OPEN_ERROR)
                         resolved = resolve_song_path(DB_PATH, matched, resolver=resolve_project_path)
                     else:
                         resolved = resolve_project_path(DB_PATH, project_name)
