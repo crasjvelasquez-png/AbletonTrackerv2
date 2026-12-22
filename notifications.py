@@ -195,7 +195,7 @@ class NotificationCoordinator:
             return None
         return NotificationMessage(
             (key,), "Tracking is still paused", "Ableton is open, but tracking is paused.",
-            "Choose Resume tracking in the menu bar to record your time.",
+            "Remove the pause file (~/.ableton_tracker/paused) or restart Tracker to record your time.",
         )
 
     def _load_state(self) -> tuple[dict[str, str], dict]:

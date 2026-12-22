@@ -7,15 +7,22 @@ window.DashboardExtras = (() => {
     const value = Math.max(0, Math.floor(Number(seconds) || 0));
     return `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor(value / 60) % 60).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
   };
-  const isEditing = () => !!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#onDeck .deck-menu') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const isEditing = () => !!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#cardSheetBackdrop:not([hidden]),#cardSheetBackdrop.is-open,#guideBackdrop.is-open,#guideBackdrop:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const isDashboardInteracting = () => {
+    if (isEditing()) return true;
+    const active = document.activeElement;
+    const dash = $('appDashboard');
+    if (!active || !dash || !dash.contains(active)) return false;
+    return !!active.closest('#yearActivity, .weekly-quest, details, button, a, summary, input, select, textarea, [tabindex]');
+  };
 
   document.body.insertAdjacentHTML('beforeend', `
     <dialog class="warm-dialog command-dialog" id="commandDialog" aria-labelledby="commandTitle">
-      <div class="warm-dialog-head"><h3 id="commandTitle">Go to…</h3><button class="btn small" id="commandClose" aria-label="Close command palette">×</button></div>
-      <div class="warm-dialog-content"><input id="commandSearch" class="command-search" type="search" placeholder="Search projects and actions…" aria-label="Search projects and actions" role="combobox" aria-expanded="false" aria-controls="commandResults" aria-autocomplete="list" autocomplete="off"><div class="command-results" id="commandResults" role="listbox" aria-label="Projects and actions"></div><p class="project-hint" id="commandHint">↑ ↓ to move · Enter to open · Escape to close</p></div>
+      <div class="warm-dialog-head"><h3 id="commandTitle">Go to…</h3><button class="btn small subtle warm-dialog-close" type="button" id="commandClose" aria-label="Close command palette"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div>
+      <div class="warm-dialog-content"><input id="commandSearch" class="command-search" type="search" placeholder="Search projects and actions" aria-label="Search projects and actions" role="combobox" aria-expanded="false" aria-controls="commandResults" aria-autocomplete="list" autocomplete="off"><div class="command-results" id="commandResults" role="listbox" aria-label="Projects and actions"></div></div>
     </dialog>
-    <dialog class="warm-dialog" id="projectDialog" aria-labelledby="projectTitle"><div class="warm-dialog-head"><div><h3 id="projectTitle">Project details</h3><p class="project-hint">Recorded activity · all time</p></div><button class="btn small" id="projectClose" aria-label="Close project details">×</button></div><div class="warm-dialog-content" id="projectContent"></div></dialog>
-    <dialog class="warm-dialog" id="activityDialog" aria-labelledby="activityTitle"><div class="warm-dialog-head"><h3 id="activityTitle">Activity by hour</h3><button class="btn small" id="activityClose" aria-label="Close activity detail">×</button></div><div class="warm-dialog-content" id="activityContent"></div></dialog>
+    <dialog class="warm-dialog" id="projectDialog" aria-labelledby="projectTitle"><div class="warm-dialog-head"><div><h3 id="projectTitle">Project details</h3><p class="project-hint">Recorded activity · all time</p></div><button class="btn small subtle warm-dialog-close" type="button" id="projectClose" aria-label="Close project details"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="projectContent"></div></dialog>
+    <dialog class="warm-dialog" id="activityDialog" aria-labelledby="activityTitle"><div class="warm-dialog-head"><h3 id="activityTitle">Activity by hour</h3><button class="btn small subtle warm-dialog-close" type="button" id="activityClose" aria-label="Close activity detail"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="activityContent"></div></dialog>
   `);
 
   function focusBack(element) {
@@ -39,30 +46,103 @@ window.DashboardExtras = (() => {
   const showCommands = wireDialog('commandDialog', 'commandClose');
   $('commandDialog').addEventListener('close', () => $('commandSearch').setAttribute('aria-expanded','false'));
 
+  async function openInLive({ songKey = '', projectName = '', button = null, label = '' } = {}) {
+    const prev = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = 'Opening…'; }
+    try {
+      const payload = songKey && !(typeof isUntitled === 'function' && isUntitled(projectName))
+        ? { song_key: songKey }
+        : { project_name: projectName };
+      const res = await fetch('/api/open-project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error || data.ok === false) {
+        toast(data.error || 'Could not open in Live');
+        return false;
+      }
+      toast(`Opening ${label || projectName || 'project'} in Live`);
+      return true;
+    } catch (error) {
+      console.error(error);
+      toast('The dashboard server is not responding.');
+      return false;
+    } finally {
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = prev;
+      }
+    }
+  }
+
+  function openProjectPageFromActivity(songKey, name) {
+    const origin = (typeof activeView !== 'undefined' && activeView === 'dashboard') ? 'activity' : 'board';
+    if (window.ProjectPage?.open) {
+      window.ProjectPage.open(songKey || name, { from: origin, fallbackName: name });
+    } else if (window.CardSheet?.open) {
+      window.CardSheet.open(songKey || name, name);
+    } else {
+      openProject(name);
+    }
+  }
+
+  function openProjectCard(name) {
+    if (!name) return;
+    const projects = (typeof latestDashboardData !== 'undefined' && latestDashboardData?.projects) || state.data?.projects || [];
+    const match = projects.find(p => p.project_name === name);
+    const songKey = match?.song_key || '';
+    openProjectPageFromActivity(songKey, name);
+  }
+
   function commands() {
     const actions = [
-      { name: 'Dashboard', type: 'Page', run: () => setActiveView('dashboard') },
+      { name: 'Projects', type: 'Page', run: () => setActiveView('board') },
+      { name: 'Activity', type: 'Page', run: () => setActiveView('dashboard') },
       { name: 'Settings', type: 'Page', run: () => setActiveView('settings') },
-      { name: 'Planner', type: 'Page', run: () => setActiveView('planner') },
-      { name: 'Weekly review', type: 'View', run: () => reveal('weeklyReview') },
+      { name: 'How it works', type: 'Action', run: () => window.Guide?.open?.() },
       { name: 'Year activity', type: 'View', run: () => reveal('yearActivity') },
       { name: 'Recent sessions', type: 'View', run: async () => { await setActiveView('dashboard'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
       { name: 'Switch theme', type: 'Action', run: toggleTheme },
     ];
-    return [...(state.data?.projects || []).map(project => ({ name: project.project_name, type: 'Project', run: () => openProject(project.project_name) })), ...actions];
+    return [
+      ...(state.data?.projects || []).map(project => ({
+        name: project.project_name,
+        displayName: project.display_name || project.project_name,
+        songKey: project.song_key || '',
+        type: 'Project',
+        run: () => openProjectPageFromActivity(project.song_key || '', project.project_name),
+        openLive: () => openInLive({
+          songKey: project.song_key || '',
+          projectName: project.project_name,
+          label: project.display_name || project.project_name,
+        }),
+      })),
+      ...actions,
+    ];
   }
   function renderCommands() {
     const query = $('commandSearch').value.trim().toLocaleLowerCase();
-    state.commands = commands().filter(command => command.name.toLocaleLowerCase().includes(query));
+    state.commands = commands().filter(command => `${command.name} ${command.displayName || ''}`.toLocaleLowerCase().includes(query));
     state.selection = Math.min(Math.max(state.selection, 0), Math.max(0, state.commands.length - 1));
-    $('commandResults').innerHTML = state.commands.length ? state.commands.map((command, i) => `<button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${i === state.selection}" data-command-index="${i}"><span>${escape(command.name)}</span><small>${command.type}</small></button>`).join('') : '<p class="project-hint" role="status">No results. Try another project or action.</p>';
+    $('commandResults').innerHTML = state.commands.length ? state.commands.map((command, i) => {
+      const selected = i === state.selection;
+      if (command.type === 'Project') {
+        return `<div class="command-result-row${selected ? ' is-selected' : ''}">
+          <button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.displayName || command.name)}</span><small>${command.type}</small></button>
+          <button type="button" class="btn small command-live-btn" tabindex="-1" data-command-live="${i}" aria-label="Open ${escape(command.displayName || command.name)} in Live">Open in Live</button>
+        </div>`;
+      }
+      return `<button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.name)}</span><small>${command.type}</small></button>`;
+    }).join('') : '<p class="project-hint" role="status">No results. Try another project or action.</p>';
     const input = $('commandSearch');
     input.setAttribute('aria-expanded', 'true');
     if (state.commands.length) input.setAttribute('aria-activedescendant', `commandOption${state.selection}`);
     else input.removeAttribute('aria-activedescendant');
   }
   function openCommands() {
-    if (document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open')) return;
+    if (document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#cardSheetBackdrop.is-open,#cardSheetBackdrop:not([hidden]),#guideBackdrop.is-open,#guideBackdrop:not([hidden])')) return;
     showCommands(); $('commandSearch').value = ''; state.selection = 0; renderCommands(); $('commandSearch').focus();
   }
   function runCommand(index) {
@@ -80,17 +160,21 @@ window.DashboardExtras = (() => {
     } else if (event.key === 'Enter') { event.preventDefault(); runCommand(state.selection); }
   };
   $('commandResults').onclick = event => {
+    const liveBtn = event.target.closest('[data-command-live]');
+    if (liveBtn) {
+      const command = state.commands[Number(liveBtn.dataset.commandLive)];
+      if (command?.openLive) {
+        $('commandDialog').close();
+        setTimeout(() => command.openLive().catch(error => toast(error.message)), 0);
+      }
+      return;
+    }
     const option = event.target.closest('[data-command-index]');
     if (option) runCommand(Number(option.dataset.commandIndex));
   };
   $('commandTrigger').onclick = openCommands;
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && $('commandDialog').open) { event.preventDefault(); $('commandDialog').close(); return; }
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k' && !event.isComposing) {
-      if (event.target.isContentEditable || event.target.closest('input,textarea,select,[role="textbox"]')) return;
-      if (document.querySelector('.modal-backdrop.show,.detail-modal-backdrop.is-open,dialog[open]')) return;
-      event.preventDefault(); openCommands();
-    }
   });
 
   async function reveal(id) {
@@ -113,15 +197,25 @@ window.DashboardExtras = (() => {
       if (request.signal.aborted || !$('projectDialog').open) return;
       const sessions = [...report.sessions].reverse();
       const project = state.data?.projects.find(p => p.project_name === name);
+      const songKey = project?.song_key || '';
+      const displayLabel = project?.display_name || name;
       const first = sessions.at(-1)?.date;
       const last = sessions[0]?.date;
       const url = `/api/project-report/download?project=${encodeURIComponent(name)}`;
       $('projectContent').innerHTML = `
         <dl class="project-metrics"><div><dt>Total recorded</dt><dd>${fmt.dur(report.total_duration_seconds)}</dd></div><div><dt>Session entries</dt><dd>${report.session_count}</dd></div><div><dt>Category</dt><dd>${escape(project?.category_label || 'Uncategorized')}</dd></div></dl>
         <p class="project-hint">${first ? `${escape(first)} to ${escape(last)} · nearby sessions grouped using your tracking settings.` : 'No recorded sessions for this project.'}</p>
-        <div class="project-controls"><a class="btn small" href="${url}&format=csv" download>Export CSV</a><a class="btn small" href="${url}&format=text" download>Export text</a></div>
+        <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey && (window.ProjectPage || window.CardSheet) ? '<button class="btn small" id="projectViewCard" type="button">Open project</button>' : ''}<a class="btn small subtle" href="${url}&format=csv" download>Export CSV</a><a class="btn small subtle" href="${url}&format=text" download>Export text</a></div>
         <div class="project-controls"><label>From date<input id="projectFrom" type="date" aria-label="Project history from date"></label><label>To date<input id="projectTo" type="date" aria-label="Project history to date"></label><button class="btn small" id="projectReset" type="button">Reset dates</button></div>
         <p class="project-hint" id="projectHistoryCount" role="status"></p><ol class="project-history" id="projectHistory"></ol>`;
+      $('projectOpenLive').onclick = () => openInLive({ songKey, projectName: name, button: $('projectOpenLive'), label: displayLabel });
+      const cardBtn = $('projectViewCard');
+      if (cardBtn) {
+        cardBtn.onclick = () => {
+          $('projectDialog').close();
+          setTimeout(() => { openProjectPageFromActivity(songKey, name); }, 0);
+        };
+      }
       function history() {
         const from = $('projectFrom').value; const to = $('projectTo').value;
         const visible = sessions.filter(session => (!from || session.date >= from) && (!to || session.date <= to));
@@ -152,23 +246,6 @@ window.DashboardExtras = (() => {
     }
   }
   $('projectDialog').addEventListener('close', () => state.projectRequest?.abort());
-
-  function reviewHtml(summary) {
-    const review = summary.weekly_review;
-    if (!review) return '<p class="project-hint">Weekly review is unavailable. Restart the dashboard to load the current API.</p>';
-    const top = review.top_project; const best = review.best_day;
-    let comparison = 'Comparison begins after the first complete day of this week.';
-    const days = review.completed_days;
-    if (days) {
-      const current = review.comparison_seconds; const previous = review.previous_comparison_seconds;
-      const delta = current - previous;
-      const percent = previous > 0 ? delta === 0 ? 'same recorded time' : `${Math.abs(delta / previous * 100).toFixed(1).replace(/\.0$/, '')}% ${delta > 0 ? 'more' : 'less'}` : null;
-      comparison = `First ${days} complete day${days === 1 ? '' : 's'}: ${fmt.dur(current)} vs ${fmt.dur(previous)} in the previous week${percent ? ` · ${percent}` : ' · no previous activity to compare'}. Today is excluded from both periods.`;
-    }
-    return `<p class="review-period">${escape(shortRange(review.week_start,review.week_end))} · current week, in progress</p>
-      ${review.total_seconds ? `<dl class="review-metrics"><div><dt>Recorded so far</dt><dd>${fmt.dur(review.total_seconds)}</dd></div><div><dt>Top project</dt><dd>${top ? `<button class="project-link" data-project-name="${encodeURIComponent(top.project_name)}">${escape(top.project_name)}</button><div class="project-hint">${fmt.dur(top.total_seconds)}</div>` : '—'}</dd></div><div><dt>Best day so far</dt><dd>${best ? `${escape(shortDate(best.day))}<div class="project-hint">${fmt.dur(best.total_seconds)}</div>` : '—'}</dd></div></dl>` : '<p class="project-hint">No recorded activity this week.</p>'}
-      <p class="review-comparison">${escape(comparison)}</p>`;
-  }
 
   function yearHtml(data) {
     const today = new Date(); today.setHours(12,0,0,0);
@@ -228,17 +305,21 @@ window.DashboardExtras = (() => {
   function acceptData(data) {
     if (!data?.summary) { state.unavailable = true; refreshStatus(); return; }
     state.data = data; state.lastSuccess = Date.now(); state.unavailable = false; refreshStatus();
+    if (data.summary.live_song_key !== undefined) {
+      window.__liveSongKey = data.summary.live_song_key || '';
+      window.Board?.syncLiveSongKey?.(window.__liveSongKey);
+    }
   }
   function render(data) {
     acceptData(data);
     const root = $('appDashboard');
     root.querySelectorAll('.overview-disclosure').forEach((section,index) => {
-      const key = `existing-${index}`;
+      const key = section.id || `existing-${index}`;
       if (state.openSections.has(key)) section.open = true;
       section.addEventListener('toggle', () => section.open ? state.openSections.add(key) : state.openSections.delete(key));
     });
     const container = document.createElement('div');
-    container.innerHTML = `<details class="optional-section" id="weeklyReview" ${state.openSections.has('weeklyReview') ? 'open' : ''}><summary>Weekly review <small>This week so far</small></summary>${reviewHtml(data.summary)}</details><details class="optional-section" id="yearActivity" ${state.openSections.has('yearActivity') ? 'open' : ''}><summary>Year activity <small>Recorded time by day</small></summary>${yearHtml(data)}</details>`;
+    container.innerHTML = `<details class="optional-section" id="yearActivity" ${state.openSections.has('yearActivity') ? 'open' : ''}><summary>Year activity <small>Recorded time by day</small></summary>${yearHtml(data)}</details>`;
     root.insertBefore(container, $('detailModal'));
     container.querySelectorAll('details').forEach(section => section.addEventListener('toggle', () => {
       if (section.open) state.openSections.add(section.id); else state.openSections.delete(section.id);
@@ -262,32 +343,38 @@ window.DashboardExtras = (() => {
   }
   document.addEventListener('click', event => {
     const project = event.target.closest('[data-open-project]');
-    if (project) { openProject(decodeURIComponent(project.dataset.openProject)); return; }
-    const review = event.target.closest('#weeklyReview [data-project-name]');
-    if (review) openProject(decodeURIComponent(review.dataset.projectName));
+    if (project) { openProjectCard(decodeURIComponent(project.dataset.openProject)); return; }
+    const disclosureLink = event.target.closest('details .project-link[data-project-name]');
+    if (disclosureLink) openProjectCard(decodeURIComponent(disclosureLink.dataset.projectName));
   });
 
   // Existing dialogs share the same keyboard containment and restore their trigger.
-  let legacyOrigin = null; let legacyOpen = false;
+  let legacyOrigin = null; let activeLegacyEl = null;
   document.addEventListener('click', event => { if (!legacy()) state.trigger = event.target.closest('button,a,summary,[tabindex="0"]') || document.activeElement; }, true);
   document.addEventListener('keydown', event => { if (!legacy() && (event.key === 'Enter' || event.key === ' ')) state.trigger = document.activeElement; }, true);
-  const legacy = () => [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1);
+  const legacy = () => [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1) || null;
   const observer = new MutationObserver(records => {
     if (!records.some(record => record.type === 'childList' || record.attributeName === 'class')) return;
-    const open = !!legacy();
-    if (open === legacyOpen) return;
-    if (open) legacyOrigin = state.trigger;
-    document.querySelector('.page').inert = open;
-    document.querySelector('header').inert = open;
-    // Detail dialogs live inside .page, so inert only their siblings.
-    if (open && legacy().closest('.page')) {
-      document.querySelector('.page').inert = false;
-      document.querySelectorAll('.intro,.mark,#appSettings,#appDashboard > :not(.detail-modal-backdrop)').forEach(el => { el.inert = true; });
+    const current = legacy();
+    if (current === activeLegacyEl) return;
+    if (!activeLegacyEl && current) legacyOrigin = state.trigger;
+    const pageEl = document.querySelector('.page');
+    const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appBoard,#appProject,#appDashboard > :not(.detail-modal-backdrop)');
+    if (current && pageEl && current.closest('.page')) {
+      [...document.body.children].forEach(el => { el.inert = el !== pageEl; });
+      pageEl.inert = false;
+      subEls.forEach(el => { el.inert = true; });
+    } else if (current) {
+      [...document.body.children].forEach(el => { el.inert = el !== current; });
+      current.inert = false;
+      subEls.forEach(el => { el.inert = false; });
     } else {
-      document.querySelectorAll('.intro,.mark,#appSettings,#appDashboard > :not(.detail-modal-backdrop)').forEach(el => { el.inert = false; });
+      [...document.body.children].forEach(el => { el.inert = false; });
+      subEls.forEach(el => { el.inert = false; });
     }
-    legacyOpen = open;
-    if (!open) { focusBack(legacyOrigin); lastETag = null; }
+    const wasOpen = Boolean(activeLegacyEl);
+    activeLegacyEl = current;
+    if (wasOpen && !current) { focusBack(legacyOrigin); lastETag = null; }
   });
   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class'],childList:true});
   document.addEventListener('keydown', event => {
@@ -299,5 +386,5 @@ window.DashboardExtras = (() => {
     else if (!event.shiftKey && (document.activeElement === last || !legacy().contains(document.activeElement))) { event.preventDefault(); first.focus(); }
   });
   setInterval(refreshStatus,1000);
-  return {render,acceptData,isEditing,refreshStatus,openProject,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
+  return {render,acceptData,isEditing,isDashboardInteracting,refreshStatus,openProject,openInLive,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
 })();

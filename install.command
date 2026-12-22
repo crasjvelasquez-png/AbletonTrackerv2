@@ -61,6 +61,52 @@ launchctl load "$PLIST_PATH"
 
 echo "Built Tracker.app. Tracker is now open and will start at login."
 echo ""
+echo "Checking macOS permissions..."
+PERM_OK=1
+AX_CHECK_PY='import ctypes, sys; lib = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); lib.AXIsProcessTrusted.restype = ctypes.c_bool; sys.exit(0 if lib.AXIsProcessTrusted() else 1)'
+AX_RUNNER="$DIR/dist/Tracker.app/Contents/MacOS/launcher"
+AX_TRUSTED=0
+if [ -x "$AX_RUNNER" ]; then
+    "$AX_RUNNER" -c "$AX_CHECK_PY" 2>/dev/null || AX_TRUSTED=$?
+else
+    "$PYTHON" -c "$AX_CHECK_PY" 2>/dev/null || AX_TRUSTED=$?
+fi
+if [ "$AX_TRUSTED" -ne 0 ]; then
+    PERM_OK=0
+    echo ""
+    echo "!!! TRACKING NEEDS ACCESSIBILITY PERMISSION !!!"
+    echo "    Without it, Tracker cannot read which Ableton Live project is open."
+    echo "    To allow it:"
+    echo "      1. Open System Settings > Privacy & Security > Accessibility."
+    echo "      2. If Tracker is already listed, select it and click (-), then click (+) and add:"
+    echo "         $DIR/dist/Tracker.app"
+    echo "      3. Turn the switch next to Tracker ON."
+    echo ""
+fi
+NOTIFY_BIN="$DIR/dist/Tracker.app/Contents/Resources/Tracker Notifications.app/Contents/MacOS/tracker-notify"
+if [ -x "$NOTIFY_BIN" ]; then
+    NOTIFY_STATUS="$("$NOTIFY_BIN" --status 2>/dev/null || true)"
+    if echo "$NOTIFY_STATUS" | grep -q "authorization=1"; then
+        PERM_OK=0
+        echo ""
+        echo "Notifications are turned off for Tracker."
+        echo "    To turn them on: open System Settings > Notifications > Tracker"
+        echo "    and turn on Allow Notifications."
+        echo ""
+    elif echo "$NOTIFY_STATUS" | grep -q "authorization=0"; then
+        echo "Notifications: not yet authorized (macOS will ask on first reminder)."
+    elif ! echo "$NOTIFY_STATUS" | grep -Eq "authorization=(2|3|4)"; then
+        PERM_OK=0
+        echo ""
+        echo "Could not verify notification permission (${NOTIFY_STATUS:-no output})."
+        echo "    Check System Settings > Notifications > Tracker."
+        echo ""
+    fi
+fi
+if [ "$PERM_OK" -eq 1 ]; then
+    echo "Permissions OK."
+fi
+echo ""
 echo "Apps: $DIR/dist"
 echo "Log:  $LOG_DIR/tracker.log"
 echo ""

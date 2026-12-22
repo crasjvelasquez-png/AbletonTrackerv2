@@ -78,6 +78,13 @@ NON_PROJECT_TITLE_PATTERNS = [
     r"^tooltip$",
     r"^missing value$",
     r"^window$",
+    # Known Live/plugin dialog titles that are never real songs (synced with songs.NOISE_NAMES).
+    r"^save$",
+    r"^menu$",
+    r"^message manager_popup$",
+    r"^input config$",
+    r"^save synplant patch$",
+    r"^bounce\.\.\.$",
 ]
 _NON_PROJECT_TITLE_RES = [re.compile(p, re.IGNORECASE) for p in NON_PROJECT_TITLE_PATTERNS]
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -1407,7 +1414,8 @@ class Tracker:
             cur = conn.execute('UPDATE sessions SET last_seen_time=?,end_time=? WHERE id=? AND end_time IS NULL',
                                (now,now,sid))
             row = conn.execute('SELECT active_seconds FROM sessions WHERE id=?',(sid,)).fetchone()
-            discarded = bool(row and (row[0]<5 or (not preserve_resume_hint and is_untitled_project_name(project))))
+            # Keep substantial Untitled sketches (>= 60s) on close so pre-save work is not silently lost.
+            discarded = bool(row and (row[0]<5 or (not preserve_resume_hint and is_untitled_project_name(project) and row[0]<60)))
             if discarded:
                 conn.execute('DELETE FROM sessions WHERE id=?',(sid,))
             else:

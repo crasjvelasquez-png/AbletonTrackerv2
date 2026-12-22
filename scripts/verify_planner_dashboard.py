@@ -30,6 +30,12 @@ Failure coverage (written before planner.py and the /api/planner routes):
   malformed JSON, or non-object bodies; an unknown project / contact is not 404.
 - plan events (plan_hold / plan_resume / plan_priority) are not written.
 - "open" does not call the project opener with the resolved song path.
+- Rename (written before the rename code existed): the new name is not shown in the Planner
+  overview / detail, Three Decks or On Deck; it changes the song key, loses notes, to-dos, the
+  lane or the deck; it is lost after a re-read; a name like "Mix 2.0" is shortened by the Live
+  version-suffix trimming; an empty name does not reset to the Live set name; over-long, non-text
+  or unknown-song renames are not 400; Open in Live stops finding the set of a renamed song;
+  the rename writes to sessions; a released (settled) song cannot be renamed.
 - Existing /api/song-planner, /api/on-deck and /api/lanes contracts change.
 - Any planner action mutates the source-of-truth sessions rows, or the source database.
 
@@ -39,7 +45,7 @@ Artifact: results.json in --output.
 
 Usage:
   verify_planner_dashboard.py [--output DIR] [--source PATH]
-  verify_planner_dashboard.py --serve PORT [--output DIR] [--synthetic]   (PORT 0 = any free port)
+  verify_planner_dashboard.py --serve PORT [--output DIR] [--synthetic] [--board-seed]   (PORT 0 = any free port)
     Serves a copy seeded with the SEED_* data below for UI tests and runs until killed.
 """
 import argparse
@@ -75,12 +81,28 @@ SEED_SONGS = (
 )
 K = {name: songs.song_key(title) for name, (title, _, _) in zip(
     ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot"), SEED_SONGS)}
+BOARD_SEED_SONGS = (
+    ("Board Alpha - Zed", 0.5, 3.0),                              # active in produce, priority=1 (top suggestion)
+    ("Board Mix - Zed - Mixing", 1.5, 2.5),                       # active in mix
+    ("Board <img src=x onerror=window.__xss=1> - Zed", 2.0, 1.5), # active in produce, XSS title check
+    ("Board Unassigned - Zed", 3.0, 1.2),                         # undecided recent set (tray / auto-adopt check)
+    ("Board Merge Extra - Zed", 3.5, 0.8),                        # undecided recent set (tray dismiss check)
+    ("Board Fresh Tray - Zed", 1.0, 0.5),                         # undecided recent set (>= 15m, tray adopt + drag check)
+    ("Board Midnight Sketch Demo - Zed", 2.5, 1.0),               # undecided recent set matching planned "Midnight Sketch"
+    ("Board Untracked - Zed", 2.2, 2.0),                          # single-file song with 0 stage events -> untracked == total
+    ("Board Suggested Due - Zed", 1.8, 1.5),                      # active in produce with legacy auto-generated due_kind='suggested'
+    ("Board Held - Zed", 4.0, 2.0),                               # status='on_hold'
+    ("Board Archived Lane - Zed", 5.0, 1.5),                      # list_override='archive' + song_lanes row in mix -> Set aside
+)
+BOARD_K = {name: songs.song_key(title) for name, (title, _, _) in zip(
+    ("alpha", "mix", "xss", "unassigned", "merge_extra", "fresh_tray", "sketch_demo",
+     "untracked", "suggested_due", "held", "archived_lane"), BOARD_SEED_SONGS)}
 SEED_GENERAL_TODOS = ("Back up the sample library", "Renew plugin licence")
 OVERVIEW_KEYS = {"today", "counts", "deck", "projects", "agenda", "contacts"}
 PROJECT_KEYS = {"key", "title", "full_title", "stage", "stage_label", "status", "effective_status", "hold_expired",
                 "hold_reason", "hold_until", "hold_since", "waiting_on", "waiting_on_name", "list_override", "priority", "due_value",
                 "due", "overdue", "days_idle", "stale", "todo_open", "todo_done", "next_todo", "in_lane", "is_deck",
-                "on_deck", "settled", "group", "last_seen"}
+                "on_deck", "settled", "group", "last_seen", "renamed"}
 DETAIL_EXTRA_KEYS = {"notes", "next_task", "seconds", "inferred_stage", "due_source", "list_override"}
 AGENDA_KEYS = {"id", "text", "due_date", "song_key", "song_title", "orphan", "overdue", "bucket"}
 
@@ -155,6 +177,14 @@ def add_seed_sessions(db: Path) -> None:
     conn.close()
 
 
+def add_board_seed_sessions(db: Path) -> None:
+    conn = sqlite3.connect(db)
+    with conn:
+        for title, days_ago, hours in BOARD_SEED_SONGS:
+            add_session(conn, title, days_ago, hours)
+    conn.close()
+
+
 class Client:
     def __init__(self, port: int):
         self.base = f"http://127.0.0.1:{port}"
@@ -212,6 +242,39 @@ def seed_planner(client: Client) -> dict:
         client.act(action="todo_add", key="", text=text)
     client.act(action="todo_add", key="", text="Send invoice to the label", due_date=today.isoformat())
     return {"ana": ana_id, "ben": ben_id}
+
+
+def seed_board(client: Client, db: Path) -> dict:
+    """Deterministic board rows for Board UI E2E tests (no on_deck song initially)."""
+    # Ensure lanes are initialized with now_lane='produce' and no on_deck song.
+    client.call("GET", "/api/lanes")
+    client.call("POST", "/api/lanes", {"action": "focus", "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["alpha"], "lane": "produce"})
+    client.act(action="priority", key=BOARD_K["alpha"], value=True)
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["xss"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["untracked"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["suggested_due"], "lane": "produce"})
+    client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["mix"], "lane": "mix"})
+    client.act(action="hold", key=BOARD_K["held"], reason="Waiting on vocals")
+    # Mirror real-DB edge case: archived via list_override='archive' while a stale song_lanes row exists in 'mix'.
+    client.act(action="list", key=BOARD_K["archived_lane"], value="archive")
+    # One planned project (0 files, starts in Idea, matches sketch_demo via key substring).
+    planned_key = planner.create_planned(db, "Midnight Sketch")
+    # Legacy auto-generated due date: consecutive on_deck + due_date events at the exact same timestamp -> due_kind='suggested'.
+    suggested_due_date = (date.today() - timedelta(days=2)).isoformat()
+    suggested_ts = time.time() - 3600
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO song_lanes(song_key, lane, position, is_deck, updated_at) VALUES(?, 'mix', 99, 0, ?)",
+            (BOARD_K["archived_lane"], time.time()),
+        )
+        conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL")
+        songs._upsert(conn, BOARD_K["suggested_due"], suggested_ts, due_date=suggested_due_date)
+        songs._event(conn, BOARD_K["suggested_due"], "on_deck", "production", suggested_ts)
+        songs._event(conn, BOARD_K["suggested_due"], "due_date", suggested_due_date, suggested_ts)
+    conn.close()
+    return {"keys": {**BOARD_K, "planned": planned_key}}
 
 
 def safe_output(output: Path, source: Path) -> None:
@@ -688,6 +751,46 @@ def verify(output: Path, source: Path) -> int:
     st_op2, _ = client.act(action="open", key="__ghost__")
     check("open of an unknown song is 400", st_op2 == 400, st_op2)
 
+    # 15b. Rename: a display name only; the key, its notes, to-dos, lane and deck stay attached.
+    before_alpha = client.project(K["alpha"])
+    client.act(action="notes", key=K["alpha"], text="keep these notes")
+    st_rn, rn = client.act(action="rename", key=K["alpha"], name="  Sunrise Anthem  ")
+    after_alpha = client.project(K["alpha"])
+    check("rename returns the project with the new title and the same key",
+          st_rn == 200 and rn.get("view") == "project" and rn["project"]["key"] == K["alpha"]
+          and rn["project"]["title"] == "Sunrise Anthem" and rn["project"]["renamed"] is True
+          and rn["project"]["full_title"] == "Planner Alpha - Zed", (st_rn, rn.get("project", {}).get("title")))
+    check("rename keeps notes, to-dos and star", after_alpha.get("notes") == "keep these notes"
+          and after_alpha.get("todo_open") == before_alpha.get("todo_open") and after_alpha.get("priority") == before_alpha.get("priority"),
+          after_alpha)
+    ov_titles = {p["key"]: p["title"] for p in client.overview()["projects"]}
+    check("renamed title shows in the Planner overview", ov_titles.get(K["alpha"]) == "Sunrise Anthem", ov_titles.get(K["alpha"]))
+    st_rd, _ = client.act(action="rename", key=K["delta"], name="Mix 2.0")
+    _, lanes_now = client.call("GET", "/api/lanes")
+    lane_titles = {s["key"]: s["title"] for lane in lanes_now["lanes"] for s in ([lane["deck"]] if lane.get("deck") else []) + lane["queue"]}
+    _, deck_now = client.call("GET", "/api/on-deck")
+    check("rename shows in Three Decks and On Deck without trimming a version-like suffix",
+          st_rd == 200 and lane_titles.get(K["delta"]) == "Mix 2.0" and "Mix 2.0" in json.dumps(deck_now),
+          (st_rd, lane_titles.get(K["delta"])))
+    check("a renamed song keeps its lane deck", any(lane.get("deck") and lane["deck"]["key"] == K["delta"] for lane in lanes_now["lanes"]),
+          lanes_now["lanes"])
+    st_op3, op3 = client.act(action="open", key=K["alpha"])
+    check("Open in Live still finds a renamed song's set", st_op3 == 200 and opened and opened[-1][0].endswith("x.als"), (st_op3, opened[-1:]))
+    st_long, _ = client.act(action="rename", key=K["alpha"], name="x" * 121)
+    st_type, _ = client.act(action="rename", key=K["alpha"], name=["x"])
+    st_ghost, _ = client.act(action="rename", key="__ghost__", name="Ghost")
+    check("over-long, non-text and unknown-song renames are 400", (st_long, st_type, st_ghost) == (400, 400, 400),
+          (st_long, st_type, st_ghost))
+    check("a rejected rename leaves the name alone", client.project(K["alpha"]).get("title") == "Sunrise Anthem")
+    st_reset, reset = client.act(action="rename", key=K["alpha"], name="   ")
+    check("an empty name resets to the Live set name", st_reset == 200 and reset["project"]["title"] == "Planner Alpha - Zed"
+          and reset["project"]["renamed"] is False, reset.get("project", {}).get("title"))
+    client.act(action="rename", key=K["alpha"], name="Sunrise Anthem")
+    st_rs, rs = client.act(action="rename", key=K["charlie"], name="Old Release")
+    check("a released song can be renamed", st_rs == 200 and rs["project"]["settled"] is True
+          and rs["project"]["title"] == "Old Release", (st_rs, rs.get("project", {}).get("title")))
+    client.act(action="rename", key=K["charlie"], name="")
+
     # 16. Transport-level errors.
     st_bj, _ = client.call("POST", "/api/planner", raw=b"{not json")
     st_arr, _ = client.call("POST", "/api/planner", raw=b"[1,2]")
@@ -733,7 +836,7 @@ def finish(output: Path, checks: list, source: Path, source_hash: str, server: H
     return 0 if passed else 1
 
 
-def serve_seeded(output: Path, source: Path, port: int, synthetic: bool) -> int:
+def serve_seeded(output: Path, source: Path, port: int, synthetic: bool, board_seed: bool = False) -> int:
     """Serve a seeded copy until killed, for the UI test."""
     safe_output(output, source)
     if output.exists():
@@ -746,13 +849,21 @@ def serve_seeded(output: Path, source: Path, port: int, synthetic: bool) -> int:
         effective_source = source
     db = output / "sessions-copy.db"
     copy_db(effective_source, db)
-    add_seed_sessions(db)
+    if board_seed:
+        add_board_seed_sessions(db)
+    else:
+        add_seed_sessions(db)
     dashboard.open_project = lambda path, app: None  # never launch Live from a served test copy
     server = serve(db, port)
     client = Client(server.server_address[1])
-    ids = seed_planner(client)
-    (output / "seed.json").write_text(json.dumps({"keys": K, "contacts": ids, "general_todos": list(SEED_GENERAL_TODOS)}, indent=2))
-    print(f"URL: {client.base}/#planner", flush=True)
+    if board_seed:
+        seed_info = seed_board(client, db)
+        (output / "seed.json").write_text(json.dumps({"keys": seed_info["keys"], "board_seed": True}, indent=2))
+        print(f"URL: {client.base}/#board", flush=True)
+    else:
+        ids = seed_planner(client)
+        (output / "seed.json").write_text(json.dumps({"keys": K, "contacts": ids, "general_todos": list(SEED_GENERAL_TODOS)}, indent=2))
+        print(f"URL: {client.base}/#planner", flush=True)
     print(f"Seeded copy: {db} (Ctrl+C to stop)", flush=True)
     try:
         threading.Event().wait()
@@ -768,7 +879,8 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--serve", type=int, metavar="PORT", default=None, help="serve a seeded copy for UI checks (0 = any free port)")
     parser.add_argument("--synthetic", action="store_true", help="use a small synthetic database instead of copying the real one")
+    parser.add_argument("--board-seed", action="store_true", help="seed deterministic Board UI fixtures with no on_deck song initially")
     args = parser.parse_args()
     if args.serve is not None:
-        sys.exit(serve_seeded(args.output, args.source, args.serve, args.synthetic))
+        sys.exit(serve_seeded(args.output, args.source, args.serve, args.synthetic, args.board_seed))
     sys.exit(verify(args.output, args.source))

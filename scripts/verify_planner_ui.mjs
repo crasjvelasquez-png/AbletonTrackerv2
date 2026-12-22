@@ -33,6 +33,12 @@
  *    return to the list; horizontal page overflow appears at 700px or 1280px.
  *  - Dark mode keeps light colours (root background not dark) or text becomes unreadable.
  *  - prefers-reduced-motion leaves transitions running.
+ *  - Three Decks open + rename (written before that code existed): a deck card or an Up next card has
+ *    no "Open" button in its top corner, or its title is not a clickable control; clicking a title or
+ *    Open stays on the Dashboard, opens the wrong song, or opens the Planner without its notes and
+ *    to-dos; Rename is missing on the project page (including a released song), Enter does not save,
+ *    Escape does not cancel, the new name is injected as HTML, is lost after a reload, or does not
+ *    reach the Three Decks card; clearing the name does not bring back the Live set name.
  *  - Any uncaught exception, console.error, or failed same-origin request (zero tolerated).
  *  - Chrome is left running after the test.
  *
@@ -679,6 +685,109 @@ async function main() {
     await waitFor(`!document.getElementById('appPlanner').hidden && document.getElementById('pageTitle').textContent === 'Planner'`, 'Planner opened from the palette');
     check('running the Planner palette entry opens the Planner view', true);
     check('search trigger stays visible on Planner', await ev(`document.getElementById('commandTrigger').getBoundingClientRect().width > 0`));
+  });
+
+  // 15b. Three Decks: titles and Open buttons open the song in the Planner; Rename from the project page.
+  await step('three decks open and rename', async () => {
+    const ALPHA = 'planner alpha - zed', DELTA = 'planner delta - zed';
+    const post = body => ev(`fetch('/api/lanes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${JSON.stringify(body)}) }).then(r => r.status)`);
+    const project = key => ev(`fetch('/api/planner?key=' + encodeURIComponent(${JSON.stringify(key)})).then(r => r.json()).then(d => d.project)`);
+    await post({ action: 'assign', key: DELTA, lane: 'mix' });
+    await post({ action: 'deck', key: DELTA });
+    await post({ action: 'assign', key: ALPHA, lane: 'mix' });
+    await ev(`location.hash = '#dashboard'; location.reload(); true`);
+    await waitFor(`document.readyState === 'complete' && !document.getElementById('appDashboard').hidden`, 'dashboard after reload');
+    await waitFor(`${q(`#lanes .lanes-deck-card [data-lanes="open"][data-key="${DELTA}"]`)}`, 'deck card Open button');
+    const deckOpen = await ev(`(() => { const card = document.querySelector('#lanes .lanes-deck-card'); const b = card.querySelector('[data-lanes="open"]');
+      const c = card.getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { text: b.textContent.trim(), tag: b.tagName, top: r.top - c.top < 40, right: c.right - r.right < 80 }; })()`);
+    check('deck card has an Open button in its top corner', deckOpen.text === 'Open' && deckOpen.tag === 'BUTTON' && deckOpen.top && deckOpen.right, JSON.stringify(deckOpen));
+    const queueOpen = await ev(`(() => { const item = document.querySelector('#lanes .lanes-queue-item [data-lanes="open"][data-key="${ALPHA}"]')?.closest('.lanes-queue-item');
+      if (!item) return null; const b = item.querySelector('[data-lanes="open"]'); const c = item.getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { text: b.textContent.trim(), top: r.top - c.top < 40, right: c.right - r.right < 80 }; })()`);
+    check('Up next card has an Open button in its top corner', queueOpen && queueOpen.text === 'Open' && queueOpen.top && queueOpen.right, JSON.stringify(queueOpen));
+    check('deck and Up next titles are buttons (keyboard reachable)', await ev(`(() => { const t = [...document.querySelectorAll('#lanes [data-lanes="open-title"]')]; return t.length >= 2 && t.every(b => b.tagName === 'BUTTON' && b.tabIndex === 0); })()`));
+    const LONG = 'October 2026 - Check it - 93 bpm - extended club version with the long vocal intro and alternate bridge';
+    await ev(`fetch('/api/planner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rename', key: ${JSON.stringify(ALPHA)}, name: ${JSON.stringify(LONG)} }) }).then(r => r.status)`);
+    await ev(`Lanes.refresh({ force: true }).then(() => true)`);
+    await waitFor(`${q(`#lanes .lanes-queue-item [data-lanes="open-title"][data-key="${ALPHA}"]`)}?.textContent.startsWith('October 2026')`, 'long title in Up next');
+    for (const w of [1280, 700]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+      await waitFor(`window.innerWidth === ${w}`, `viewport ${w}`);
+      const m = await ev(`(() => { const item = document.querySelector('#lanes .lanes-queue-item [data-key="${ALPHA}"]').closest('.lanes-queue-item');
+        const b = item.querySelector('[data-lanes="open"]'), c = item.getBoundingClientRect(), r = b.getBoundingClientRect(), t = item.querySelector('[data-lanes="open-title"]').getBoundingClientRect();
+        return { top: r.top - c.top < 40, right: c.right - r.right < 40, inside: r.right <= c.right + 1, noOverlap: t.right <= r.left + 1, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 }; })()`);
+      check(`a long Up next title wraps beside Open without overflow at ${w}px`, m.top && m.right && m.inside && m.noOverlap && !m.overflow, JSON.stringify(m));
+      await ev(`document.getElementById('lanes').scrollIntoView({ block: 'start' }); true`);
+      if (w === 700) await shot('three-decks-long-700');
+    }
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`window.innerWidth === 1280`, 'viewport 1280');
+    await ev(`document.getElementById('lanes').scrollIntoView({ block: 'start' }); true`);
+    await shot('three-decks-open');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await shot('three-decks-open-dark');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    check('no horizontal overflow with Open buttons on the Dashboard', !(await overflowX()));
+
+    await click(`#lanes .lanes-queue-item [data-lanes="open-title"][data-key="${ALPHA}"]`);
+    await waitFor(`!document.getElementById('appPlanner').hidden && document.getElementById('appDashboard').hidden && ${q('#plTitle')}?.textContent.startsWith('October 2026')`, 'Planner opened on alpha from its title');
+    check('clicking an Up next title opens that song in the Planner', true);
+    check('the opened song shows its to-dos and notes', await ev(`!!${q('#plTodosH')} && !!${q('#plNotes')} && document.querySelectorAll('[data-pl-pane="project"] .pl-todos-open li').length >= 1`));
+
+    await ev(`setActiveView('dashboard'); true`);
+    await waitFor(`!document.getElementById('appDashboard').hidden && ${q(`#lanes .lanes-deck-card [data-lanes="open"]`)}`, 'back on dashboard');
+    await click(`#lanes .lanes-deck-card [data-lanes="open"][data-key="${DELTA}"]`);
+    await waitFor(`!document.getElementById('appPlanner').hidden && ${q('#plTitle')}?.textContent.includes('Planner Delta')`, 'Planner opened on delta from Open');
+    check('the deck card Open button opens that song in the Planner', true);
+
+    await click('[data-pl="rename"]');
+    await waitFor(`document.activeElement?.id === 'plRenameInput'`, 'rename input focused');
+    await press('Enter');
+    await waitFor(`!${q('#plRenameInput')}`, 'unchanged save closes the form');
+    check('saving an unchanged name keeps the automatic name', !(await project(DELTA)).renamed && !(await exists('.pl-file-name')));
+    await click('[data-pl="rename"]');
+    await waitFor(`document.activeElement?.id === 'plRenameInput'`, 'rename input focused again');
+    check('Rename puts the title into an editable, focused field', (await ev(`${q('#plRenameInput')}.value`)).includes('Planner Delta'));
+    await setValue('#plRenameInput', 'Throwaway');
+    await press('Escape');
+    await waitFor(`!${q('#plRenameInput')} && ${q('#plTitle')}?.textContent.includes('Planner Delta')`, 'Escape cancels rename');
+    check('Escape cancels a rename without saving', !(await project(DELTA)).renamed);
+    await click('[data-pl="rename"]');
+    await waitFor(`${q('#plRenameInput')}`, 'rename input again');
+    await setValue('#plRenameInput', 'Night <b>Drive</b> 2.0');
+    await press('Enter');
+    await waitFor(`!${q('#plRenameInput')} && ${q('#plTitle')}?.textContent === 'Night <b>Drive</b> 2.0'`, 'renamed title shown');
+    check('Enter saves the new name and shows it as plain text', !(await exists('#plTitle b')));
+    check('renamed song shows its Live set name underneath', /Planner Delta/.test(await text('.pl-file-name') || ''), await text('.pl-file-name'));
+    check('rename is saved on the server', (await project(DELTA)).title === 'Night <b>Drive</b> 2.0');
+    check('the list row shows the new name', await ev(`${q(row(DELTA))}?.textContent.includes('Night <b>Drive</b> 2.0')`));
+    await shot('renamed');
+
+    await ev(`location.hash = '#dashboard'; location.reload(); true`);
+    await waitFor(`document.readyState === 'complete' && ${q(`#lanes .lanes-deck-card [data-lanes="open-title"]`)}`, 'dashboard after reload');
+    check('the new name reaches the Three Decks card after a reload', (await text('#lanes .lanes-deck-card [data-lanes="open-title"]')) === 'Night <b>Drive</b> 2.0', await text('#lanes .lanes-deck-card [data-lanes="open-title"]'));
+    check('the Three Decks name is not injected as HTML', !(await exists('#lanes .lanes-deck-card b')));
+
+    await click(`#lanes .lanes-deck-card [data-lanes="open-title"]`);
+    await waitFor(`${q('#plTitle')}?.textContent === 'Night <b>Drive</b> 2.0'`, 'reopened renamed song');
+    await click('[data-pl="rename"]');
+    await waitFor(`${q('#plRenameInput')}`, 'rename input for reset');
+    await setValue('#plRenameInput', '');
+    await press('Enter');
+    await waitFor(`!${q('#plRenameInput')} && ${q('#plTitle')}?.textContent.includes('Planner Delta')`, 'empty name resets');
+    check('clearing the name brings back the Live set name', !(await project(DELTA)).renamed && !(await exists('.pl-file-name')));
+
+    const ECHO = 'planner echo - zed';
+    await ev(`fetch('/api/planner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stage', key: ${JSON.stringify(ECHO)}, stage: 'released' }) }).then(r => r.status)`);
+    await ev(`location.hash = '#planner'; location.reload(); true`);
+    await waitFor(`document.readyState === 'complete' && (${q('#plFoot [data-pl-group="archive"]')} || ${q('[data-pl-drawer-back]')})`, 'planner after reload');
+    await clickRow(row(ECHO));
+    await waitFor(`${q('#plTitle')}?.textContent.includes('Planner Echo')`, 'released project');
+    check('a released song still offers Rename', (await project(ECHO)).settled && await exists('[data-pl="rename"]'));
+    await ev(`fetch('/api/planner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rename', key: ${JSON.stringify(ALPHA)}, name: '' }) }).then(r => r.status)`);
+    await post({ action: 'assign', key: ALPHA, lane: '' });
+    await post({ action: 'assign', key: DELTA, lane: '' });
   });
 
   // 16. Stage track and rows at narrow widths (layout unchanged, current label never clipped).

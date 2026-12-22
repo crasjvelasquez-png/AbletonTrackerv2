@@ -1,15 +1,15 @@
 <div class="settings-shell" data-settings-root>
   <div class="settings-layout">
-    <nav class="settings-sidebar" data-settings-sidebar>
-      <button class="settings-nav-tab is-active" type="button" data-tab-target="general">General</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="appearance">Appearance</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="projects">Projects &amp; Categories</button>
-      <button class="settings-nav-tab" type="button" data-tab-target="advanced">Advanced</button>
+    <nav class="settings-sidebar" data-settings-sidebar role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+      <button class="settings-nav-tab is-active" type="button" tabindex="0" role="tab" aria-selected="true" id="settingsTabGeneral" aria-controls="settingsPaneGeneral" data-tab-target="general">General</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabAppearance" aria-controls="settingsPaneAppearance" data-tab-target="appearance">Appearance</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabProjects" aria-controls="settingsPaneProjects" data-tab-target="projects">Projects &amp; Categories</button>
+      <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabAdvanced" aria-controls="settingsPaneAdvanced" data-tab-target="advanced">Advanced</button>
     </nav>
     <div class="settings-content">
 
       <!-- ─────────────────────────────  GENERAL TAB  ───────────────────────────── -->
-      <div class="settings-pane is-active" data-tab-pane="general">
+      <div class="settings-pane is-active" data-tab-pane="general" role="tabpanel" id="settingsPaneGeneral" aria-labelledby="settingsTabGeneral">
         <!-- GOALS -->
         <section class="chart-card settings-card" data-settings-section="goals">
           <div class="section-head">
@@ -56,7 +56,7 @@
         <!-- WEEKLY REFRESH -->
         <section class="chart-card settings-card" data-settings-section="week-refresh">
           <div class="section-head">
-            <h3 class="section-title">Week Start</h3>
+            <h3 class="section-title">Week start</h3>
             <span class="section-meta" data-week-refresh-meta>—</span>
           </div>
           <p class="settings-copy">
@@ -69,7 +69,7 @@
         <!-- TRACKING BEHAVIOR -->
         <section class="chart-card settings-card" data-settings-section="tracking-behavior">
           <div class="section-head">
-            <h3 class="section-title">Tracking Behavior</h3>
+            <h3 class="section-title">Tracking behavior</h3>
             <span class="section-meta">auto-resume</span>
           </div>
           <p class="settings-copy">
@@ -90,10 +90,24 @@
           </div>
         </section>
 
+        <!-- GUIDE -->
+        <section class="chart-card settings-card" data-settings-section="guide">
+          <div class="section-head">
+            <h3 class="section-title">How Tracker works</h3>
+            <span class="section-meta">guide</span>
+          </div>
+          <p class="settings-copy">
+            See how Projects, Activity and the menu bar fit together.
+          </p>
+          <div class="settings-actions" style="margin-top: 16px;">
+            <button class="btn" type="button" data-settings-open-guide>Show guide</button>
+          </div>
+        </section>
+
       </div>
 
       <!-- ───────────────────────────  APPEARANCE TAB  ────────────────────────── -->
-      <div class="settings-pane" data-tab-pane="appearance">
+      <div class="settings-pane" data-tab-pane="appearance" role="tabpanel" id="settingsPaneAppearance" aria-labelledby="settingsTabAppearance">
         <section class="chart-card settings-card" data-settings-section="appearance">
           <div class="section-head">
             <h3 class="section-title">Theme</h3>
@@ -131,10 +145,47 @@
             </div>
           </div>
         </section>
+
+        <section class="chart-card settings-card" data-settings-section="menubar-time">
+          <div class="section-head">
+            <h3 class="section-title">Menu bar time</h3>
+            <span class="section-meta" data-menubar-time-meta>plain</span>
+          </div>
+          <p class="settings-copy">
+            Choose how tracked time appears in the macOS menu bar.
+          </p>
+          <div class="weekday-picker" role="radiogroup" aria-label="Menu bar time" data-menubar-time-format>
+            <button class="weekday-option is-active" type="button" role="radio" data-menubar-time-option="plain" data-value="plain" aria-checked="true">
+              <span class="weekday-option-day">Plain time (1h 45m)</span>
+            </button>
+            <button class="weekday-option" type="button" role="radio" data-menubar-time-option="quarter" data-value="quarter" aria-checked="false">
+              <span class="weekday-option-day">Quarter hours (1¾)</span>
+            </button>
+          </div>
+          <div class="goal-form-feedback" data-menubar-time-feedback role="status" aria-live="polite" hidden style="margin-top: 12px;"></div>
+        </section>
       </div>
 
       <!-- ───────────────────────  PROJECTS & CATEGORIES TAB  ───────────────────── -->
-      <div class="settings-pane" data-tab-pane="projects">
+      <div class="settings-pane" data-tab-pane="projects" role="tabpanel" id="settingsPaneProjects" aria-labelledby="settingsTabProjects">
+        <section class="chart-card settings-card" data-settings-section="new-live-sets">
+          <div class="section-head">
+            <h3 class="section-title">New Live sets</h3>
+            <span class="section-meta" data-new-live-sets-meta>ask me</span>
+          </div>
+          <p class="settings-copy">
+            Choose what happens when you spend 15 minutes or more in a new Live set.
+          </p>
+          <div class="weekday-picker" role="radiogroup" aria-label="New Live sets" data-new-live-sets-mode>
+            <button class="weekday-option is-active" type="button" role="radio" data-new-live-sets-option="tray" data-value="tray" aria-checked="true">
+              <span class="weekday-option-day">Ask me in the New from Live tray</span>
+            </button>
+            <button class="weekday-option" type="button" role="radio" data-new-live-sets-option="auto" data-value="auto" aria-checked="false">
+              <span class="weekday-option-day">Add to Idea automatically</span>
+            </button>
+          </div>
+          <div class="goal-form-feedback" data-new-live-sets-feedback role="status" aria-live="polite" hidden style="margin-top: 12px;"></div>
+        </section>
         <section class="chart-card settings-card" data-settings-section="project-folders">
           <div class="section-head">
             <h3 class="section-title">Open Project</h3>
@@ -183,7 +234,7 @@
           <form class="category-form" data-category-create-form>
             <div class="field-grid">
               <label class="field">
-                <span class="field-label">Category Name</span>
+                <span class="field-label">Category name</span>
                 <input class="text-input" data-category-name-input name="label" type="text" maxlength="32" placeholder="Ex. Sound Design" required>
               </label>
               <label class="field">
@@ -210,7 +261,7 @@
 
       </div>
       <!-- ─────────────────────────  ADVANCED TAB  ──────────────────────── -->
-      <div class="settings-pane" data-tab-pane="advanced">
+      <div class="settings-pane" data-tab-pane="advanced" role="tabpanel" id="settingsPaneAdvanced" aria-labelledby="settingsTabAdvanced">
         <section class="chart-card settings-card" data-settings-section="data">
           <div class="section-head">
             <h3 class="section-title">Data</h3>
@@ -222,36 +273,36 @@
           <div class="action-list">
             <div class="action-row" data-action-row="clear-recent">
               <div class="action-row-text">
-                <h4 class="action-row-title">Clear All Logs</h4>
-                <p class="action-row-desc">Permanently deletes every closed session from your history.</p>
+                <h4 class="action-row-title">Clear all logs</h4>
+                <p class="action-row-desc">Deletes all closed sessions from your history. Live tracking keeps running.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-recent">Clear logs</button>
             </div>
             <div class="action-row" data-action-row="clear-unsaved">
               <div class="action-row-text">
-                <h4 class="action-row-title">Remove Drafts</h4>
-                <p class="action-row-desc">Drops closed sessions logged against <code>Untitled</code> or <code>Untitled Project</code>.</p>
+                <h4 class="action-row-title">Remove drafts</h4>
+                <p class="action-row-desc">Removes closed sessions saved as <code>Untitled</code> or <code>Untitled Project</code>.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-unsaved">Remove drafts</button>
             </div>
             <div class="action-row" data-action-row="clear-phantoms">
               <div class="action-row-text">
-                <h4 class="action-row-title">Clear Phantoms</h4>
-                <p class="action-row-desc">Removes rows that came from export dialogs or plugin windows instead of real Live sets.</p>
+                <h4 class="action-row-title">Clear phantoms</h4>
+                <p class="action-row-desc">Removes accidental entries from export dialogs or plugin windows.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-phantoms">Clean phantoms</button>
             </div>
             <div class="action-row" data-action-row="clear-notes">
               <div class="action-row-text">
                 <h4 class="action-row-title">Clear Notes &amp; To-dos</h4>
-                <p class="action-row-desc">Permanently deletes all written notes and to-dos from your history without deleting the tracking sessions themselves.</p>
+                <p class="action-row-desc">Deletes all written session notes and to-dos while keeping your tracked time.</p>
               </div>
               <button class="btn danger" type="button" data-action="clear-notes">Clear notes</button>
             </div>
             <div class="action-row" data-action-row="consolidate-sessions">
               <div class="action-row-text">
                 <h4 class="action-row-title">Consolidate Sessions</h4>
-                <p class="action-row-desc">Merges same-day fragments of the same project when separated by idle breaks (&le;&thinsp;90&thinsp;min) or brief sessions in other projects (&le;&thinsp;15&thinsp;min each, &le;&thinsp;20&thinsp;min total, return within 30&thinsp;min). Notes and to-dos are preserved. Active sessions are never touched.</p>
+                <p class="action-row-desc">Combines short same-day breaks (up to 90&thinsp;min) or quick visits to other sets (up to 15&thinsp;min each, returning within 30&thinsp;min) into one session. Notes, to-dos, and tracked time are kept.</p>
               </div>
               <button class="btn" type="button" data-action="consolidate-sessions">Consolidate</button>
             </div>

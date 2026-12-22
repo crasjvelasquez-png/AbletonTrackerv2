@@ -1,0 +1,1443 @@
+/* Full-width ProjectPage (Apple-calm, light + dark aware, zero horizontal overflow).
+   Reuses dashboard.css custom properties; solid surfaces only. */
+
+.pp-mount {
+  min-width: 0;
+}
+
+.pp-mount[hidden] {
+  display: none !important;
+}
+
+.pp-page {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  color: var(--ink);
+  animation: pp-page-in 150ms var(--ease-ui) both;
+}
+
+@keyframes pp-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pp-page :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pp-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+/* ---- 1. Top Bar ---------------------------------------------------------- */
+
+.pp-topbar {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.pp-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pp-back-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+
+.pp-back-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.pp-status-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.pp-status-pill.is-released {
+  color: var(--live);
+  border-color: color-mix(in srgb, var(--live) 34%, transparent);
+  background: color-mix(in srgb, var(--live) 10%, transparent);
+}
+
+.pp-status-pill.is-waiting {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.pp-status-pill.is-planned {
+  color: var(--ink-2);
+  border-style: dashed;
+}
+
+.pp-header-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pp-title-block {
+  min-width: 0;
+  flex: 1 1 300px;
+  display: grid;
+  gap: 8px;
+}
+
+.cs-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pp-title {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cs-title-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+  overflow-wrap: anywhere;
+  transition: background-color 140ms var(--ease-ui);
+}
+
+.cs-title-trigger:hover {
+  background: var(--surface-hover);
+}
+
+.cs-icon-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+
+.cs-icon-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.cs-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cs-rename-form {
+  display: grid;
+  gap: 8px;
+}
+
+.cs-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-rename-row .text-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cs-subline {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.cs-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pp-meta-stat {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.cs-today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cs-today-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pp-action-row,
+.cs-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-open-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-inline-hint {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- Hold / Pause Card --------------------------------------------------- */
+
+.pp-hold-card.is-paused {
+  background: var(--surface);
+}
+
+.cs-status-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cs-status-panel-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cs-status-panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cs-status-panel-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.cs-hold-form {
+  display: grid;
+  gap: 12px;
+}
+
+.cs-hold-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.cs-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.cs-field .text-input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* ---- 2. 5-Step Stage Progress Rail --------------------------------------- */
+
+.pp-rail-card {
+  gap: 10px;
+  padding: 18px 22px;
+}
+
+.pp-rail {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+  gap: 0;
+  min-width: 0;
+}
+
+.pp-rail-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.pp-rail-step {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui), border-color 140ms var(--ease-ui);
+}
+
+.pp-rail-step:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.pp-rail-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-card);
+  display: inline-grid;
+  place-items: center;
+  color: var(--accent-contrast);
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), transform 150ms var(--ease-ui);
+}
+
+.pp-rail-step.is-done .pp-rail-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.pp-rail-step.is-current .pp-rail-dot {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.pp-rail-step.is-current .pp-rail-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.pp-rail-step[data-column="released"].is-current .pp-rail-dot,
+.pp-rail-step[data-column="released"].is-done .pp-rail-dot {
+  border-color: var(--live);
+  background: var(--live);
+}
+
+.pp-rail-step[data-column="released"].is-current .pp-rail-dot::after {
+  background: var(--bg-card);
+}
+
+.pp-rail-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+
+.pp-rail-step.is-current .pp-rail-label {
+  color: var(--ink);
+}
+
+.pp-rail-step.is-upcoming .pp-rail-label {
+  color: var(--ink-3);
+}
+
+.pp-rail-hours {
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.2;
+}
+
+.pp-rail-line {
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 14px);
+  right: calc(-50% + 14px);
+  height: 2px;
+  background: var(--border);
+  pointer-events: none;
+  transition: background-color 150ms var(--ease-ui);
+}
+
+.pp-rail-line.is-filled {
+  background: var(--accent);
+}
+
+.pp-rail-untracked {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- 3. Release Recap Card ----------------------------------------------- */
+
+.pp-recap-card {
+  gap: 14px;
+  border-color: color-mix(in srgb, var(--live) 32%, var(--border));
+}
+
+.pp-recap-card.is-quiet {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.pp-recap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pp-recap-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pp-recap-date {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pp-recap-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pp-recap-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.pp-recap-metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.pp-recap-metrics > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pp-recap-metrics dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.pp-recap-metrics dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pp-recap-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pp-recap-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.pp-recap-stage strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pp-recap-stage.is-untracked {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+
+/* ---- 4. Planned Banner --------------------------------------------------- */
+
+.pp-planned-banner {
+  background: var(--surface);
+  border-style: dashed;
+  gap: 10px;
+}
+
+.pp-planned-copy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.pp-candidate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- 5. Main Content Grid ------------------------------------------------ */
+
+.pp-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.pp-main-col,
+.pp-side-col {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* ---- Shared Section / Card Typography ------------------------------------ */
+
+.cs-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pp-optional-tag {
+  font-weight: 500;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+
+.cs-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.cs-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Next step & Checklist ----------------------------------------------- */
+
+.cs-next-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.cs-next-card.is-empty {
+  background: transparent;
+  border-style: dashed;
+  padding: 6px 8px;
+}
+
+.cs-next-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--control-inner);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: transparent;
+  transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+
+.cs-next-check:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cs-next-text-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: var(--radius-control);
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+  cursor: text;
+  overflow-wrap: anywhere;
+  transition: background-color 140ms var(--ease-ui);
+}
+
+.cs-next-card.is-empty .cs-next-text-btn {
+  color: var(--ink-3);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.cs-next-text-btn:hover {
+  background: var(--surface-hover);
+}
+
+.cs-next-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-next-form .text-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+.cs-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cs-todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.cs-todo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--row-border);
+  min-width: 0;
+}
+
+.cs-todo-item:last-child {
+  border-bottom: 0;
+}
+
+.cs-todo-item.is-done .cs-todo-text {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+
+.cs-todo-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.cs-todo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.cs-todo-due {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-todo-due.is-overdue {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+
+.cs-todo-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-todo-add .text-input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.cs-todo-add .cs-todo-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.cs-date-input {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-done-details {
+  margin-top: 2px;
+}
+
+.cs-done-details > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  padding: 4px 0;
+  border-radius: var(--radius-control);
+}
+
+.cs-done-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cs-done-details > summary:hover {
+  color: var(--ink);
+}
+
+.cs-chevron {
+  transition: transform 140ms var(--ease-ui);
+}
+
+details[open] > summary .cs-chevron {
+  transform: rotate(90deg);
+}
+
+/* ---- Project Notes ------------------------------------------------------- */
+
+.pp-notes-status {
+  font-size: 12px;
+  color: var(--ink-3);
+  min-height: 18px;
+}
+
+.pp-notes-status[data-status="saved"] {
+  color: var(--live);
+}
+
+.pp-notes-status[data-status="error"] {
+  color: var(--danger);
+}
+
+.pp-notes-textarea {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+/* ---- Target Date --------------------------------------------------------- */
+
+.cs-due-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cs-due-value {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-due-value.is-overdue {
+  color: var(--danger);
+}
+
+.cs-due-value.is-suggested,
+.cs-due-value.is-empty {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.cs-due-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-chip-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+
+.cs-chip-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cs-chip-btn.is-keep {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cs-due-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-due-date-input {
+  min-height: 30px;
+  height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Disclosures --------------------------------------------------------- */
+
+.pp-disclosures {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cs-disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  min-width: 0;
+}
+
+.cs-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  border-radius: var(--radius);
+  transition: background-color 140ms var(--ease-ui);
+}
+
+.cs-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cs-disclosure > summary:hover {
+  background: var(--surface-hover);
+}
+
+.cs-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cs-summary-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-disclosure-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 18px 18px;
+  border-top: 1px solid var(--row-border);
+  min-width: 0;
+}
+
+.cs-files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.cs-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--row-border);
+  min-width: 0;
+}
+
+.cs-file-row:last-child {
+  border-bottom: 0;
+}
+
+.cs-file-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cs-file-name {
+  font-size: 13px;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-pill-sm {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  flex: 0 0 auto;
+}
+
+.cs-file-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.cs-merge-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.cs-merge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-merge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+
+.cs-merge-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-ui);
+}
+
+.cs-merge-item:hover {
+  background: var(--accent-soft);
+}
+
+.cs-merge-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-merge-item-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- Time & sessions ----------------------------------------------------- */
+
+.cs-sessions-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.cs-report-file {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.cs-report-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-ui);
+}
+
+.cs-report-trigger:hover {
+  background: var(--surface-hover);
+}
+
+.cs-report-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--row-border);
+  background: var(--bg-card);
+}
+
+.cs-report-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.cs-session-row {
+  display: grid;
+  gap: 6px;
+  padding: 9px 0;
+  border-top: 1px solid var(--row-border);
+}
+
+.cs-session-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.cs-session-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-session-notes {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Release Dialog ------------------------------------------------------ */
+
+.pp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--modal-backdrop);
+  animation: pp-backdrop-in 140ms var(--ease-ui) both;
+}
+
+@keyframes pp-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.pp-modal {
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 22px 24px;
+  background: var(--bg-card);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 16px;
+  animation: pp-modal-in 150ms var(--ease-ui) both;
+}
+
+@keyframes pp-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pp-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pp-modal-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.pp-release-form {
+  display: grid;
+  gap: 14px;
+}
+
+.pp-release-note {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.pp-form-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.pp-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- Empty / 404 / Loading states ---------------------------------------- */
+
+.pp-state-box {
+  gap: 14px;
+}
+
+.pp-state-box p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.cs-skel {
+  height: 14px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  width: 72%;
+}
+
+.cs-skel.is-lg {
+  height: 28px;
+  width: 55%;
+}
+
+/* ---- Responsive ---------------------------------------------------------- */
+
+@media (max-width: 899px) {
+  .pp-main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pp-recap-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .pp-topbar,
+  .pp-card {
+    padding: 16px 18px;
+  }
+
+  .cs-hold-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .pp-page input,
+  .pp-page select,
+  .pp-page textarea {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 540px) {
+  .pp-rail-label {
+    font-size: 12px;
+  }
+
+  .pp-rail-hours {
+    font-size: 10px;
+  }
+
+  .pp-recap-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-page,
+  .pp-modal-backdrop,
+  .pp-modal {
+    animation: none !important;
+  }
+
+  .pp-page *,
+  .pp-page *::before,
+  .pp-page *::after {
+    transition: none !important;
+  }
+}

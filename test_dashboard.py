@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -11,6 +12,7 @@ from http.server import HTTPServer
 from unittest.mock import patch
 
 import dashboard
+import planner
 import songs
 import tracker
 
@@ -1473,6 +1475,602 @@ class DashboardLanesTests(unittest.TestCase):
             status, err_body = self._request_json(f"{base}/api/lanes", method="POST", payload=bad_payload)
             self.assertEqual(status, 400)
             self.assertIn("error", err_body)
+
+
+class BoardTests(unittest.TestCase):
+    """Atomic board backend tests, written before get_board / hold_card / place changes.
+
+    Failure modes this class guards against:
+    1. GET /api/board leaks archived (settled or list_override='archive') or on_hold
+       songs into columns when a stale song_lanes row exists, instead of planner group winning.
+    2. GET /api/board fails to sort dormant songs last in not_on_board, or fails to
+       order lane deck before queue in columns.
+    3. GET /api/board omits or misshapes card fields, today (null when unset, or card
+       object with group even when held/archived via legacy paths), due_today,
+       suggestions (including active lane decks not already today), or counts.
+    4. hold_card fails to mark on_hold, demote is_deck=0 while preserving the lane
+       row, or clear on_deck=0; or resume fails to return the card to its column.
+    5. Done -> bring back: setting stage released or list_override='archive' fails to
+       move the card to done, or un-releasing/un-archiving + place fails to return it
+       to its column.
+    6. Bad lane or unknown key on POST /api/lanes action='place' or POST /api/planner
+       action='hold_card' does not return HTTP 400 with {'error': ...}, or existing
+       assign/deck/focus/move actions regress.
+    """
+
+    CARD_KEYS = {
+        "key", "title", "lane", "stage", "inferred_stage", "group", "settled",
+        "list_override", "is_today", "is_deck", "next_task", "due_value", "due",
+        "overdue", "todo_open", "seconds", "file_count", "hold_reason", "hold_until",
+        "column", "forward", "due_kind", "planned", "last_seen",
+    }
+    SUGGESTION_KEYS = {"key", "title", "lane", "stage", "seconds", "due_value"}
+
+    def setUp(self):
+        fd, path = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        self.db_path = tracker.Path(path)
+        self.addCleanup(self._cleanup_db)
+
+        tracker.DB_PATH = self.db_path
+        dashboard.DB_PATH = self.db_path
+        tracker.setup_db()
+        with closing(tracker.sqlite3.connect(tracker.DB_PATH)) as conn:
+            dashboard.run_schema_migrations(conn)
+
+        self.now = 1_700_000_000.0
+        self.today = datetime.fromtimestamp(self.now).date()
+        self._insert_session("Song Alpha", self.now - 3600, self.now - 1800, 1800.0)
+        self._insert_session("Song Beta - Mixing", self.now - 1800, self.now - 900, 1200.0)
+        self._insert_session("Song Gamma - Master", self.now - 900, self.now - 300, 1000.0)
+        self._insert_session("Song Delta", self.now - 300, self.now - 60, 240.0)
+        self._insert_session("Dormant Old", self.now - 60 * 86400, self.now - 60 * 86400 + 1800, 1800.0)
+        loaded = {s["title"]: s["key"] for s in songs.load_songs(self.db_path, now=self.now)}
+        self.alpha = loaded["Song Alpha"]
+        self.beta = loaded["Song Beta - Mixing"]
+        self.gamma = loaded["Song Gamma - Master"]
+        self.delta = loaded["Song Delta"]
+        self.dormant = loaded["Dormant Old"]
+
+    def _cleanup_db(self):
+        for suffix in ("", "-shm", "-wal"):
+            try:
+                (tracker.Path(str(self.db_path) + suffix)).unlink()
+            except FileNotFoundError:
+                pass
+
+    def _insert_session(self, name, start, end, active):
+        with closing(tracker.sqlite3.connect(tracker.DB_PATH)) as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (project_name, start_time, last_seen_time, end_time, active_seconds)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (name, start, end, end, active),
+            )
+            conn.commit()
+
+    def _start_server(self):
+        server = HTTPServer(("127.0.0.1", 0), dashboard.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    def _request_json(self, url, method="GET", payload=None):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if payload is not None else {}
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_board_shape_partitioning_ordering_and_archive_wins_over_lane(self):
+        # Put alpha as Today in produce, delta in produce queue, beta as mix deck, gamma in mix queue
+        songs.assign_lane(self.db_path, self.alpha, "produce", now=self.now + 1)
+        songs.assign_lane(self.db_path, self.delta, "produce", now=self.now + 2)
+        songs.put_on_deck(self.db_path, self.alpha, now=self.now + 3)
+        songs.assign_lane(self.db_path, self.beta, "mix", now=self.now + 4)
+        songs.assign_lane(self.db_path, self.gamma, "mix", now=self.now + 5)
+        songs.set_lane_deck(self.db_path, self.beta, now=self.now + 6)
+
+        # Put another song in master, then archive it via list_override while keeping its song_lanes row!
+        self._insert_session("Legacy Archived", self.now - 500, self.now - 100, 1200.0)
+        archived_key = songs.song_key("Legacy Archived")
+        songs.assign_lane(self.db_path, archived_key, "master", now=self.now + 7)
+        songs.set_lane_deck(self.db_path, archived_key, now=self.now + 8)
+        planner.set_list(self.db_path, archived_key, "archive", now=self.now + 9)
+
+        # Add an active song not in any lane, plus agenda tasks (overdue, today, later)
+        self._insert_session("Unplaced Active", self.now - 400, self.now - 50, 1500.0)
+        unplaced_key = songs.song_key("Unplaced Active")
+        planner.add_todo(self.db_path, self.alpha, "Overdue item",
+                         due_date=(self.today - timedelta(days=1)).isoformat(), now=self.now + 10)
+        planner.add_todo(self.db_path, self.beta, "Today item",
+                         due_date=self.today.isoformat(), now=self.now + 11)
+        planner.add_todo(self.db_path, self.gamma, "Later item",
+                         due_date=(self.today + timedelta(days=10)).isoformat(), now=self.now + 12)
+
+        board = dashboard.get_board(now=self.now + 15)
+        self.assertEqual(
+            set(board.keys()),
+            {
+                "now_lane", "today", "suggestions", "columns", "not_on_board", "on_hold", "done",
+                "due_today", "counts", "released", "paused", "new_from_live", "new_live_sets_mode",
+            },
+        )
+        self.assertEqual(board["now_lane"], "produce")
+        self.assertEqual(board["new_live_sets_mode"], "tray")
+        self.assertIsNotNone(board["today"])
+        self.assertEqual(board["today"]["key"], self.alpha)
+        self.assertTrue(board["today"]["is_today"])
+        self.assertEqual(set(board["today"].keys()), self.CARD_KEYS)
+
+        cols = {c["key"]: c for c in board["columns"]}
+        self.assertEqual([c["key"] for c in board["columns"]], ["idea", "produce", "mix", "master"])
+        # Lane deck first, then queue
+        self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [self.alpha, self.delta])
+        self.assertTrue(cols["produce"]["cards"][0]["is_deck"])
+        self.assertFalse(cols["produce"]["cards"][1]["is_deck"])
+        self.assertEqual([c["key"] for c in cols["mix"]["cards"]], [self.beta, self.gamma])
+        self.assertTrue(cols["mix"]["cards"][0]["is_deck"])
+        # Archived song with stale song_lanes row MUST NOT appear in columns, ONLY in done / paused.set_aside
+        self.assertEqual(cols["master"]["cards"], [])
+        self.assertEqual([c["key"] for c in board["done"]], [archived_key])
+        self.assertEqual(board["released"], [])
+        self.assertEqual([c["key"] for c in board["paused"]["set_aside"]], [archived_key])
+        self.assertEqual(board["paused"]["on_hold"], [])
+
+        # not_on_board has active unplaced first, dormant sorted last
+        nob_keys = [c["key"] for c in board["not_on_board"]]
+        self.assertEqual(nob_keys, [unplaced_key, self.dormant])
+        self.assertEqual([item["key"] for item in board["new_from_live"]], [unplaced_key])
+
+        # due_today has only overdue + today buckets
+        self.assertEqual([a["text"] for a in board["due_today"]], ["Overdue item", "Today item"])
+
+        # suggestions includes active lane deck not already today (beta) and excludes alpha (today) & archived
+        sugg_keys = [s["key"] for s in board["suggestions"]]
+        self.assertIn(self.beta, sugg_keys)
+        self.assertNotIn(self.alpha, sugg_keys)
+        self.assertNotIn(archived_key, sugg_keys)
+        for s in board["suggestions"]:
+            self.assertEqual(set(s.keys()), self.SUGGESTION_KEYS)
+
+        self.assertEqual(
+            board["counts"],
+            {
+                "board": 4, "not_on_board": 2, "on_hold": 0, "done": 1, "due_today": 2,
+                "released": 0, "paused": 1, "new_from_live": 1,
+            },
+        )
+
+    def test_board_today_null_and_retained_when_held_or_archived_via_legacy(self):
+        board = dashboard.get_board(now=self.now)
+        self.assertIsNone(board["today"])
+
+        # Legacy set_hold leaves on_deck=1: today should still return card with group='on_hold'
+        songs.put_on_deck(self.db_path, self.alpha, now=self.now + 1)
+        planner.set_hold(self.db_path, self.alpha, "waiting for stems", "", None, now=self.now + 2)
+        board = dashboard.get_board(now=self.now + 3)
+        self.assertIsNotNone(board["today"])
+        self.assertEqual(board["today"]["key"], self.alpha)
+        self.assertEqual(board["today"]["group"], "on_hold")
+        self.assertEqual([c["key"] for c in board["on_hold"]], [self.alpha])
+        cols = {c["key"]: c for c in board["columns"]}
+        self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [])
+
+        # Legacy list_override='archive' while on_deck=1: today still returns card with group='archive'
+        planner.resume(self.db_path, self.alpha, now=self.now + 4)
+        planner.set_list(self.db_path, self.alpha, "archive", now=self.now + 5)
+        board = dashboard.get_board(now=self.now + 6)
+        self.assertIsNotNone(board["today"])
+        self.assertEqual(board["today"]["group"], "archive")
+        self.assertEqual([c["key"] for c in board["done"]], [self.alpha])
+
+    def test_hold_card_demotes_deck_clears_today_and_resume_restores_column(self):
+        songs.assign_lane(self.db_path, self.alpha, "produce", now=self.now + 1)
+        songs.assign_lane(self.db_path, self.delta, "produce", now=self.now + 2)
+        songs.put_on_deck(self.db_path, self.alpha, now=self.now + 3)
+        future = (self.today + timedelta(days=5)).isoformat()
+
+        res = dashboard.planner_action(
+            {"action": "hold_card", "key": self.alpha, "reason": "Waiting on vocals", "until": future},
+            now=self.now + 4,
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["view"], "project")
+        self.assertEqual(res["project"]["key"], self.alpha)
+        self.assertIn("board", res)
+
+        board = res["board"]
+        self.assertIsNone(board["today"])
+        self.assertEqual([c["key"] for c in board["on_hold"]], [self.alpha])
+        self.assertEqual(board["on_hold"][0]["hold_reason"], "Waiting on vocals")
+        self.assertEqual(board["on_hold"][0]["hold_until"], future)
+        cols = {c["key"]: c for c in board["columns"]}
+        self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [self.delta])
+
+        # Verify song_lanes row kept in queue (is_deck=0) and song_state.on_deck=0
+        with closing(tracker.sqlite3.connect(self.db_path)) as conn:
+            lane_row = conn.execute("SELECT lane, is_deck FROM song_lanes WHERE song_key = ?", (self.alpha,)).fetchone()
+            on_deck = conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (self.alpha,)).fetchone()
+        self.assertEqual(lane_row, ("produce", 0))
+        self.assertEqual(on_deck, (0,))
+
+        # Resume puts alpha back in Produce column
+        planner.resume(self.db_path, self.alpha, now=self.now + 5)
+        board_after = dashboard.get_board(now=self.now + 6)
+        self.assertEqual(board_after["on_hold"], [])
+        cols_after = {c["key"]: c for c in board_after["columns"]}
+        self.assertIn(self.alpha, [c["key"] for c in cols_after["produce"]["cards"]])
+
+    def test_done_and_bring_back_via_released_and_archive(self):
+        songs.assign_lane(self.db_path, self.alpha, "produce", now=self.now + 1)
+        songs.set_stage(self.db_path, self.alpha, "released", now=self.now + 2)
+        board = dashboard.get_board(now=self.now + 3)
+        cols = {c["key"]: c for c in board["columns"]}
+        self.assertEqual([c["key"] for c in board["done"]], [self.alpha])
+        self.assertEqual(cols["produce"]["cards"], [])
+
+        # Un-release and place back into mix
+        songs.set_stage(self.db_path, self.alpha, "mixing", now=self.now + 4)
+        res = dashboard.lanes_action({"action": "place", "key": self.alpha, "lane": "mix"}, now=self.now + 5)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["board"]["done"], [])
+        cols_mix = {c["key"]: c for c in res["board"]["columns"]}
+        self.assertEqual([c["key"] for c in cols_mix["mix"]["cards"]], [self.alpha])
+
+        # Archive via list_override -> done; un-archive + place -> back in column
+        planner.set_list(self.db_path, self.alpha, "archive", now=self.now + 6)
+        board2 = dashboard.get_board(now=self.now + 7)
+        cols2 = {c["key"]: c for c in board2["columns"]}
+        self.assertEqual([c["key"] for c in board2["done"]], [self.alpha])
+        self.assertEqual(cols2["mix"]["cards"], [])
+
+        planner.set_list(self.db_path, self.alpha, "", now=self.now + 8)
+        res2 = dashboard.lanes_action({"action": "place", "key": self.alpha, "lane": "master"}, now=self.now + 9)
+        self.assertEqual(res2["board"]["done"], [])
+        cols_master = {c["key"]: c for c in res2["board"]["columns"]}
+        self.assertEqual([c["key"] for c in cols_master["master"]["cards"]], [self.alpha])
+
+    def test_http_board_place_hold_card_errors_and_existing_actions(self):
+        base = self._start_server()
+
+        # GET /api/board
+        status, board = self._request_json(f"{base}/api/board")
+        self.assertEqual(status, 200)
+        self.assertIn("columns", board)
+        self.assertIn("counts", board)
+
+        # POST /api/lanes action="place"
+        status, res = self._request_json(
+            f"{base}/api/lanes",
+            method="POST",
+            payload={"action": "place", "key": self.alpha, "lane": "produce"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(res["ok"])
+        self.assertIn("lanes", res)
+        self.assertIn("board", res)
+        cols_after = {c["key"]: c for c in res["board"]["columns"]}
+        self.assertEqual([c["key"] for c in cols_after["produce"]["cards"]], [self.alpha])
+
+        # Existing assign/deck/focus/move actions still return {"ok": True, "lanes": ...}
+        status, res_assign = self._request_json(
+            f"{base}/api/lanes",
+            method="POST",
+            payload={"action": "assign", "key": self.beta, "lane": "produce"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(set(res_assign.keys()), {"ok", "lanes"})
+
+        # POST /api/planner action="hold_card"
+        status, hold_res = self._request_json(
+            f"{base}/api/planner",
+            method="POST",
+            payload={"action": "hold_card", "key": self.alpha, "reason": "Mix break", "until": ""},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(hold_res["ok"])
+        self.assertEqual(hold_res["view"], "project")
+        self.assertEqual(hold_res["project"]["key"], self.alpha)
+        self.assertIn("board", hold_res)
+        self.assertEqual([c["key"] for c in hold_res["board"]["on_hold"]], [self.alpha])
+
+        # Error cases return 400 with {"error": ...}
+        for bad_lane_payload in (
+            {"action": "place", "key": self.alpha, "lane": "badlane"},
+            {"action": "place", "key": "nonexistent key", "lane": "produce"},
+            {"action": "place", "key": "", "lane": "produce"},
+        ):
+            status, err = self._request_json(f"{base}/api/lanes", method="POST", payload=bad_lane_payload)
+            self.assertEqual(status, 400)
+            self.assertIn("error", err)
+
+        for bad_hold_payload in (
+            {"action": "hold_card", "key": "nonexistent key", "reason": "x", "until": ""},
+            {"action": "hold_card", "key": "", "reason": "x", "until": ""},
+            {"action": "hold_card", "key": self.alpha, "reason": "x", "until": "2020-01-01"},
+        ):
+            status, err = self._request_json(f"{base}/api/planner", method="POST", payload=bad_hold_payload)
+            self.assertEqual(status, 400)
+            self.assertIn("error", err)
+
+
+class ProjectsRedesignBoardTests(unittest.TestCase):
+    """Projects redesign API & board contract tests, written before implementation.
+
+    Failure modes this class guards against:
+    1. lanes_model lane membership and get_board columns disagree after move, advance,
+       set_stage, put_on_deck, unpin, or place.
+    2. new_from_live leaks tiny/dormant/project songs or misses suggested_column/suggested_link,
+       or auto-mode adopt drops sets after 14 days, repeats writes, or touches sessions.
+    3. A4b: legacy finished/abandoned metadata or released stage land in wrong shelf.
+    4. A4c: card idle >45 days moved to Idea or with manual_stage goes dormant instead of staying on Board.
+    5. HTTP /api/planner new actions (move, advance, release, create, adopt, dismiss, unpin),
+       planned-song open guards, or app-settings validation fail or leak wrong status codes.
+    """
+
+    def setUp(self):
+        fd, path = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        self.db_path = tracker.Path(path)
+        self.addCleanup(self._cleanup_db)
+        dashboard.CONFIG_CACHE.clear()
+        self.addCleanup(dashboard.CONFIG_CACHE.clear)
+
+        tracker.DB_PATH = self.db_path
+        dashboard.DB_PATH = self.db_path
+        tracker.setup_db()
+        with closing(tracker.sqlite3.connect(tracker.DB_PATH)) as conn:
+            dashboard.run_schema_migrations(conn)
+
+        self.now = 1_700_000_000.0
+        self.today = datetime.fromtimestamp(self.now).date()
+
+    def _cleanup_db(self):
+        for suffix in ("", "-shm", "-wal"):
+            try:
+                (tracker.Path(str(self.db_path) + suffix)).unlink()
+            except FileNotFoundError:
+                pass
+
+    def _insert_session(self, name, start, end, active):
+        with closing(tracker.sqlite3.connect(tracker.DB_PATH)) as conn:
+            conn.execute(
+                "INSERT INTO sessions (project_name, start_time, last_seen_time, end_time, active_seconds) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (name, start, end, end, active),
+            )
+            conn.commit()
+
+    def _sessions_checksum(self):
+        with closing(tracker.sqlite3.connect(self.db_path)) as conn:
+            rows = conn.execute(
+                "SELECT id, project_name, start_time, end_time, active_seconds, last_seen_time FROM sessions ORDER BY id"
+            ).fetchall()
+        return hashlib.sha256(json.dumps(rows).encode("utf-8")).hexdigest()
+
+    def _start_server(self):
+        server = HTTPServer(("127.0.0.1", 0), dashboard.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    def _request_json(self, url, method="GET", payload=None):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if payload is not None else {}
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_lanes_model_and_get_board_placement_agreement(self):
+        self._insert_session("Song One", self.now - 3600, self.now - 1800, 1800.0)
+        self._insert_session("Song Two - Mixing", self.now - 1800, self.now - 900, 1200.0)
+        k1 = songs.song_key("Song One")
+        k2 = songs.song_key("Song Two - Mixing")
+
+        def assert_agreement():
+            lm = songs.lanes_model(self.db_path, now=self.now + 10)
+            bd = dashboard.get_board(now=self.now + 10)
+            board_cols = {c["key"]: [card["key"] for card in c["cards"]] for c in bd["columns"]}
+            for lane in lm["lanes"]:
+                lk = lane["key"]
+                expected_lane_keys = ([lane["deck"]["key"]] if lane["deck"] else []) + [q["key"] for q in lane["queue"]]
+                for sk in expected_lane_keys:
+                    self.assertIn(sk, board_cols[lk])
+                if lk == lm["now_lane"] and lane["deck"]:
+                    self.assertIsNotNone(bd["today"])
+                    self.assertEqual(bd["today"]["key"], lane["deck"]["key"])
+
+        planner.move(self.db_path, k1, "produce", now=self.now + 1)
+        assert_agreement()
+        songs.put_on_deck(self.db_path, k1, now=self.now + 2)
+        assert_agreement()
+        planner.advance(self.db_path, k1, now=self.now + 3)
+        assert_agreement()
+        songs.set_stage(self.db_path, k1, "mastering", now=self.now + 4)
+        assert_agreement()
+        songs.unpin(self.db_path, k1, now=self.now + 5)
+        assert_agreement()
+        planner.move(self.db_path, k2, "mix", now=self.now + 6)
+        assert_agreement()
+        planner.move(self.db_path, k1, "idea", now=self.now + 7)
+        assert_agreement()
+
+    def test_new_from_live_tray_and_auto_adopt_idempotence(self):
+        self._insert_session("Recent Idea 120bpm", self.now - 2 * 86400, self.now - 2 * 86400 + 1800, 1800.0)
+        self._insert_session("Recent Mix - Mixing", self.now - 3 * 86400, self.now - 3 * 86400 + 1200, 1200.0)
+        self._insert_session("Tiny Sketch", self.now - 86400, self.now - 86400 + 300, 300.0)
+        self._insert_session("Stale Undecided", self.now - 20 * 86400, self.now - 20 * 86400 + 3600, 3600.0)
+        planner.create_planned(self.db_path, "Recent Idea", now=self.now - 5 * 86400)
+
+        before_sum = self._sessions_checksum()
+        board = dashboard.get_board(now=self.now)
+        tray = {item["key"]: item for item in board["new_from_live"]}
+        idea_k = songs.song_key("Recent Idea 120bpm")
+        mix_k = songs.song_key("Recent Mix - Mixing")
+        self.assertEqual(set(tray.keys()), {idea_k, mix_k})
+        self.assertEqual(tray[idea_k]["suggested_column"], "idea")
+        self.assertEqual(tray[idea_k]["suggested_link"], {"key": "recent idea", "title": "Recent Idea"})
+        self.assertEqual(tray[mix_k]["suggested_column"], "mix")
+        self.assertIsNone(tray[mix_k]["suggested_link"])
+
+        # Enable auto mode -> adopts tray-eligible sets once, never drops after 14+ days, never touches sessions
+        dashboard.set_app_setting("new_live_sets_mode", "auto")
+        board_auto = dashboard.get_board(now=self.now + 1)
+        self.assertEqual(board_auto["new_live_sets_mode"], "auto")
+        self.assertEqual(board_auto["new_from_live"], [])
+        cols = {c["key"]: [card["key"] for card in c["cards"]] for c in board_auto["columns"]}
+        self.assertIn(idea_k, cols["idea"])
+        self.assertIn(mix_k, cols["mix"])
+
+        # Repeat call is idempotent, and cards survive past day 15
+        board_later = dashboard.get_board(now=self.now + 20 * 86400)
+        cols_later = {c["key"]: [card["key"] for card in c["cards"]] for c in board_later["columns"]}
+        self.assertIn(idea_k, cols_later["idea"])
+        self.assertIn(mix_k, cols_later["mix"])
+        self.assertEqual(self._sessions_checksum(), before_sum)
+
+    def test_a4b_released_vs_set_aside_split(self):
+        self._insert_session("Modern Release", self.now - 1000, self.now - 500, 1800.0)
+        self._insert_session("Legacy Finished", self.now - 2000, self.now - 1500, 1800.0)
+        self._insert_session("Legacy Abandoned", self.now - 3000, self.now - 2500, 1800.0)
+        self._insert_session("Dismissed Set", self.now - 4000, self.now - 3500, 1800.0)
+        with closing(tracker.sqlite3.connect(self.db_path)) as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS project_metadata "
+                "(project_name TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT '', "
+                "due_date TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT 0)"
+            )
+            conn.execute(
+                "INSERT INTO project_metadata(project_name, status, due_date, updated_at) VALUES(?, 'finished', '', 0)",
+                ("Legacy Finished",),
+            )
+            conn.execute(
+                "INSERT INTO project_metadata(project_name, status, due_date, updated_at) VALUES(?, 'abandoned', '', 0)",
+                ("Legacy Abandoned",),
+            )
+            conn.commit()
+
+        mod_k = songs.song_key("Modern Release")
+        fin_k = songs.song_key("Legacy Finished")
+        abn_k = songs.song_key("Legacy Abandoned")
+        dis_k = songs.song_key("Dismissed Set")
+        planner.release(self.db_path, mod_k, self.today.isoformat(), now=self.now)
+        planner.dismiss(self.db_path, dis_k, now=self.now)
+
+        board = dashboard.get_board(now=self.now + 1)
+        self.assertEqual({c["key"] for c in board["released"]}, {mod_k, fin_k})
+        self.assertEqual({c["key"] for c in board["paused"]["set_aside"]}, {abn_k, dis_k})
+        self.assertIsNone(planner.get_project(self.db_path, fin_k, now=self.now + 1)["project"]["recap"])
+
+    def test_a4c_dormant_guard_for_idea_planned_and_manual_stage(self):
+        self._insert_session("Old Sketch", self.now - 60 * 86400, self.now - 60 * 86400 + 600, 600.0)
+        self._insert_session("Old Mix", self.now - 60 * 86400, self.now - 60 * 86400 + 600, 600.0)
+        old_k = songs.song_key("Old Sketch")
+        mix_k = songs.song_key("Old Mix")
+        planner.move(self.db_path, old_k, "idea", now=self.now)
+        songs.set_stage(self.db_path, mix_k, "mixing", now=self.now)
+        planned_k = planner.create_planned(self.db_path, "Ancient Idea", now=self.now - 60 * 86400)
+
+        board = dashboard.get_board(now=self.now + 1)
+        cols = {c["key"]: [card["key"] for card in c["cards"]] for c in board["columns"]}
+        self.assertIn(old_k, cols["idea"])
+        self.assertIn(planned_k, cols["idea"])
+        self.assertIn(mix_k, cols["mix"])
+
+    def test_http_planner_new_actions_open_guards_and_settings_validation(self):
+        self._insert_session("Live Candidate", self.now - 1000, self.now - 500, 1800.0)
+        self._insert_session("Queued Mix - Mixing", self.now - 2000, self.now - 1500, 1800.0)
+        live_k = songs.song_key("Live Candidate")
+        queued_k = songs.song_key("Queued Mix - Mixing")
+        base = self._start_server()
+
+        # Create planned project
+        status, created = self._request_json(
+            f"{base}/api/planner",
+            method="POST",
+            payload={"action": "create", "title": "Dream Song", "due_date": (self.today + timedelta(days=7)).isoformat()},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(created["ok"])
+        pk = created["created_key"]
+        self.assertEqual(created["project"]["column"], "idea")
+        self.assertTrue(created["project"]["planned"])
+        self.assertEqual(created["project"]["due_kind"], "set")
+        self.assertIn("stage_hours", created["project"])
+        self.assertIn("link_candidates", created["project"])
+
+        # Open on planned song returns 400 on /api/planner, /api/on-deck, and /api/open-project
+        expected_msg = "This project has no Live set yet. Save one in Live with the same name, or link a Live set."
+        status, err = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "open", "key": pk})
+        self.assertEqual(status, 400)
+        self.assertEqual(err["error"], expected_msg)
+        status, err = self._request_json(f"{base}/api/open-project", method="POST", payload={"song_key": pk})
+        self.assertEqual(status, 400)
+        self.assertEqual(err["error"], expected_msg)
+        songs.put_on_deck(self.db_path, pk, now=self.now + 1)
+        status, err = self._request_json(f"{base}/api/on-deck", method="POST", payload={"action": "open", "key": pk})
+        self.assertEqual(status, 400)
+        self.assertEqual(err["error"], expected_msg)
+
+        # Unpin
+        status, unpinned = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "unpin", "key": pk})
+        self.assertEqual(status, 200)
+        self.assertFalse(unpinned["project"]["pinned"])
+
+        # Move / advance / release (with queued_k in mix to verify next_up)
+        self._request_json(f"{base}/api/planner", method="POST", payload={"action": "move", "key": queued_k, "column": "master"})
+        status, adv = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "advance", "key": pk})
+        self.assertEqual(status, 200)
+        self.assertEqual(adv["project"]["column"], "mix")
+        status, adv2 = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "advance", "key": pk})
+        self.assertEqual(status, 200)
+        self.assertEqual(adv2["project"]["column"], "master")
+        status, bad_adv = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "advance", "key": pk})
+        self.assertEqual(status, 400)
+
+        status, rel = self._request_json(
+            f"{base}/api/planner",
+            method="POST",
+            payload={"action": "release", "key": pk, "note": "Released!", "link": "https://example.com"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(rel["project"]["column"], "released")
+        self.assertIsNotNone(rel["project"]["recap"])
+        self.assertEqual(rel["next_up"]["key"], queued_k)
+
+        # Adopt and dismiss
+        status, adopted = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "adopt", "key": live_k})
+        self.assertEqual(status, 200)
+        self.assertEqual(adopted["project"]["column"], "idea")
+        status, dismissed = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "dismiss", "key": live_k})
+        self.assertEqual(status, 200)
+        self.assertIn(live_k, [c["key"] for c in dismissed["board"]["paused"]["set_aside"]])
+
+        # Unknown column -> 400
+        status, _ = self._request_json(f"{base}/api/planner", method="POST", payload={"action": "move", "key": queued_k, "column": "bad"})
+        self.assertEqual(status, 400)
+
+        # Settings validation
+        for k, good, bad in (
+            ("new_live_sets_mode", "auto", "everywhere"),
+            ("menubar_time_format", "quarter", "decimal"),
+        ):
+            status, _ = self._request_json(f"{base}/api/app-settings", method="POST", payload={"key": k, "value": good})
+            self.assertEqual(status, 200)
+            status, _ = self._request_json(f"{base}/api/app-settings", method="POST", payload={"key": k, "value": bad})
+            self.assertEqual(status, 400)
 
 
 if __name__ == "__main__":

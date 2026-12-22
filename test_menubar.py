@@ -60,7 +60,9 @@ sys.modules["rumps"] = _RumpsModule()
 import menubar
 from menubar import (
     fmt_dur,
+    fmt_plain,
     fmt_quarter,
+    fmt_goal_time,
     today_seconds,
     TrackerThread,
     DashboardProcess,
@@ -71,6 +73,7 @@ from menubar import (
     DASHBOARD_WINDOW_SCRIPT,
     acquire_instance_lock,
 )
+import dashboard_window
 import tracker
 
 
@@ -150,6 +153,35 @@ class FmtQuarterTests(unittest.TestCase):
     def test_banker_rounding_down_at_half_quarter(self):
         # 675 / 900 = 0.75 -> round(0.75) = 1 -> 1/4
         self.assertEqual(fmt_quarter(675), "\u00bc")
+
+
+class FmtPlainAndGoalTests(unittest.TestCase):
+    def test_fmt_plain_formats_clean_hours_and_minutes(self):
+        self.assertEqual(fmt_plain(0), "0m")
+        self.assertEqual(fmt_plain(59), "0m")
+        self.assertEqual(fmt_plain(60), "1m")
+        self.assertEqual(fmt_plain(2700), "45m")
+        self.assertEqual(fmt_plain(3600), "1h")
+        self.assertEqual(fmt_plain(5400), "1h 30m")
+        self.assertEqual(fmt_plain(6300), "1h 45m")
+        self.assertEqual(fmt_plain(7200), "2h")
+
+    def test_fmt_goal_time_plain_and_quarter_styles(self):
+        self.assertEqual(fmt_goal_time(5400, None), "1h 30m")
+        self.assertEqual(fmt_goal_time(3600, 3.0), "1h/3h")
+        self.assertEqual(fmt_goal_time(0, 2.0), "0m/2h")
+        self.assertEqual(fmt_goal_time(5400, None, style="quarter"), "1\u00bd")
+        self.assertEqual(fmt_goal_time(6300, 3.0, style="quarter"), "1\u00be/3h")
+        self.assertEqual(fmt_goal_time(0, None, style="quarter"), "0m")
+
+    def test_menubar_time_format_reads_app_setting_with_plain_fallback(self):
+        import dashboard
+        with patch.object(dashboard, "get_app_setting", return_value="quarter"):
+            self.assertEqual(menubar._menubar_time_format(), "quarter")
+        with patch.object(dashboard, "get_app_setting", return_value=None):
+            self.assertEqual(menubar._menubar_time_format(), "plain")
+        with patch.object(dashboard, "get_app_setting", side_effect=RuntimeError("db locked")):
+            self.assertEqual(menubar._menubar_time_format(), "plain")
 
 # ---------------------------------------------------------------------------
 # today_seconds
@@ -240,9 +272,14 @@ class _AppTestBase(unittest.TestCase):
 
     def setUp(self):
         # Prevent Tracker.__init__ from hitting the real DB / filesystem.
+        self._route_tmpdir = tempfile.TemporaryDirectory()
+        self._route_file = Path(self._route_tmpdir.name) / "window-route"
         self._patchers = [
             patch.object(menubar.AbletonTrackerApp, "_refresh_projects"),
             patch.object(menubar, "yesterday_seconds", return_value=0),
+            patch.object(menubar, "_menubar_time_format", return_value="plain", create=True),
+            patch.object(menubar, "WINDOW_ROUTE_PATH", self._route_file, create=True),
+            patch.object(dashboard_window, "WINDOW_ROUTE_PATH", self._route_file, create=True),
             patch.object(tracker, "acquire_writer_lock", return_value=MagicMock()),
             patch.object(tracker, "setup_db"),
             patch.object(tracker, "close_stale_open_sessions", return_value=0),
@@ -264,6 +301,7 @@ class _AppTestBase(unittest.TestCase):
         self._thread_start.stop()
         for p in reversed(self._patchers):
             p.stop()
+        self._route_tmpdir.cleanup()
 
 
 class AbletonTrackerAppPauseTests(_AppTestBase):
@@ -453,9 +491,9 @@ class AbletonTrackerAppRefreshTests(_AppTestBase):
              patch.object(menubar, "production_run_days", return_value=0), \
              patch.object(menubar, "_get_default_goals", return_value=(None, None)):
             self.app._refresh(None)
-        self.assertEqual(self.app.title, "\u26a0 \u00bd")
+        self.assertEqual(self.app.title, "\u26a0 30m")
         self.assertIn("Error (3): Something broke badly", self.app.status_item.title)
-        self.assertIn("Today: \u00bd", self.app.today_item.title)
+        self.assertIn("Today: 30m", self.app.today_item.title)
 
     def test_refresh_today_item_formatted(self):
         self.app.tracker_thread.status.return_value = self._make_status(
@@ -465,10 +503,18 @@ class AbletonTrackerAppRefreshTests(_AppTestBase):
             self.app._refresh(None)
         self.assertIn("1", self.app.today_item.title)
 
-    def test_refresh_title_includes_quarter(self):
+    def test_refresh_title_includes_plain_time(self):
         self.app.tracker_thread.status.return_value = self._make_status(
             tracker.STATE_TRACKING, project_name="Song")
         with patch.object(menubar, "day_seconds", return_value=5400):
+            self.app._refresh(None)
+        self.assertIn("1h 30m", self.app.title)
+
+    def test_refresh_title_includes_quarter_when_enabled(self):
+        self.app.tracker_thread.status.return_value = self._make_status(
+            tracker.STATE_TRACKING, project_name="Song")
+        with patch.object(menubar, "_menubar_time_format", return_value="quarter"), \
+             patch.object(menubar, "day_seconds", return_value=5400):
             self.app._refresh(None)
         self.assertIn("1\u00bd", self.app.title)
 
@@ -478,7 +524,7 @@ class AbletonTrackerAppRefreshTests(_AppTestBase):
         with patch.object(menubar, "day_seconds", return_value=5400), \
              patch.object(menubar, "production_run_days", return_value=7):
             self.app._refresh(None)
-        self.assertEqual(self.app.title, "1½")
+        self.assertEqual(self.app.title, "1h 30m")
         self.assertEqual(self.app._badge_key[0], "tracking")
         self.assertEqual(self.app.streak_item.title, "Streak: 7 days")
 
@@ -512,7 +558,7 @@ class AbletonTrackerAppRefreshTests(_AppTestBase):
         with patch.object(menubar, "BADGE_DIR", Path("/dev/null/nope")), \
              patch.object(menubar, "day_seconds", return_value=5400):
             self.app._refresh(None)
-        self.assertEqual(self.app.title, "● 1½")
+        self.assertEqual(self.app.title, "● 1h 30m")
 
     def test_badge_png_is_valid(self):
         import struct, zlib
@@ -651,17 +697,13 @@ class DeckActionTests(_AppTestBase):
         menubar.rumps.alert.assert_not_called()
         self.app._refresh.assert_called_with(None)
 
-    def test_swap_asks_and_cancel_keeps_current(self):
+    def test_swap_switches_without_prompt_or_snooze(self):
         self.app.deck_pick(self.keys["April 2026 - Prince - 130 bpm Emaj"])
-        menubar.rumps.alert.return_value = 0
         self.app.deck_pick(self.keys["August 2026 - DANCE - 118 bpm"])
-        self.assertEqual(self.deck()["title"], "April 2026 - Prince - 130 bpm Emaj")
-        self.assertEqual(len(self.opened), 1)
-        menubar.rumps.alert.return_value = -1
-        self.app.deck_pick(self.keys["August 2026 - DANCE - 118 bpm"])
+        menubar.rumps.alert.assert_not_called()
         self.assertEqual(self.deck()["title"], "August 2026 - DANCE - 118 bpm")
         prince = next(s for s in self.songs.load_songs(self.db) if s["title"].startswith("April"))
-        self.assertEqual(prince["snoozed_until"], (date.today() + timedelta(days=30)).isoformat())
+        self.assertEqual(prince["snoozed_until"], "")
 
     def test_offline_drive_explains_instead_of_crashing(self):
         menubar.resolve_project_path.side_effect = ValueError("This Live set is no longer available. Check its folder or reconnect the drive.")
@@ -750,6 +792,8 @@ class DeckActionTests(_AppTestBase):
         actions = mock_panel_cls.attach.call_args[0][3]
         self.assertIn("lane_focus", actions)
         self.assertEqual(actions["lane_focus"], self.app.lane_focus)
+        self.assertIn("deck_forward", actions)
+        self.assertEqual(actions["deck_forward"], self.app.deck_forward)
         with patch.object(menubar.songs, "set_now_lane", wraps=menubar.songs.set_now_lane) as spy:
             actions["lane_focus"]("master")
         spy.assert_called_once_with(self.db, "master")
@@ -767,6 +811,128 @@ class DeckActionTests(_AppTestBase):
             state="tracking",
             deck=self.app._deck_model,
         )
+
+    def test_build_deck_model_includes_forward_label_and_planned(self):
+        key = self.keys["April 2026 - Prince - 130 bpm Emaj"]
+        self.songs.assign_lane(self.db, key, "mix")
+        self.songs.set_lane_deck(self.db, key)
+        self.songs.set_now_lane(self.db, "mix")
+        with patch.object(menubar.songs, "column_of", return_value="mix", create=True), \
+             patch.object(
+                 menubar.songs,
+                 "forward_step",
+                 return_value={"column": "master", "stage": "mastering", "label": "Move to Master \u2192"},
+                 create=True,
+             ):
+            model = self.app._build_deck_model()
+        self.assertEqual(model["deck"]["forward_label"], "Move to Master \u2192")
+        self.assertEqual(model["deck"]["column"], "mix")
+        self.assertFalse(model["deck"]["planned"])
+
+    def test_deck_forward_advances_non_master_song(self):
+        key = self.keys["April 2026 - Prince - 130 bpm Emaj"]
+        self.app.deck_pick(key)
+        self.app._refresh.reset_mock()
+        with patch.object(menubar.songs, "column_of", return_value="produce", create=True), \
+             patch.object(menubar.songs, "advance_card", create=True) as mock_advance:
+            self.app.deck_forward()
+        mock_advance.assert_called_once_with(self.db, key)
+        self.app._refresh.assert_called_once_with(None)
+
+    def test_deck_forward_at_master_opens_release_route(self):
+        key = self.keys["April 2026 - Prince - 130 bpm Emaj"]
+        self.app.deck_pick(key)
+        with patch.object(menubar.songs, "column_of", return_value="master", create=True), \
+             patch.object(menubar.songs, "advance_card", create=True) as mock_advance, \
+             patch.object(self.app, "_native_window_available", return_value=True), \
+             patch.object(menubar.DashboardProcess, "open") as mock_open:
+            self.app.deck_forward()
+        mock_advance.assert_not_called()
+        mock_open.assert_called_once()
+        self.assertTrue(self._route_file.exists())
+        import json, urllib.parse
+        payload = json.loads(self._route_file.read_text(encoding="utf-8"))
+        self.assertEqual(payload["route"], f"project/{urllib.parse.quote(key, safe='')}/release")
+
+    def test_planned_song_open_routes_to_project_page_without_open_project(self):
+        planned = {"key": "my new idea", "title": "My New Idea", "planned": True, "files": []}
+        with patch.object(self.app, "_native_window_available", return_value=True), \
+             patch.object(menubar.DashboardProcess, "open") as mock_open:
+            self.app._open_song(planned)
+        self.assertEqual(self.opened, [])
+        mock_open.assert_called_once()
+        import json
+        payload = json.loads(self._route_file.read_text(encoding="utf-8"))
+        self.assertEqual(payload["route"], "project/my%20new%20idea")
+
+
+class WindowRouteIPCTests(_AppTestBase):
+    """Window route IPC, customize_projects deep link, and route consumption.
+
+    Failure modes: stale route honored; consumed route left on disk and replayed;
+    disallowed route injected; customize_projects opens #board instead of
+    settings-projects; live watcher skips evaluate_js on arrival.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.app = AbletonTrackerApp()
+
+    def test_write_and_consume_route_once(self):
+        menubar._write_window_route("settings-projects")
+        self.assertTrue(self._route_file.exists())
+        self.assertEqual(dashboard_window.consume_window_route(), "settings-projects")
+        self.assertFalse(self._route_file.exists())
+        self.assertIsNone(dashboard_window.consume_window_route())
+
+    def test_stale_or_disallowed_route_is_ignored_and_unlinked(self):
+        import json
+        self._route_file.write_text(json.dumps({"route": "settings-projects", "at": time.time() - 31}), encoding="utf-8")
+        self.assertIsNone(dashboard_window.consume_window_route())
+        self.assertFalse(self._route_file.exists())
+
+        self._route_file.write_text(json.dumps({"route": "javascript:alert(1)", "at": time.time()}), encoding="utf-8")
+        self.assertIsNone(dashboard_window.consume_window_route())
+        self.assertFalse(self._route_file.exists())
+
+        self._route_file.write_text("{bad json", encoding="utf-8")
+        self.assertIsNone(dashboard_window.consume_window_route())
+        self.assertFalse(self._route_file.exists())
+
+    def test_customize_projects_writes_route_before_opening_native_window(self):
+        events = []
+
+        def fake_open(dp):
+            events.append(("open", self._route_file.exists()))
+
+        with patch.object(self.app, "_native_window_available", return_value=True), \
+             patch.object(menubar.DashboardProcess, "open", fake_open):
+            self.app.customize_projects(None)
+
+        self.assertEqual(events, [("open", True)])
+        self.assertEqual(dashboard_window.consume_window_route(), "settings-projects")
+
+    def test_customize_projects_browser_fallback_opens_settings_projects_hash(self):
+        with patch.object(self.app, "_native_window_available", return_value=False), \
+             patch.object(self.app.dashboard, "start_server") as mock_start, \
+             patch("webbrowser.open") as mock_browser:
+            self.app.customize_projects(None)
+        mock_start.assert_called_once()
+        mock_browser.assert_called_once_with(f"{menubar.DASHBOARD_URL}/#settings-projects")
+
+    def test_poll_window_route_once_updates_hash_and_activates(self):
+        menubar._write_window_route("project/song%20a/release")
+        fake_window = MagicMock()
+        with patch.object(dashboard_window, "activate_current_app") as mock_act:
+            routed = dashboard_window.poll_window_route_once(fake_window)
+        self.assertEqual(routed, "project/song%20a/release")
+        fake_window.evaluate_js.assert_called_once_with(
+            '(() => { const h = "#project/song%20a/release"; '
+            'if (location.hash === h) { window.applyLocationView && applyLocationView(); } '
+            'else { location.hash = h; } })();'
+        )
+        mock_act.assert_called_once()
+        self.assertFalse(self._route_file.exists())
 
 
 class PanelTests(unittest.TestCase):
@@ -834,7 +1000,7 @@ class PanelTests(unittest.TestCase):
         self.assertTrue(self.panel.deck_title_button.primary)
         self.assertFalse(self.panel.deck_check_button.isHidden())
         self.assertEqual(self.panel.deck_next_button.title(), "Tame vocals")
-        self.assertEqual(self.panel.stats_label.stringValue(), "Today 1h 20m \u00b7 Week 6h")
+        self.assertEqual(self.panel.stats_label.stringValue(), "Today 1h 20m \u00b7 Week 6h \u00b7 4 days streak")
         self.assertEqual(self.panel.tracker_button.title(), "Open Tracker")
         self.assertTrue(self.panel.tracker_button.primary)
         self.assertEqual(self.panel.more_button.title(), "\u22ef")
@@ -923,6 +1089,109 @@ class PanelTests(unittest.TestCase):
         )
         entries_without_ableton = [e[0] for e in self.panel._more_entries() if e is not None]
         self.assertEqual(entries_without_ableton, ["Open Project", "Quit"])
+
+
+class PanelForwardTests(unittest.TestCase):
+    """Forward button and More menu forward entry on MenuBarPanel."""
+
+    def setUp(self):
+        import AppKit as AK
+        from menubar_panel import MenuBarPanel
+
+        self.AK = AK
+        AK.NSApplication.sharedApplication()
+        self.status = AK.NSStatusBar.systemStatusBar().statusItemWithLength_(-1)
+        self.fallback_menu = AK.NSMenu.alloc().initWithTitle_("Fallback")
+        self.project_menu = AK.NSMenu.alloc().initWithTitle_("Open Project")
+        owner_item = AK.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Open Project", None, "")
+        owner_item.setSubmenu_(self.project_menu)
+        self.fallback_menu.addItem_(owner_item)
+        self.status.setMenu_(self.fallback_menu)
+
+        self.calls = []
+        self.actions = {
+            name: (lambda n: (lambda *args, **kwargs: self.calls.append((n, args, kwargs))))(name)
+            for name in (
+                "tracker", "ableton", "quit", "deck_open", "deck_next_save",
+                "deck_next_complete", "lane_focus", "deck_forward", "deck_stage", "deck_snooze", "deck_pick",
+            )
+        }
+        self.panel = MenuBarPanel.attach(self.status, self.project_menu, lambda: None, self.actions)
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        self.panel.dispose()
+        self.AK.NSStatusBar.systemStatusBar().removeStatusItem_(self.status)
+
+    def _deck(self, column="mix", forward_label="Move to Master \u2192", with_song=True):
+        song = {
+            "key": "song-1",
+            "title": "Midnight Sketch",
+            "stage": "Mixing",
+            "stage_key": "mixing",
+            "column": column,
+            "forward_label": forward_label,
+            "next_task": "Tame vocals",
+            "due_value": "",
+            "seconds": 3600.0,
+        } if with_song else None
+        return {
+            "now_lane": column if column in ("produce", "mix", "master") else "produce",
+            "now_lane_label": column.capitalize(),
+            "lanes": [
+                {"key": "produce", "label": "Produce", "deck": song if column == "produce" else None},
+                {"key": "mix", "label": "Mix", "deck": song if column == "mix" else None},
+                {"key": "master", "label": "Master", "deck": song if column == "master" else None},
+            ],
+            "deck": song,
+            "suggestions": [{"key": "song-2", "title": "Second Song", "stage": "idea", "stage_label": "Idea"}],
+        }
+
+    def test_forward_button_and_more_menu_when_forward_label_present(self):
+        self.panel.update(
+            status="Working",
+            today="Today: 1h",
+            week="This week: 2h",
+            run="Streak: \u2014",
+            show_open_ableton=False,
+            state="tracking",
+            deck=self._deck(column="mix", forward_label="Move to Master \u2192"),
+        )
+        self.assertFalse(self.panel.deck_forward_button.isHidden())
+        self.assertEqual(self.panel.deck_forward_button.title(), "Move to Master \u2192")
+        self.assertIn(self.panel.deck_forward_button, self.panel._focus_buttons)
+        self.panel.deck_forward_button.performClick_(None)
+        self.assertEqual(self.calls[-1], ("deck_forward", (), {"song_key": "song-1"}))
+
+        labels = [e[0] for e in self.panel._more_entries() if e is not None]
+        self.assertIn("Move to Master \u2192", labels)
+        self.assertFalse(any(lbl.startswith("Advance to ") for lbl in labels))
+        for expected in ("Mark Released", "Snooze On Deck", "Put On Deck", "Open Project", "Quit"):
+            self.assertIn(expected, labels)
+
+    def test_forward_button_hidden_without_song_or_forward_label(self):
+        self.panel.update(
+            status="Idle",
+            today="Today: 0m",
+            week="This week: 0m",
+            run="Streak: \u2014",
+            show_open_ableton=False,
+            state="idle",
+            deck=self._deck(column="mix", forward_label=""),
+        )
+        self.assertTrue(self.panel.deck_forward_button.isHidden())
+        self.assertNotIn(self.panel.deck_forward_button, self.panel._focus_buttons)
+
+        self.panel.update(
+            status="Idle",
+            today="Today: 0m",
+            week="This week: 0m",
+            run="Streak: \u2014",
+            show_open_ableton=False,
+            state="idle",
+            deck=self._deck(with_song=False),
+        )
+        self.assertTrue(self.panel.deck_forward_button.isHidden())
 
 
 if __name__ == "__main__":
