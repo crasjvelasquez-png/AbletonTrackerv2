@@ -10,10 +10,10 @@
 
   const GUIDE_STEPS = [
     "Projects is home. Every track or idea you're working on lives here as a card.",
-    'New Live sets arrive in New from Live at the top, or you can plan one anytime with + New project.',
-    'Cards move left to right as you finish stages: Idea \u2192 Produce \u2192 Mix \u2192 Master \u2192 Released.',
+    'New Live sets and ideas wait in Onboarding, below your releases. Plan one anytime with + New project.',
+    'Move a song to Produce and it becomes a release: Produce \u2192 Mix \u2192 Master \u2192 Released.',
     'Pick one project for Today at the top to keep your next step front and center.',
-    'Click any card to open its full project page with notes, tasks, Live sets, and release details.',
+    'Click a cover to open its folder: cover art, release date, style, notes, tasks and Live sets.',
     'Activity tracks your studio hours, and your Today project stays in sync with the menu bar.'
   ];
 

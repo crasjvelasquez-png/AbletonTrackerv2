@@ -1,5 +1,5 @@
 /* Projects board view: Today's Focus hero, Due Today strip, New from Live tray,
-   4-column Projects board (Idea -> Produce -> Mix -> Master), List view, Paused & Released shelves.
+   release covers (Produce, Mix, Master) with the Onboarding queue (Idea + New from Live) below, List view, Paused & Released shelves.
    Mounts into #boardRoot (inside #appBoard) and exposes window.Board = { show, refresh, syncLiveSongKey }.
 
    UI failure modes guarded by this module:
@@ -25,7 +25,7 @@ window.Board = (() => {
       }[c]));
 
   const DEFAULT_COLUMNS = [
-    { key: 'idea', label: 'Idea', cards: [] },
+    { key: 'idea', label: 'Onboarding', cards: [] },
     { key: 'produce', label: 'Produce', cards: [] },
     { key: 'mix', label: 'Mix', cards: [] },
     { key: 'master', label: 'Master', cards: [] },
@@ -33,8 +33,9 @@ window.Board = (() => {
 
   const COLUMN_KEYS = ['idea', 'produce', 'mix', 'master'];
 
+  // The board shows the 'idea' column as Onboarding: songs waiting to become releases.
   const LANE_LABELS = {
-    idea: 'Idea',
+    idea: 'Onboarding',
     produce: 'Produce',
     mix: 'Mix',
     master: 'Master',
@@ -61,6 +62,8 @@ window.Board = (() => {
     { key: 'paused', label: 'Paused', countKey: 'paused' },
     { key: 'released', label: 'Released', countKey: 'released' },
   ];
+
+  const ONBOARDING_PREVIEW = 6;
 
   const TRAY_COLLAPSED_KEY = 'ableton_tracker_new_live_collapsed_v1';
 
@@ -90,6 +93,7 @@ window.Board = (() => {
     liveKey: '',
     editingTodayTask: false,
     trayCollapsed: readTrayCollapsed(),
+    showAllOnboarding: false,
     showAllTray: false,
     otherSetsOpen: false,
     highlightedKey: '',
@@ -180,7 +184,7 @@ window.Board = (() => {
     const cols = Array.isArray(m?.columns) && m.columns.length ? m.columns : DEFAULT_COLUMNS;
     return cols.map(col => ({
       key: String(col?.key ?? ''),
-      label: String(col?.label || laneLabel(col?.key) || ''),
+      label: col?.key === 'idea' ? LANE_LABELS.idea : String(col?.label || laneLabel(col?.key) || ''),
       cards: Array.isArray(col?.cards) ? col.cards : [],
     }));
   }
@@ -280,6 +284,8 @@ window.Board = (() => {
       card?.column,
       card?.stage,
       card?.hold_reason,
+      card?.release_info?.artist,
+      card?.release_info?.style,
     ].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(query);
   }
@@ -1225,11 +1231,10 @@ window.Board = (() => {
         </section>${renderReleasedFooter(m)}`;
       }
 
-      const trayHtml = renderNewFromLiveTray(m, { prominent: false });
       const bodyHtml = state.activeMode === 'list'
-        ? renderActiveListView(m, query)
+        ? `${renderNewFromLiveTray(m)}${renderActiveListView(m, query)}`
         : renderBoardColumns(m, query);
-      return `${trayHtml}${bodyHtml}${renderReleasedFooter(m)}`;
+      return `${bodyHtml}${renderReleasedFooter(m)}`;
     }
     if (state.tab === 'paused') return renderPausedTab(m, query);
     if (state.tab === 'released') return renderReleasedTab(m, query);
@@ -1238,31 +1243,54 @@ window.Board = (() => {
 
   function renderBoardColumns(m, query) {
     const cols = getColumns(m);
-    const colsHtml = cols.map(col => {
-      const visible = col.cards.filter(card => matchesSearch(card, query));
-      const addExpanded = state.popover?.type === 'col-add' && state.popover?.lane === col.key;
-      const cardsHtml = visible.length
-        ? visible.map(card => renderBoardCard(card, col.key)).join('')
-        : `<div class="bd-col-empty">
-            <p>${query ? `No matching projects in ${esc(col.label)}` : `No projects in ${esc(col.label)} yet`}</p>
-            ${!query ? `<button class="btn small" type="button" data-board="add-to-col" data-lane="${esc(col.key)}" aria-haspopup="dialog" aria-expanded="${addExpanded}">+ Add project</button>` : ''}
-          </div>`;
+    const stagesHtml = cols.filter(col => col.key !== 'idea').map(col => renderStageColumn(col, query)).join('');
+    const onboarding = cols.find(col => col.key === 'idea');
+    return `<div class="bd-columns" id="boardColumns">${stagesHtml}${onboarding ? renderOnboarding(m, onboarding, query) : ''}</div>`;
+  }
 
-      return `<section class="bd-col" data-col-lane="${esc(col.key)}" aria-labelledby="bdCol-${esc(col.key)}">
-        <header class="bd-col-head">
-          <div class="bd-col-title-wrap">
-            <h3 class="bd-col-title" id="bdCol-${esc(col.key)}">${esc(col.label)}</h3>
-            <span class="bd-col-count">${esc(visible.length)}</span>
-          </div>
-          <button class="btn small subtle bd-col-add-btn" type="button" data-board="add-to-col" data-lane="${esc(col.key)}" aria-haspopup="dialog" aria-expanded="${addExpanded}">
-            <span aria-hidden="true">+</span> Add
-          </button>
-        </header>
-        <div class="bd-col-cards">${cardsHtml}</div>
-      </section>`;
-    }).join('');
+  function renderColumnHead(col, count, sub = '') {
+    const addExpanded = state.popover?.type === 'col-add' && state.popover?.lane === col.key;
+    return `<header class="bd-col-head">
+      <div class="bd-col-title-wrap">
+        <h3 class="bd-col-title" id="bdCol-${esc(col.key)}">${esc(col.label)}</h3>
+        <span class="bd-col-count">${esc(count)}</span>
+        ${sub ? `<p class="bd-col-sub">${esc(sub)}</p>` : ''}
+      </div>
+      <button class="btn small subtle bd-col-add-btn" type="button" data-board="add-to-col" data-lane="${esc(col.key)}" aria-haspopup="dialog" aria-expanded="${addExpanded}" aria-label="Add to ${esc(col.label)}">
+        <span aria-hidden="true">+</span> Add
+      </button>
+    </header>`;
+  }
 
-    return `<div class="bd-columns" id="boardColumns">${colsHtml}</div>`;
+  function renderStageColumn(col, query) {
+    const visible = col.cards.filter(card => matchesSearch(card, query));
+    const bodyHtml = visible.length
+      ? `<div class="bd-release-grid">${visible.map(card => renderReleaseCard(card, col.key)).join('')}</div>`
+      : `<p class="bd-col-empty">${query ? `No matches in ${esc(col.label)}` : `Nothing in ${esc(col.label)} yet`}</p>`;
+    return `<section class="bd-col" data-col-lane="${esc(col.key)}" aria-labelledby="bdCol-${esc(col.key)}">
+      ${renderColumnHead(col, visible.length)}
+      ${bodyHtml}
+    </section>`;
+  }
+
+  function renderOnboarding(m, col, query) {
+    const matches = col.cards.filter(card => matchesSearch(card, query));
+    // A card that was just added must be on screen even when it lands past the preview.
+    if (state.highlightedKey && matches.findIndex(card => card.key === state.highlightedKey) >= ONBOARDING_PREVIEW) {
+      state.showAllOnboarding = true;
+    }
+    const visible = query || state.showAllOnboarding ? matches : matches.slice(0, ONBOARDING_PREVIEW);
+    const moreHtml = !query && matches.length > ONBOARDING_PREVIEW
+      ? `<div class="bd-tray-more"><button type="button" class="bd-inline-link" data-board="onboarding-toggle" aria-expanded="${visible.length === matches.length}">${visible.length < matches.length ? `Show all (${esc(matches.length)})` : 'Show fewer'}</button></div>`
+      : '';
+    const bodyHtml = visible.length
+      ? `<div class="bd-onboarding-rows">${visible.map(card => renderListRow(card, col.key, { draggable: true })).join('')}</div>${moreHtml}`
+      : `<p class="bd-col-empty">${query ? 'No matches in Onboarding' : 'Nothing is waiting'}</p>`;
+    return `<section class="bd-col bd-onboarding" data-col-lane="${esc(col.key)}" aria-labelledby="bdCol-${esc(col.key)}">
+      ${renderColumnHead(col, matches.length, 'Ideas wait here until you move them to Produce.')}
+      ${bodyHtml}
+      ${renderNewFromLiveTray(m)}
+    </section>`;
   }
 
   function renderCardBadges(card) {
@@ -1291,25 +1319,47 @@ window.Board = (() => {
     </div>`;
   }
 
-  function renderBoardCard(card, laneKey) {
+  /* One release: square artwork, title, release date and style. Everything else lives in the folder. */
+  function renderReleaseCard(card, laneKey) {
     const key = String(card?.key ?? '');
-    const nextTask = String(card?.next_task ?? '').trim();
+    const title = String(card?.title ?? '');
+    const info = card?.release_info || {};
     const menuOpen = state.popover?.type === 'card-move' && state.popover?.key === key;
     const isHighlighted = state.highlightedKey && state.highlightedKey === key;
+    const isPlannedNoFiles = Boolean(card?.planned) && (Number(card?.file_count) || 0) === 0;
+    const isLive = Boolean(key) && key === liveSongKey();
     const fwd = card?.forward && card.forward.label ? card.forward : FORWARD_MAP[laneKey] || null;
-    return `<article class="bd-card${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${isHighlighted ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(laneKey)}" draggable="true">
-      <div class="bd-card-top">
-        <button type="button" class="bd-card-title" data-board="open-card" data-key="${esc(key)}">${esc(card?.title)}</button>
-        ${renderCardBadges(card)}
-      </div>
-      ${nextTask ? `<p class="bd-card-next">${esc(nextTask)}</p>` : ''}
-      ${renderCardMeta(card)}
-      <div class="bd-card-foot">
-        ${fwd ? `<button type="button" class="bd-card-act bd-card-forward" data-board="forward" data-key="${esc(key)}" data-column="${esc(laneKey)}">${esc(fwd.label)}</button>` : '<span></span>'}
-        <div class="bd-card-actions">
-          ${!card?.is_today ? `<button type="button" class="bd-card-act" data-board="make-today" data-key="${esc(key)}">Today</button>` : ''}
-          <button type="button" class="bd-card-act" data-board="move-menu" data-key="${esc(key)}" data-lane="${esc(laneKey)}" aria-haspopup="menu" aria-expanded="${menuOpen}">Move</button>
+    // The artwork only has room for the destination; "Move to" stays for screen readers.
+    const fwdMatch = /^(Move to )(.+)$/.exec(fwd?.label || '');
+    const fwdHtml = fwdMatch ? `<span class="sr-only">${esc(fwdMatch[1])}</span>${esc(fwdMatch[2])}` : esc(fwd?.label);
+    // Named so it is not mistaken for the release date above it.
+    const dueLabel = formatDueLabel(card).replace(/^Suggested: /, 'Suggested finish: ').replace(/^Due /, 'Finish by ');
+    const releaseText = info.release_date ? formatShortDate(info.release_date) : 'No release date';
+
+    return `<article class="bd-card bd-release${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${isHighlighted ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(laneKey)}" draggable="true">
+      <div class="bd-cover">
+        ${window.CoverArt.html(key, info)}
+        <div class="bd-cover-top">
+          ${card?.is_today
+            ? '<span class="bd-cover-chip">Today</span>'
+            : `<button type="button" class="bd-cover-chip bd-cover-hover" data-board="make-today" data-key="${esc(key)}" aria-label="Pick ${esc(title)} for today">Today</button>`}
+          ${isLive ? '<span class="bd-cover-chip"><i class="bd-live-dot" aria-hidden="true"></i>In Live</span>' : ''}
         </div>
+        ${fwd ? `<button type="button" class="bd-cover-chip bd-cover-hover bd-card-forward" data-board="forward" data-key="${esc(key)}" data-column="${esc(laneKey)}">${fwdHtml}</button>` : ''}
+        ${!isPlannedNoFiles ? `<button type="button" class="bd-cover-open" data-board="open-live" data-key="${esc(key)}" data-title="${esc(title)}" aria-label="Open ${esc(title)} in Live" title="Open in Live">
+          <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5l5-5M5.5 4.5h4v4"/></svg>
+        </button>` : ''}
+      </div>
+      <div class="bd-release-caption">
+        <div class="bd-release-text">
+          <button type="button" class="bd-card-title" data-board="open-card" data-key="${esc(key)}" title="${esc(title)}">${esc(title)}</button>
+          <p class="bd-release-sub${info.release_date ? '' : ' is-empty'}">${esc([releaseText, info.style].filter(Boolean).join(' \u00b7 '))}</p>
+          ${dueLabel ? `<p class="bd-release-sub bd-card-due${isSuggestedDue(card) ? ' is-suggested' : (isOverdueCard(card) ? ' is-overdue' : '')}">${esc(dueLabel)}</p>` : ''}
+          ${isPlannedNoFiles ? '<p class="bd-release-sub bd-release-planned">Planned, no Live set yet</p>' : ''}
+        </div>
+        <button type="button" class="bd-release-menu" data-board="move-menu" data-key="${esc(key)}" data-lane="${esc(laneKey)}" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="Move ${esc(title)}" title="Move">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+        </button>
       </div>
     </article>`;
   }
@@ -1353,12 +1403,12 @@ window.Board = (() => {
     return `<div class="bd-list-view" id="boardListView">${emptySearch}${sections}${otherHtml}</div>`;
   }
 
-  function renderListRow(card, colKey) {
+  function renderListRow(card, colKey, { draggable = false } = {}) {
     const key = String(card?.key ?? '');
     const nextTask = String(card?.next_task ?? '').trim();
     const menuOpen = state.popover?.type === 'card-move' && state.popover?.key === key;
     const fwd = card?.forward && card.forward.label ? card.forward : FORWARD_MAP[colKey] || null;
-    return `<article class="bd-card bd-list-row${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}" data-key="${esc(key)}" data-column="${esc(colKey)}">
+    return `<article class="bd-card bd-list-row${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${state.highlightedKey === key ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(colKey)}"${draggable ? ' draggable="true"' : ''}>
       <div class="bd-list-row-main">
         <div class="bd-list-row-titleline">
           <button type="button" class="bd-card-title" data-board="open-card" data-key="${esc(key)}">${esc(card?.title)}</button>
@@ -1843,6 +1893,12 @@ window.Board = (() => {
       state.trayCollapsed = !state.trayCollapsed;
       writeTrayCollapsed(state.trayCollapsed);
       draw();
+      return;
+    }
+    if (kind === 'onboarding-toggle') {
+      state.showAllOnboarding = !state.showAllOnboarding;
+      draw();
+      mainEl?.querySelector('[data-board="onboarding-toggle"]')?.focus({ preventScroll: true });
       return;
     }
     if (kind === 'tray-show-all') {

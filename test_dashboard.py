@@ -1501,7 +1501,7 @@ class BoardTests(unittest.TestCase):
     CARD_KEYS = {
         "key", "title", "lane", "stage", "inferred_stage", "group", "settled",
         "list_override", "is_today", "is_deck", "next_task", "due_value", "due",
-        "overdue", "todo_open", "seconds", "file_count", "hold_reason", "hold_until",
+        "overdue", "todo_open", "seconds", "file_count", "hold_reason", "release_info", "hold_until",
         "column", "forward", "due_kind", "planned", "last_seen",
     }
     SUGGESTION_KEYS = {"key", "title", "lane", "stage", "seconds", "due_value"}

@@ -64,6 +64,7 @@ window.ProjectPage = (() => {
     releaseOpen: false,
     releaseError: '',
     releaseSubmitting: false,
+    coverSaving: new Set(),
     reports: {},         // { [fileName]: { loading, error, data, open } }
     notesDirty: false,
     notesStatus: '',     // '' | 'saving' | 'saved' | 'error'
@@ -504,6 +505,8 @@ window.ProjectPage = (() => {
 
   function close() {
     if (!state.open) return;
+    // Leaving a release field saves it; make sure that happens before the page is hidden.
+    if (document.activeElement?.matches?.('[data-pp-release-field]')) document.activeElement.blur();
     flushPendingNotes();
     loadController?.abort();
     loadSeq++;
@@ -609,7 +612,7 @@ window.ProjectPage = (() => {
   function prepareReleaseDraft(p) {
     const existing = p?.recap || p?.release || null;
     state.releaseError = '';
-    state.drafts.releaseDate = existing?.release_date || existing?.date || localIso(new Date());
+    state.drafts.releaseDate = existing?.release_date || existing?.date || p?.release_info?.release_date || localIso(new Date());
     state.drafts.releaseNote = existing?.note || '';
     state.drafts.releaseLink = existing?.link || '';
   }
@@ -726,6 +729,7 @@ window.ProjectPage = (() => {
       `<div class="pp-main-grid">
         <div class="pp-main-col">${renderTasksCard(p, todos)}</div>
         <div class="pp-side-col">
+          ${isReleaseFolder(p, flags) ? renderReleaseDetailsCard(p, flags) : ''}
           ${renderNotesCard(p)}
           ${renderDueCard(p)}
         </div>
@@ -805,16 +809,78 @@ window.ProjectPage = (() => {
       metaParts.push('<span class="cs-today-pill" data-cs-today>Pinned for today</span>');
     }
 
-    return `<header class="pp-topbar" data-cs-section="header">
+    const isFolder = isReleaseFolder(p, flags);
+    return `<header class="pp-topbar${isFolder ? ' is-folder' : ''}" data-cs-section="header">
       ${renderTopNavRow(pills.join(''))}
       <div class="pp-header-main">
+        ${isFolder ? renderCover(p) : ''}
         <div class="pp-title-block">
           ${titleHtml}
+          ${isFolder ? `<div data-pp-release-summary>${renderReleaseSummary(p)}</div>` : ''}
           <div class="cs-header-meta">${metaParts.join('')}</div>
         </div>
         <div class="pp-action-row">${actions.join('')}</div>
       </div>
     </header>`;
+  }
+
+  // Songs become release folders once they leave Idea; ideas stay light.
+  function isReleaseFolder(p, { isReleased }) {
+    return isReleased || (p.column || 'idea') !== 'idea';
+  }
+
+  function renderCover(p) {
+    const hasCover = Boolean(p.release_info?.cover);
+    return `<div class="pp-cover">
+      ${window.CoverArt.html(p.key, p.release_info)}
+      <div class="pp-cover-actions">
+        <button type="button" class="pp-cover-btn" data-pp="cover-pick"${state.coverSaving.has(p.key) ? ' disabled' : ''}>${state.coverSaving.has(p.key) ? 'Saving…' : hasCover ? 'Change cover' : 'Add cover art'}</button>
+        ${hasCover && !state.coverSaving.has(p.key) ? '<button type="button" class="pp-cover-btn" data-pp="cover-remove">Remove</button>' : ''}
+      </div>
+      <input type="file" id="ppCoverInput" accept="image/*" hidden>
+    </div>`;
+  }
+
+  function releaseCountdown(iso) {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    const now = new Date();
+    const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    if (days === 0) return 'today';
+    if (days === 1) return 'tomorrow';
+    return days > 0 ? `in ${days} days` : 'date has passed';
+  }
+
+  function renderReleaseSummary(p) {
+    const info = p.release_info || {};
+    const facts = [info.artist, info.style, info.musical_key, info.bpm ? `${info.bpm} BPM` : ''].filter(Boolean);
+    const releasedOn = p.recap?.release_date;
+    const dateText = releasedOn
+      ? `Released ${fmtShortDate(releasedOn)}`
+      : info.release_date
+        ? `Releases ${fmtShortDate(info.release_date)}, ${releaseCountdown(info.release_date)}`
+        : 'No release date yet';
+    return `<p class="pp-release-date">${esc(dateText)}</p>
+      ${facts.length ? `<p class="pp-release-facts">${esc(facts.join(' · '))}</p>` : ''}`;
+  }
+
+  function renderReleaseDetailsCard(p, { isReleased }) {
+    const info = p.release_info || {};
+    const field = (name, label, attrs = '') => `<label class="cs-field">
+        <span>${label}</span>
+        <input class="text-input" id="ppRel-${name}" data-pp-release-field="${name}" value="${esc(info[name] || '')}" autocomplete="off" ${attrs}>
+      </label>`;
+    return `<section class="pp-card" data-pp-section="release-details" aria-labelledby="ppReleaseDetailsH">
+      <div class="cs-section-head">
+        <h3 class="cs-label" id="ppReleaseDetailsH">Release details</h3>
+      </div>
+      <div class="pp-release-fields">
+        ${isReleased ? '' : field('release_date', 'Release date', 'type="date"')}
+        ${field('style', 'Style', 'type="text" maxlength="60" placeholder="House, R&amp;B, ambient…"')}
+        ${field('artist', 'Artist', 'type="text" maxlength="120" placeholder="Name on the release"')}
+        ${field('musical_key', 'Key', 'type="text" maxlength="20" placeholder="E min"')}
+        ${field('bpm', 'BPM', 'type="text" inputmode="decimal" maxlength="10" placeholder="100"')}
+      </div>
+    </section>`;
   }
 
   function renderHoldPanel(p, { isHeld }) {
@@ -1036,7 +1102,7 @@ window.ProjectPage = (() => {
     return `<section class="pp-card" data-cs-section="tasks" aria-labelledby="csNextH">
       <div class="cs-section-head">
         <h3 class="cs-label" id="csNextH">Next step</h3>
-        <span class="cs-hint">Synced with top open checklist item · shown on card &amp; menu bar</span>
+        <span class="cs-hint">Synced with top open checklist item · shown in Today &amp; menu bar</span>
       </div>
       ${nextHtml}
       <div class="cs-checklist-head">
@@ -1318,6 +1384,90 @@ window.ProjectPage = (() => {
       if (!silentError) notify(error.message);
       return null;
     }
+  }
+
+  /* Saves one field without redrawing the page, so typing in the next field is never interrupted. */
+  async function saveReleaseField(input) {
+    const p = state.detail?.project;
+    if (!p) return;
+    const name = input.dataset.ppReleaseField;
+    const key = p.key;
+    const value = input.value.trim();
+    const previous = p.release_info?.[name] || '';
+    if (value === previous) return;
+    p.release_info = { ...p.release_info, [name]: value };
+    try {
+      const data = await apiPost('/api/planner', { action: 'release_info', key, fields: { [name]: value } });
+      const current = state.detail?.project;
+      if (current?.key === key && current.release_info?.[name] === value) {
+        const saved = data.project?.release_info?.[name] ?? value;
+        current.release_info[name] = saved;
+        const el = mountEl?.querySelector(`[data-pp-release-field="${name}"]`);
+        if (el && el.value.trim() === value) el.value = saved;
+      }
+      emitBoardChanged();
+    } catch (error) {
+      const current = state.detail?.project;
+      // Keep what was typed on screen so it can be corrected; only the saved copy goes back.
+      if (current?.key === key && current.release_info?.[name] === value) current.release_info[name] = previous;
+      notify(error.message);
+    }
+    const summary = mountEl?.querySelector('[data-pp-release-summary]');
+    if (summary && state.detail?.project?.key === key) summary.innerHTML = renderReleaseSummary(state.detail.project);
+  }
+
+  function refreshCover(key) {
+    const p = state.detail?.project;
+    if (p?.key !== key) return;
+    const cover = mountEl?.querySelector('.pp-cover');
+    if (cover) cover.outerHTML = renderCover(p);
+  }
+
+  async function updateCover(key, prepare, message, action = null) {
+    if (!key || state.coverSaving.has(key)) return;
+    state.coverSaving.add(key);
+    refreshCover(key);
+    try {
+      const data = await prepare();
+      const res = await apiPost('/api/planner', { action: 'cover', key, data });
+      const p = state.detail?.project;
+      if (p?.key === key) p.release_info = { ...p.release_info, cover: res.project.release_info.cover };
+      emitBoardChanged();
+      notify(message, action);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      state.coverSaving.delete(key);
+      refreshCover(key);
+    }
+  }
+
+  function uploadCover(file) {
+    if (file) return updateCover(state.detail?.project?.key, () => window.CoverArt.fromFile(file), 'Cover art saved');
+  }
+
+  function removeCover() {
+    const p = state.detail?.project;
+    const src = p && window.CoverArt.url(p.key, p.release_info);
+    if (!src) return;
+    const key = p.key;
+    let original;
+    return updateCover(key, async () => {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error('Could not back up the cover for Undo.');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!bytes.length) throw new Error('Could not read the saved cover.');
+      // Keep the exact JPEG for Undo, without another lossy canvas conversion.
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      original = btoa(binary);
+      return '';
+    }, 'Cover art removed', {
+      label: 'Undo',
+      onClick: () => updateCover(key, () => original, 'Cover art restored'),
+    });
   }
 
   async function moveToColumn(column) {
@@ -1652,6 +1802,12 @@ window.ProjectPage = (() => {
           return;
         case 'rail-step':
           if (ppBtn.dataset.column) await moveToColumn(ppBtn.dataset.column);
+          return;
+        case 'cover-pick':
+          mountEl.querySelector('#ppCoverInput')?.click();
+          return;
+        case 'cover-remove':
+          await removeCover();
           return;
         case 'open-release':
           openReleaseDialog();
@@ -2051,6 +2207,10 @@ window.ProjectPage = (() => {
           },
         });
       }
+    } else if (t.matches('[data-pp-release-field]')) {
+      await saveReleaseField(t);
+    } else if (t.id === 'ppCoverInput') {
+      await uploadCover(t.files?.[0]);
     } else if (t.id === 'csDueInput') {
       await setDue(t.value || '');
     }

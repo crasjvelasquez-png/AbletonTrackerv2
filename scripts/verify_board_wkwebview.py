@@ -18,6 +18,8 @@ Covers all 11 Wave 1 + Wave 2 verification checks:
   9. Settings toggles (new_live_sets_mode tray/auto, menubar_time_format plain/quarter) persist across reload
      (GET /api/app-settings), and auto mode adopts a recent undecided set automatically.
  10. Guide (? How it works) opens #guideDialog with 6 steps, and intro card shows "Welcome to Tracker".
+ 12. Release folders: covers on Produce/Mix/Master only, release details save independently and survive reload,
+     bad values are refused, cover art uploads / removes / undoes, and linking songs carries both across.
  11. Responsive & polish: zero horizontal overflow at 760, 824, 1028, 1280px; dark & light screenshots;
      prefers-reduced-motion CSS rules verified; XSS title escaped; sessions SHA-256 unchanged; 0 errors.
 
@@ -34,6 +36,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -360,12 +363,12 @@ def run_e2e(out_dir: Path) -> int:
           }));
         """)
         check(
-            "2. 4 data-col-lane columns (idea, produce, mix, master) render cleanly",
+            "2. release stages (produce, mix, master) render first, Onboarding (idea) below",
             cols_info == [
-                {"lane": "idea", "title": "Idea"},
                 {"lane": "produce", "title": "Produce"},
                 {"lane": "mix", "title": "Mix"},
                 {"lane": "master", "title": "Master"},
+                {"lane": "idea", "title": "Onboarding"},
             ],
             cols_info,
         )
@@ -613,7 +616,7 @@ def run_e2e(out_dir: Path) -> int:
         h.wait_for("!document.getElementById('appBoard').hidden", label="back after keep it")
         check(
             "7. Suggested due renders faint with no .is-overdue and 'Keep it' promotes to 'set'",
-            sug_card["isSuggested"] and (not sug_card["isOverdue"]) and sug_card["text"].startswith("Suggested:")
+            sug_card["isSuggested"] and (not sug_card["isOverdue"]) and sug_card["text"].startswith("Suggested finish:")
             and sug_pp["isSuggested"] and (not sug_pp["isOverdue"]) and sug_pp["hasKeepBtn"]
             and kept_api.get("due_kind") == "set",
             {"card": sug_card, "pp": sug_pp, "after": kept_api.get("due_kind")},
@@ -704,6 +707,156 @@ def run_e2e(out_dir: Path) -> int:
         h.eval_js("document.getElementById('guideCloseBtn').click();")
         h.wait_for("!document.getElementById('guideBackdrop').classList.contains('is-open')", label="guide closed")
         check("10. Guide opens #guideDialog with 6 steps", guide_info["steps"] == 6 and guide_info["title"] == "How Tracker works", guide_info)
+
+        # ── 12. Release folders: cover art, release date, style and other details ──
+        def http_post(payload):
+            req = urllib.request.Request(
+                base_url + "/api/planner", json.dumps(payload).encode(), {"Content-Type": "application/json"}
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    return resp.status, json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                return exc.code, json.loads(exc.read())
+
+        def release_info(key):
+            return http_json(base_url, "/api/planner?key=" + urllib.parse.quote(key))["project"]["release_info"]
+
+        def open_folder(key):
+            h.load(base_url + "/#board")
+            h.wait_for(f"document.querySelector('#boardColumns article[data-key=\"{key}\"]')", label=f"{key} on board")
+            h.eval_js(f"document.querySelector('#boardColumns article[data-key=\"{key}\"] [data-board=\"open-card\"]').click();")
+            h.wait_for("document.getElementById('csTitle') && document.querySelector('#appProject [data-pp=\"rail-step\"]')", label=f"{key} folder")
+
+        def type_into(name, value, leave=True):
+            h.eval_js(f"""
+              const el = document.getElementById('ppRel-{name}');
+              el.focus();
+              el.value = {json.dumps(value)};
+              el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+              {"el.dispatchEvent(new Event('change', { bubbles: true }));" if leave else ""}
+            """)
+
+        pick_cover = """
+          const c = document.createElement('canvas'); c.width = 1600; c.height = 900;
+          const x = c.getContext('2d');
+          x.fillStyle = '#123a5c'; x.fillRect(0, 0, 1600, 900);
+          x.fillStyle = '#ff7a45'; x.beginPath(); x.arc(800, 450, 300, 0, 7); x.fill();
+          c.toBlob(b => {
+            const dt = new DataTransfer(); dt.items.add(new File([b], 'cover.png', { type: 'image/png' }));
+            const input = document.getElementById('ppCoverInput');
+            input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+          }, 'image/png');
+        """
+        mix_key = keys["mix"]
+        h.load(base_url + "/#board")
+        h.wait_for("document.querySelector('#boardColumns .bd-release')", label="release covers")
+        cover_split = h.eval_js("""
+          const n = s => document.querySelectorAll(s).length;
+          return {
+            stage: n('.bd-col:not(.bd-onboarding) article'), covered: n('.bd-col:not(.bd-onboarding) article .cover-art'),
+            waiting: n('.bd-onboarding article'), waitingCovers: n('.bd-onboarding .cover-art'),
+          };
+        """)
+        check(
+            "12a. every Produce/Mix/Master song has a cover; Onboarding songs do not",
+            cover_split["stage"] > 0 and cover_split["stage"] == cover_split["covered"]
+            and cover_split["waiting"] > 0 and cover_split["waitingCovers"] == 0,
+            cover_split,
+        )
+
+        open_folder(mix_key)
+        release_day = time.strftime("%Y-%m-%d", time.localtime(time.time() + 30 * 86400))
+        # Fired back to back so responses overlap.
+        for name, value in (("release_date", release_day), ("style", "House"), ("artist", "Zed"), ("musical_key", "E min"), ("bpm", "124.0")):
+            type_into(name, value)
+        want = {"release_date": release_day, "style": "House", "artist": "Zed", "musical_key": "E min", "bpm": "124"}
+        deadline = time.time() + 8
+        while {k: release_info(mix_key)[k] for k in want} != want and time.time() < deadline:
+            h.pump(0.1)
+        saved = release_info(mix_key)
+        h.pump(0.3)
+        summary = h.eval_js("return document.querySelector('[data-pp-release-summary]').textContent;")
+        check(
+            "12b. release details typed back to back all save and show in the folder header",
+            {k: saved[k] for k in want} == want and "in 30 days" in summary and "Zed · House · E min · 124 BPM" in summary,
+            {"saved": saved, "summary": summary},
+        )
+
+        type_into("bpm", "fast")
+        h.pump(0.6)
+        bad = [
+            http_post({"action": "release_info", "key": mix_key, "fields": fields})[0]
+            for fields in ({"bpm": "9000"}, {"bpm": "nan"}, {"release_date": "2027-02-31"}, {"style": "x" * 61}, {"nope": "1"}, {}, None)
+        ] + [
+            http_post({"action": "cover", "key": mix_key, "data": data})[0]
+            for data in ("not base64!", "PHN2Zz48L3N2Zz4=", None)
+        ]
+        check(
+            "12c. bad BPM, date, style, field names and non-JPEG covers are refused; saved values stay",
+            set(bad) == {400} and release_info(mix_key) == saved,
+            {"codes": bad, "after": release_info(mix_key)},
+        )
+
+        h.eval_js("document.getElementById('ppRel-bpm').value = '124';")
+        type_into("style", "Deep house", leave=False)
+        # Real typing marks the field as edited; insertText does the same, so blur fires change.
+        h.eval_js("""
+          const el = document.getElementById('ppRel-style'); el.focus(); el.select();
+          document.execCommand('insertText', false, 'Deep house garage');
+          document.querySelector('#appProject [data-pp="back"]').click();
+        """)
+        h.pump(0.8)
+        check("12d. closing the folder mid-typing keeps the text", release_info(mix_key)["style"] == "Deep house garage", release_info(mix_key))
+
+        open_folder(mix_key)
+        # An artwork update must not discard an edit in another part of the folder.
+        type_into("artist", "Zed draft", leave=False)
+        h.eval_js(pick_cover)
+        h.wait_for("document.querySelector('.pp-cover img')?.naturalWidth > 0", label="cover shown in folder")
+        check("12h. artwork updates preserve focused drafts",
+              h.eval_js("return document.activeElement.id === 'ppRel-artist' && document.activeElement.value === 'Zed draft';"))
+        type_into("artist", "Zed")
+        cover_size = h.eval_js("const i = document.querySelector('.pp-cover img'); return [i.naturalWidth, i.naturalHeight];")
+        def saved_cover():
+            with urllib.request.urlopen(base_url + "/api/cover?key=" + urllib.parse.quote(mix_key), timeout=10) as response:
+                return response.read()
+
+        original_cover = saved_cover()
+        first_version = release_info(mix_key)["cover"]
+        h.eval_js("document.querySelector('[data-pp=\"cover-remove\"]').click();")
+        h.wait_for("!document.querySelector('.pp-cover img')", label="cover removed")
+        removed = release_info(mix_key)["cover"]
+        h.eval_js("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Undo').click();")
+        h.wait_for("document.querySelector('.pp-cover img')?.naturalWidth > 0", label="cover restored")
+        check(
+            "12e. a wide image is cropped square and saved; Remove then Undo restores it",
+            cover_size == [900, 900] and first_version > 0 and removed == 0 and release_info(mix_key)["cover"] > 0
+            and saved_cover() == original_cover,
+            {"size": cover_size, "first": first_version, "removed": removed},
+        )
+        h.pump(0.3)
+        h.snapshot(out_dir / "release_folder_light_1280.png")
+        screenshots.append("release_folder_light_1280.png")
+
+        h.load(base_url + "/#board")
+        h.wait_for(f"document.querySelector('article[data-key=\"{mix_key}\"] .cover-art img')?.naturalWidth > 0", label="cover on board after reload")
+        caption = h.eval_js(f"return document.querySelector('article[data-key=\"{mix_key}\"] .bd-release-sub').textContent;")
+        check("12f. cover, release date and style show on the board after a reload", "Deep house garage" in caption and "No release date" not in caption, caption)
+
+        # Linking a song into one that has only some details: blanks fill in, existing values win, the cover comes along.
+        target = keys["xss"]
+        http_post({"action": "release_info", "key": target, "fields": {"style": "Techno"}})
+        code, _ = http_post({"action": "merge", "key": mix_key, "target_key": target})
+        merged = release_info(target)
+        check(
+            "12g. linking two songs carries the cover and fills only the blank details",
+            code == 200 and merged["style"] == "Techno" and merged["artist"] == "Zed" and merged["release_date"] == release_day and merged["cover"] > 0,
+            merged,
+        )
+        http_post({"action": "cover", "key": target, "data": ""})
+        h.load(base_url + "/#board")
+        h.wait_for("document.querySelector('#boardColumns .bd-release')", label="board after folder checks")
 
         # ── 11. XSS, Responsive (760, 824, 1028, 1280px), dark/light, reduced-motion, sessions SHA-256, 0 errors ──
         xss_board = h.eval_js(f"""

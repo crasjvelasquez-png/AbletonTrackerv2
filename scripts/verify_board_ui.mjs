@@ -457,10 +457,10 @@ async function main() {
     check(
       '2. 4 data-col-lane columns (idea, produce, mix, master)',
       JSON.stringify(cols) === JSON.stringify([
-        { lane: 'idea', title: 'Idea' },
         { lane: 'produce', title: 'Produce' },
         { lane: 'mix', title: 'Mix' },
         { lane: 'master', title: 'Master' },
+        { lane: 'idea', title: 'Onboarding' },
       ]),
       JSON.stringify(cols),
     );
@@ -658,7 +658,7 @@ async function main() {
     await waitBoardVisible('back after Keep it');
     check(
       '7. Suggested due renders faint with no .is-overdue and "Keep it" promotes to "set"',
-      sugCard.isSuggested && !sugCard.isOverdue && sugCard.text.startsWith('Suggested:') && sugPp.isSuggested && !sugPp.isOverdue && sugPp.hasKeepBtn && keptProj.due_kind === 'set',
+      sugCard.isSuggested && !sugCard.isOverdue && sugCard.text.startsWith('Suggested finish:') && sugPp.isSuggested && !sugPp.isOverdue && sugPp.hasKeepBtn && keptProj.due_kind === 'set',
       JSON.stringify({ sugCard, sugPp, due_kind: keptProj.due_kind }),
     );
   });

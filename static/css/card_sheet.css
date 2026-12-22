@@ -137,6 +137,76 @@
   min-width: 0;
 }
 
+.pp-topbar.is-folder .pp-header-main {
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.pp-topbar.is-folder .pp-action-row {
+  flex: 1 1 100%;
+}
+
+.pp-cover {
+  position: relative;
+  flex: none;
+  width: clamp(180px, 24vw, 260px);
+  border-radius: 18px;
+}
+
+.pp-cover-actions {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pp-cover-btn {
+  appearance: none;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(24, 25, 28, 0.78);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui);
+}
+
+.pp-cover-btn:hover:not(:disabled) {
+  background: rgb(24, 25, 28);
+}
+
+.pp-cover-btn:disabled {
+  cursor: progress;
+}
+
+.pp-release-date,
+.pp-release-facts {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.pp-release-date {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pp-release-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .pp-title-block {
   min-width: 0;
   flex: 1 1 300px;

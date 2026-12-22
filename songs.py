@@ -1367,6 +1367,27 @@ def merge_songs(db_path, source_key: str, target_key: str, now: float | None = N
                         (target_key, src_notes, src_prio, now),
                     )
                 conn.execute("DELETE FROM project_plan WHERE song_key = ?", (source_key,))
+        # Fill the target's blank release details; its own values and artwork win. Source rows stay put.
+        if "project_release" in tables:
+            conn.execute(
+                """INSERT OR IGNORE INTO project_release(song_key, updated_at)
+                   SELECT ?, ? FROM project_release WHERE song_key = ?""",
+                (target_key, now, source_key),
+            )
+            for field in ("release_date", "artist", "style", "musical_key", "bpm"):
+                conn.execute(
+                    f"""UPDATE project_release SET updated_at = ?, {field} =
+                            (SELECT {field} FROM project_release WHERE song_key = ?)
+                        WHERE song_key = ? AND {field} = ''
+                          AND EXISTS (SELECT 1 FROM project_release WHERE song_key = ?)""",
+                    (now, source_key, target_key, source_key),
+                )
+        if "project_covers" in tables:
+            conn.execute(
+                """INSERT OR IGNORE INTO project_covers(song_key, image, updated_at)
+                   SELECT ?, image, ? FROM project_covers WHERE song_key = ?""",
+                (target_key, now, source_key),
+            )
         # Clean up source lane/deck state; promote target if source was on deck.
         was_on_deck = bool(conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (source_key,)).fetchone()
                            and conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (source_key,)).fetchone()[0])

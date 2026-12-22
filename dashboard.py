@@ -2124,6 +2124,7 @@ def _board_card(project: dict, song: dict, is_today: bool, is_deck: bool) -> dic
         "file_count": len(song["files"]),
         "hold_reason": project["hold_reason"],
         "hold_until": project["hold_until"],
+        "release_info": project["release_info"],
     }
 
 
@@ -2488,7 +2489,8 @@ def get_planner(key=None, contact=None, now: float | None = None) -> dict:
 
 PLANNER_ACTIONS = ("hold", "hold_card", "resume", "priority", "notes", "due", "stage", "todo_add", "todo_update", "todo_delete",
                    "contact_save", "contact_delete", "contact_link", "contact_unlink", "list", "open", "rename",
-                   "merge", "unalias", "move", "advance", "release", "create", "adopt", "dismiss", "unpin")
+                   "merge", "unalias", "move", "advance", "release", "create", "adopt", "dismiss", "unpin",
+                   "release_info", "cover")
 
 
 def _planner_project(key: str, now) -> dict:
@@ -2618,6 +2620,10 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
     elif action == "dismiss":
         planner.dismiss(DB_PATH, key, now=now)
         return {**_planner_project(key, now), "board": get_board(now=now)}
+    elif action == "release_info":
+        planner.set_release_info(DB_PATH, key, payload.get("fields"), now=now)
+    elif action == "cover":
+        planner.set_cover(DB_PATH, key, payload.get("data"), now=now)
     elif action == "unpin":
         songs.unpin(DB_PATH, key, now=now)
         return {**_planner_project(key, now), "board": get_board(now=now)}
@@ -2749,6 +2755,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 q = query.get("q", [""])[0]
                 self._json(get_song_planner_list(q))
+        elif parsed.path == "/api/cover":
+            image = planner.get_cover(DB_PATH, parse_qs(parsed.query).get("key", [""])[0])
+            if image is None:
+                self._json({"error": "not found"}, status=404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(image)))
+            # The page adds a version stamp to the URL, so a new cover is a new URL.
+            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(image)
         elif parsed.path == "/api/planner":
             query = parse_qs(parsed.query, keep_blank_values=True)
             try:

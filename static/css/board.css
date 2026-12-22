@@ -908,10 +908,10 @@
   line-height: 1.5;
 }
 
-/* ---- 4-Column Board ---- */
+/* ---- Release board: three stages of covers, Onboarding queue below ---- */
 .bd-columns {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   align-items: start;
   min-width: 0;
@@ -979,26 +979,215 @@
   background: var(--surface-hover);
 }
 
-.bd-col-cards {
+.bd-col-empty {
+  margin: 0;
+  padding: 24px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.bd-onboarding {
+  grid-column: 1 / -1;
+}
+
+.bd-onboarding .bd-col-title-wrap {
+  flex-wrap: wrap;
+}
+
+.bd-col-sub {
+  margin: 0 0 0 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.bd-onboarding-rows {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
-.bd-col-empty {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 16px 12px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  background: var(--bg-card);
+.bd-onboarding .bd-new-live {
+  margin-top: 6px;
+  padding: 14px 2px 2px;
+  border: 0;
+  border-top: 1px solid var(--row-border);
+  border-radius: 0;
+  background: transparent;
 }
 
-.bd-col-empty p {
+.bd-onboarding .bd-tray-item {
+  background: var(--bg-card-strong);
+}
+
+/* ---- Cover artwork (also used by the project page) ---- */
+.cover-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.cover-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.22);
+}
+
+.bd-release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
+  gap: 18px 16px;
+  align-items: start;
+  padding: 2px 4px 8px 2px;
+  min-width: 0;
+}
+
+.bd-cover {
+  position: relative;
+  border-radius: 14px;
+  transition: transform 160ms var(--ease-ui);
+}
+
+.bd-cover-top {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.bd-cover-chip,
+.bd-cover-open {
+  appearance: none;
+  border: 0;
+  font: inherit;
+  color: #fff;
+  background: rgba(24, 25, 28, 0.78);
+}
+
+.bd-cover-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+button.bd-cover-chip,
+.bd-cover-open {
+  cursor: pointer;
+  transition: opacity 140ms var(--ease-ui), background-color 140ms var(--ease-ui), transform 140ms var(--ease-ui);
+}
+
+.bd-cover-open {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+button.bd-cover-chip:hover,
+.bd-cover-open:hover {
+  color: #fff;
+  background: rgb(24, 25, 28);
+}
+
+button.bd-cover-chip:active,
+.bd-cover-open:active {
+  transform: scale(0.96);
+}
+
+.bd-cover .bd-card-forward {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+}
+
+.bd-cover-hover {
+  opacity: 0;
+}
+
+.bd-release:hover .bd-cover-hover,
+.bd-release:focus-within .bd-cover-hover,
+.bd-release.is-menu-open .bd-cover-hover {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .bd-cover-hover {
+    opacity: 1;
+  }
+}
+
+.bd-release-caption {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 2px;
+}
+
+.bd-release-text {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.bd-release-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.bd-release-menu {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+}
+
+.bd-release-menu:hover,
+.bd-release-menu[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 
 /* ---- Project Card ---- */
@@ -1202,6 +1391,27 @@
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent);
+}
+
+/* A release has no card box of its own: the artwork is the card. */
+.bd-card.bd-release {
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+}
+
+.bd-release:hover .bd-cover {
+  transform: translateY(-2px);
+}
+
+.bd-release.is-today .bd-cover {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+.bd-card.bd-release.is-new-highlight {
+  box-shadow: 0 0 0 6px var(--accent-soft);
 }
 
 /* ---- List View & Shelves (Paused / Released) ---- */
@@ -1512,17 +1722,17 @@
 }
 
 /* ---- Responsive ---- */
-@media (max-width: 999px) {
-  .bd-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 699px) {
+@media (max-width: 899px) {
   .bd-columns {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .bd-release-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  }
+}
+
+@media (max-width: 699px) {
   .bd-today {
     padding: 18px 16px;
   }
@@ -1561,6 +1771,9 @@
   .bd-due-song:active,
   .bd-seg-btn:active,
   .bd-card-act:active,
+  button.bd-cover-chip:active,
+  .bd-cover-open:active,
+  .bd-release:hover .bd-cover,
   .bd-released-shelf-link:active {
     transform: none;
   }
