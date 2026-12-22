@@ -77,17 +77,27 @@ window.DashboardExtras = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   function openProjectPageFromActivity(songKey, name) {
     const origin = (typeof activeView !== 'undefined' && activeView === 'dashboard') ? 'activity' : 'board';
     if (window.ProjectPage?.open) {
       window.ProjectPage.open(songKey || name, { from: origin, fallbackName: name });
     } else if (window.CardSheet?.open) {
+=======
+  function openProjectCard(name) {
+    if (!name) return;
+    const projects = (typeof latestDashboardData !== 'undefined' && latestDashboardData?.projects) || state.data?.projects || [];
+    const match = projects.find(p => p.project_name === name);
+    const songKey = match?.song_key || '';
+    if (window.CardSheet?.open) {
+>>>>>>> Stashed changes
       window.CardSheet.open(songKey || name, name);
     } else {
       openProject(name);
     }
   }
 
+<<<<<<< Updated upstream
   function openProjectCard(name) {
     if (!name) return;
     const projects = (typeof latestDashboardData !== 'undefined' && latestDashboardData?.projects) || state.data?.projects || [];
@@ -99,6 +109,11 @@ window.DashboardExtras = (() => {
   function commands() {
     const actions = [
       { name: 'Projects', type: 'Page', run: () => setActiveView('board') },
+=======
+  function commands() {
+    const actions = [
+      { name: 'Board', type: 'Page', run: () => setActiveView('board') },
+>>>>>>> Stashed changes
       { name: 'Activity', type: 'Page', run: () => setActiveView('dashboard') },
       { name: 'Settings', type: 'Page', run: () => setActiveView('settings') },
       { name: 'How it works', type: 'Action', run: () => window.Guide?.open?.() },
@@ -112,7 +127,11 @@ window.DashboardExtras = (() => {
         displayName: project.display_name || project.project_name,
         songKey: project.song_key || '',
         type: 'Project',
+<<<<<<< Updated upstream
         run: () => openProjectPageFromActivity(project.song_key || '', project.project_name),
+=======
+        run: () => window.CardSheet ? window.CardSheet.open(project.song_key || project.project_name, project.project_name) : openProject(project.project_name),
+>>>>>>> Stashed changes
         openLive: () => openInLive({
           songKey: project.song_key || '',
           projectName: project.project_name,
@@ -205,7 +224,11 @@ window.DashboardExtras = (() => {
       $('projectContent').innerHTML = `
         <dl class="project-metrics"><div><dt>Total recorded</dt><dd>${fmt.dur(report.total_duration_seconds)}</dd></div><div><dt>Session entries</dt><dd>${report.session_count}</dd></div><div><dt>Category</dt><dd>${escape(project?.category_label || 'Uncategorized')}</dd></div></dl>
         <p class="project-hint">${first ? `${escape(first)} to ${escape(last)} · nearby sessions grouped using your tracking settings.` : 'No recorded sessions for this project.'}</p>
+<<<<<<< Updated upstream
         <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey && (window.ProjectPage || window.CardSheet) ? '<button class="btn small" id="projectViewCard" type="button">Open project</button>' : ''}<a class="btn small subtle" href="${url}&format=csv" download>Export CSV</a><a class="btn small subtle" href="${url}&format=text" download>Export text</a></div>
+=======
+        <div class="project-controls"><button class="btn small is-primary" id="projectOpenLive" type="button">Open in Live</button>${songKey && window.CardSheet ? '<button class="btn small" id="projectViewCard" type="button">Open card</button>' : ''}<a class="btn small subtle" href="${url}&format=csv" download>Export CSV</a><a class="btn small subtle" href="${url}&format=text" download>Export text</a></div>
+>>>>>>> Stashed changes
         <div class="project-controls"><label>From date<input id="projectFrom" type="date" aria-label="Project history from date"></label><label>To date<input id="projectTo" type="date" aria-label="Project history to date"></label><button class="btn small" id="projectReset" type="button">Reset dates</button></div>
         <p class="project-hint" id="projectHistoryCount" role="status"></p><ol class="project-history" id="projectHistory"></ol>`;
       $('projectOpenLive').onclick = () => openInLive({ songKey, projectName: name, button: $('projectOpenLive'), label: displayLabel });
@@ -213,7 +236,11 @@ window.DashboardExtras = (() => {
       if (cardBtn) {
         cardBtn.onclick = () => {
           $('projectDialog').close();
+<<<<<<< Updated upstream
           setTimeout(() => { openProjectPageFromActivity(songKey, name); }, 0);
+=======
+          setTimeout(() => { window.CardSheet?.open?.(songKey || name, name); }, 0);
+>>>>>>> Stashed changes
         };
       }
       function history() {
@@ -359,7 +386,11 @@ window.DashboardExtras = (() => {
     if (current === activeLegacyEl) return;
     if (!activeLegacyEl && current) legacyOrigin = state.trigger;
     const pageEl = document.querySelector('.page');
+<<<<<<< Updated upstream
     const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appBoard,#appProject,#appDashboard > :not(.detail-modal-backdrop)');
+=======
+    const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appBoard,#appDashboard > :not(.detail-modal-backdrop)');
+>>>>>>> Stashed changes
     if (current && pageEl && current.closest('.page')) {
       [...document.body.children].forEach(el => { el.inert = el !== pageEl; });
       pageEl.inert = false;

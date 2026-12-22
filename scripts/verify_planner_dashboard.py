@@ -85,6 +85,7 @@ BOARD_SEED_SONGS = (
     ("Board Alpha - Zed", 0.5, 3.0),                              # active in produce, priority=1 (top suggestion)
     ("Board Mix - Zed - Mixing", 1.5, 2.5),                       # active in mix
     ("Board <img src=x onerror=window.__xss=1> - Zed", 2.0, 1.5), # active in produce, XSS title check
+<<<<<<< Updated upstream
     ("Board Unassigned - Zed", 3.0, 1.2),                         # undecided recent set (tray / auto-adopt check)
     ("Board Merge Extra - Zed", 3.5, 0.8),                        # undecided recent set (tray dismiss check)
     ("Board Fresh Tray - Zed", 1.0, 0.5),                         # undecided recent set (>= 15m, tray adopt + drag check)
@@ -97,6 +98,15 @@ BOARD_SEED_SONGS = (
 BOARD_K = {name: songs.song_key(title) for name, (title, _, _) in zip(
     ("alpha", "mix", "xss", "unassigned", "merge_extra", "fresh_tray", "sketch_demo",
      "untracked", "suggested_due", "held", "archived_lane"), BOARD_SEED_SONGS)}
+=======
+    ("Board Unassigned - Zed", 3.0, 1.2),                         # not_on_board
+    ("Board Merge Extra - Zed", 3.5, 0.8),                        # not_on_board (merge candidate)
+    ("Board Held - Zed", 4.0, 2.0),                               # status='on_hold'
+    ("Board Archived Lane - Zed", 5.0, 1.5),                      # list_override='archive' + song_lanes row in mix
+)
+BOARD_K = {name: songs.song_key(title) for name, (title, _, _) in zip(
+    ("alpha", "mix", "xss", "unassigned", "merge_extra", "held", "archived_lane"), BOARD_SEED_SONGS)}
+>>>>>>> Stashed changes
 SEED_GENERAL_TODOS = ("Back up the sample library", "Renew plugin licence")
 OVERVIEW_KEYS = {"today", "counts", "deck", "projects", "agenda", "contacts"}
 PROJECT_KEYS = {"key", "title", "full_title", "stage", "stage_label", "status", "effective_status", "hold_expired",
@@ -252,17 +262,23 @@ def seed_board(client: Client, db: Path) -> dict:
     client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["alpha"], "lane": "produce"})
     client.act(action="priority", key=BOARD_K["alpha"], value=True)
     client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["xss"], "lane": "produce"})
+<<<<<<< Updated upstream
     client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["untracked"], "lane": "produce"})
     client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["suggested_due"], "lane": "produce"})
+=======
+>>>>>>> Stashed changes
     client.call("POST", "/api/lanes", {"action": "place", "key": BOARD_K["mix"], "lane": "mix"})
     client.act(action="hold", key=BOARD_K["held"], reason="Waiting on vocals")
     # Mirror real-DB edge case: archived via list_override='archive' while a stale song_lanes row exists in 'mix'.
     client.act(action="list", key=BOARD_K["archived_lane"], value="archive")
+<<<<<<< Updated upstream
     # One planned project (0 files, starts in Idea, matches sketch_demo via key substring).
     planned_key = planner.create_planned(db, "Midnight Sketch")
     # Legacy auto-generated due date: consecutive on_deck + due_date events at the exact same timestamp -> due_kind='suggested'.
     suggested_due_date = (date.today() - timedelta(days=2)).isoformat()
     suggested_ts = time.time() - 3600
+=======
+>>>>>>> Stashed changes
     conn = sqlite3.connect(db)
     with conn:
         conn.execute(
@@ -270,11 +286,16 @@ def seed_board(client: Client, db: Path) -> dict:
             (BOARD_K["archived_lane"], time.time()),
         )
         conn.execute("UPDATE song_state SET on_deck = 0, on_deck_since = NULL")
+<<<<<<< Updated upstream
         songs._upsert(conn, BOARD_K["suggested_due"], suggested_ts, due_date=suggested_due_date)
         songs._event(conn, BOARD_K["suggested_due"], "on_deck", "production", suggested_ts)
         songs._event(conn, BOARD_K["suggested_due"], "due_date", suggested_due_date, suggested_ts)
     conn.close()
     return {"keys": {**BOARD_K, "planned": planned_key}}
+=======
+    conn.close()
+    return {"keys": BOARD_K}
+>>>>>>> Stashed changes
 
 
 def safe_output(output: Path, source: Path) -> None:
@@ -857,8 +878,13 @@ def serve_seeded(output: Path, source: Path, port: int, synthetic: bool, board_s
     server = serve(db, port)
     client = Client(server.server_address[1])
     if board_seed:
+<<<<<<< Updated upstream
         seed_info = seed_board(client, db)
         (output / "seed.json").write_text(json.dumps({"keys": seed_info["keys"], "board_seed": True}, indent=2))
+=======
+        seed_board(client, db)
+        (output / "seed.json").write_text(json.dumps({"keys": BOARD_K, "board_seed": True}, indent=2))
+>>>>>>> Stashed changes
         print(f"URL: {client.base}/#board", flush=True)
     else:
         ids = seed_planner(client)

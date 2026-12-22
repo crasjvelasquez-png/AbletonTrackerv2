@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 /* Projects board view: Today's Focus hero, Due Today strip, New from Live tray,
    4-column Projects board (Idea -> Produce -> Mix -> Master), List view, Paused & Released shelves.
    Mounts into #boardRoot (inside #appBoard) and exposes window.Board = { show, refresh, syncLiveSongKey }.
@@ -14,6 +15,11 @@
 window.Board = (() => {
   'use strict';
 
+=======
+/* Board view: Today's Deck hero, Due Today strip, and 3-column Project Card board.
+   Mounts into #boardRoot (inside #appBoard) and exposes window.Board = { show, refresh, syncLiveSongKey }. */
+window.Board = (() => {
+>>>>>>> Stashed changes
   const esc = value => typeof escapeHtml === 'function'
     ? escapeHtml(String(value ?? ''))
     : String(value ?? '').replace(/[&<>"']/g, c => ({
@@ -25,16 +31,23 @@ window.Board = (() => {
       }[c]));
 
   const DEFAULT_COLUMNS = [
+<<<<<<< Updated upstream
     { key: 'idea', label: 'Idea', cards: [] },
+=======
+>>>>>>> Stashed changes
     { key: 'produce', label: 'Produce', cards: [] },
     { key: 'mix', label: 'Mix', cards: [] },
     { key: 'master', label: 'Master', cards: [] },
   ];
 
+<<<<<<< Updated upstream
   const COLUMN_KEYS = ['idea', 'produce', 'mix', 'master'];
 
   const LANE_LABELS = {
     idea: 'Idea',
+=======
+  const LANE_LABELS = {
+>>>>>>> Stashed changes
     produce: 'Produce',
     mix: 'Mix',
     master: 'Master',
@@ -49,6 +62,7 @@ window.Board = (() => {
     released: 'Released',
   };
 
+<<<<<<< Updated upstream
   const FORWARD_MAP = {
     idea: { column: 'produce', stage: 'production', label: 'Move to Produce \u2192' },
     produce: { column: 'mix', stage: 'mixing', label: 'Move to Mix \u2192' },
@@ -80,11 +94,21 @@ window.Board = (() => {
     }
   }
 
+=======
+  const TABS = [
+    { key: 'board', label: 'Board', countKey: 'board' },
+    { key: 'not_on_board', label: 'Not on board', countKey: 'not_on_board' },
+    { key: 'on_hold', label: 'On hold', countKey: 'on_hold' },
+    { key: 'done', label: 'Done', countKey: 'done' },
+  ];
+
+>>>>>>> Stashed changes
   const state = {
     model: null,
     error: '',
     busy: false,
     tab: 'board',
+<<<<<<< Updated upstream
     activeMode: 'board', // 'board' | 'list'
     search: '',
     liveKey: '',
@@ -96,6 +120,12 @@ window.Board = (() => {
     dragKey: '',
     dragFromCol: '',
     popover: null, // { type, triggerSelector, key, lane, filter, activeIndex, titleDraft, dueDraft, error }
+=======
+    search: '',
+    liveKey: '',
+    editingTodayTask: false,
+    popover: null, // { type, triggerSelector, key, lane, filter, activeIndex }
+>>>>>>> Stashed changes
   };
 
   let root = null;
@@ -105,7 +135,10 @@ window.Board = (() => {
   let fetchSeq = 0;
   let introRequested = false;
   let listenersBound = false;
+<<<<<<< Updated upstream
   let highlightTimer = null;
+=======
+>>>>>>> Stashed changes
 
   const liveSongKey = () => String(state.liveKey || window.__liveSongKey || '');
 
@@ -130,6 +163,7 @@ window.Board = (() => {
     return hrs === 0 ? '<0.1h' : `${hrs}h`;
   }
 
+<<<<<<< Updated upstream
   function formatRecentTime(ts) {
     const sec = Number(ts) || 0;
     if (!sec) return '';
@@ -141,6 +175,8 @@ window.Board = (() => {
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+=======
+>>>>>>> Stashed changes
   function formatShortDate(iso) {
     const raw = String(iso ?? '').trim();
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
@@ -152,6 +188,7 @@ window.Board = (() => {
     return date.toLocaleDateString(undefined, opts);
   }
 
+<<<<<<< Updated upstream
   function isSuggestedDue(card) {
     return card?.due_kind === 'suggested';
   }
@@ -174,6 +211,16 @@ window.Board = (() => {
     if (!dueIso) return '';
     const formatted = formatShortDate(dueIso);
     return card.overdue ? `Overdue \u00b7 ${formatted}` : `Due ${formatted}`;
+=======
+  function formatDueLabel(card) {
+    if (!card) return '';
+    const due = String(card.due ?? '').trim();
+    if (due) return due;
+    const dueIso = String(card.due_value ?? '').trim();
+    if (!dueIso) return '';
+    const formatted = formatShortDate(dueIso);
+    return card.overdue ? `Overdue · ${formatted}` : `Due ${formatted}`;
+>>>>>>> Stashed changes
   }
 
   function getColumns(m) {
@@ -189,6 +236,7 @@ window.Board = (() => {
     return getColumns(m).flatMap(col => col.cards);
   }
 
+<<<<<<< Updated upstream
   function getBoardCount(m) {
     if (typeof m?.counts?.board === 'number') return m.counts.board;
     return allBoardCards(m).length;
@@ -207,6 +255,8 @@ window.Board = (() => {
     return Array.isArray(m?.done) ? m.done : [];
   }
 
+=======
+>>>>>>> Stashed changes
   function allActiveProjects(m) {
     const seen = new Set();
     const out = [];
@@ -223,14 +273,20 @@ window.Board = (() => {
     const target = String(key ?? '');
     if (!target || !state.model) return null;
     const m = state.model;
+<<<<<<< Updated upstream
     const { onHold, setAside } = getPausedLists(m);
+=======
+>>>>>>> Stashed changes
     const pool = [
       m.today,
       ...allBoardCards(m),
       ...(Array.isArray(m.not_on_board) ? m.not_on_board : []),
+<<<<<<< Updated upstream
       ...onHold,
       ...setAside,
       ...getReleasedList(m),
+=======
+>>>>>>> Stashed changes
       ...(Array.isArray(m.on_hold) ? m.on_hold : []),
       ...(Array.isArray(m.done) ? m.done : []),
     ];
@@ -277,7 +333,10 @@ window.Board = (() => {
       card?.title,
       card?.next_task,
       card?.lane,
+<<<<<<< Updated upstream
       card?.column,
+=======
+>>>>>>> Stashed changes
       card?.stage,
       card?.hold_reason,
     ].filter(Boolean).join(' ').toLowerCase();
@@ -285,7 +344,11 @@ window.Board = (() => {
   }
 
   function isBusy() {
+<<<<<<< Updated upstream
     if (state.busy || state.editingTodayTask || state.popover || state.dragKey) return true;
+=======
+    if (state.busy || state.editingTodayTask || state.popover) return true;
+>>>>>>> Stashed changes
     const active = document.activeElement;
     if (!root || !active || !root.contains(active)) return false;
     return /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
@@ -299,6 +362,7 @@ window.Board = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   function openProjectPage(key, opts = {}) {
     if (!key) return;
     const card = findCard(key);
@@ -378,6 +442,8 @@ window.Board = (() => {
     }, 2200);
   }
 
+=======
+>>>>>>> Stashed changes
   // ---- Mounting & Global Lifecycle -----------------------------------------
 
   function mount() {
@@ -408,12 +474,15 @@ window.Board = (() => {
     root.addEventListener('submit', onSubmit);
     root.addEventListener('input', onInput);
     root.addEventListener('keydown', onKeydown);
+<<<<<<< Updated upstream
     root.addEventListener('toggle', onToggle, true);
     root.addEventListener('dragstart', onDragStart);
     root.addEventListener('dragend', onDragEnd);
     root.addEventListener('dragover', onDragOver);
     root.addEventListener('dragleave', onDragLeave);
     root.addEventListener('drop', onDrop);
+=======
+>>>>>>> Stashed changes
 
     if (!listenersBound) {
       listenersBound = true;
@@ -446,7 +515,11 @@ window.Board = (() => {
     } catch (error) {
       console.error(error);
       if (seq !== fetchSeq) return;
+<<<<<<< Updated upstream
       if (!state.model) state.error = 'Projects could not load.';
+=======
+      if (!state.model) state.error = 'Board could not load.';
+>>>>>>> Stashed changes
     }
     draw();
     maybeShowIntro();
@@ -479,8 +552,11 @@ window.Board = (() => {
 
   async function pickToday(key) {
     if (!key || state.busy) return false;
+<<<<<<< Updated upstream
     const existing = findCard(key);
     const wasIdea = Boolean(existing && (existing.column === 'idea' || (!existing.column && !existing.lane)));
+=======
+>>>>>>> Stashed changes
     state.busy = true;
     closePopover({ returnFocus: false });
     try {
@@ -496,9 +572,12 @@ window.Board = (() => {
       }
       state.editingTodayTask = false;
       await refresh({ force: true });
+<<<<<<< Updated upstream
       if (wasIdea) {
         notify('Pinned for today \u2014 moved to Produce');
       }
+=======
+>>>>>>> Stashed changes
       return true;
     } catch (error) {
       console.error(error);
@@ -570,7 +649,11 @@ window.Board = (() => {
     const prevLabel = button ? button.textContent : '';
     if (button) {
       button.disabled = true;
+<<<<<<< Updated upstream
       button.textContent = 'Opening\u2026';
+=======
+      button.textContent = 'Opening…';
+>>>>>>> Stashed changes
     }
     try {
       const { res, data } = await postJson('/api/open-project', { song_key: key });
@@ -590,6 +673,7 @@ window.Board = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function moveCard(key, targetCol, { fromCol = '', clearArchive = false, toastMessage = '' } = {}) {
     if (!key || !COLUMN_KEYS.includes(targetCol) || state.busy) return false;
     const existing = findCard(key);
@@ -823,6 +907,22 @@ window.Board = (() => {
       await refresh({ force: true });
       highlightCardLater(data.merged_into || targetKey);
       notify(`Linked to \u201c${targetTitle || data.project?.title || 'project'}\u201d`);
+=======
+  async function placeCard(key, lane) {
+    if (!key || state.busy) return;
+    state.busy = true;
+    closePopover({ returnFocus: false });
+    try {
+      const { res, data } = await postJson('/api/lanes', { action: 'place', key, lane });
+      if (!res.ok || data.error || data.ok === false) {
+        notify(data.error || 'Could not move project.');
+        return;
+      }
+      await refresh({ force: true });
+      if (lane === null) {
+        notify('Removed from board');
+      }
+>>>>>>> Stashed changes
     } catch (error) {
       console.error(error);
       notify('The dashboard server is not responding.');
@@ -846,12 +946,16 @@ window.Board = (() => {
         notify(data.error || 'Could not put project on hold.');
         return;
       }
+<<<<<<< Updated upstream
       if (data.board) {
         state.model = data.board;
         draw();
       } else {
         await refresh({ force: true });
       }
+=======
+      await refresh({ force: true });
+>>>>>>> Stashed changes
       notify(`${title || 'Project'} put on hold`, {
         label: 'Undo',
         onClick: async () => {
@@ -885,6 +989,7 @@ window.Board = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function bringBackAside(card) {
     if (!card?.key) return;
     await moveCard(card.key, 'idea', {
@@ -899,6 +1004,47 @@ window.Board = (() => {
       clearArchive: card.list_override === 'archive',
       toastMessage: `Brought ${card.title || 'project'} back to Produce`,
     });
+=======
+  async function bringBackCard(card) {
+    if (!card?.key || state.busy) return;
+    state.busy = true;
+    try {
+      if (card.list_override === 'archive') {
+        const { res, data } = await postJson('/api/planner', { action: 'list', key: card.key, value: '' });
+        if (!res.ok || data.error || data.ok === false) {
+          notify(data.error || 'Could not restore project.');
+          return;
+        }
+      }
+      if (card.settled) {
+        const { res, data } = await postJson('/api/planner', {
+          action: 'stage',
+          key: card.key,
+          stage: card.inferred_stage || 'production',
+        });
+        if (!res.ok || data.error || data.ok === false) {
+          notify(data.error || 'Could not restore project stage.');
+          return;
+        }
+      }
+      const { res, data } = await postJson('/api/lanes', {
+        action: 'place',
+        key: card.key,
+        lane: 'produce',
+      });
+      if (!res.ok || data.error || data.ok === false) {
+        notify(data.error || 'Could not place project on board.');
+        return;
+      }
+      await refresh({ force: true });
+      notify(`Brought ${card.title || 'project'} back to Produce`);
+    } catch (error) {
+      console.error(error);
+      notify('The dashboard server is not responding.');
+    } finally {
+      state.busy = false;
+    }
+>>>>>>> Stashed changes
   }
 
   async function completeDueTask(songKey, taskId, text) {
@@ -948,7 +1094,11 @@ window.Board = (() => {
     if (!m) {
       mainEl.innerHTML = state.error
         ? `<section class="bd-today"><p class="bd-error">${esc(state.error)}</p><div class="bd-today-actions"><button class="btn small" type="button" data-board="retry">Retry</button></div></section>`
+<<<<<<< Updated upstream
         : '<section class="bd-today"><p class="bd-muted">Loading projects\u2026</p></section>';
+=======
+        : '<section class="bd-today"><p class="bd-muted">Loading board…</p></section>';
+>>>>>>> Stashed changes
       drawPopover();
       return;
     }
@@ -981,6 +1131,10 @@ window.Board = (() => {
 
   function updateToolbar(toolbarSlot, m) {
     const searchActive = document.activeElement?.id === 'boardSearch';
+<<<<<<< Updated upstream
+=======
+    const counts = m?.counts || {};
+>>>>>>> Stashed changes
     if (searchActive && toolbarSlot.querySelector('#boardToolbar')) {
       for (const tab of TABS) {
         const btn = toolbarSlot.querySelector(`[data-board="tab"][data-tab="${tab.key}"]`);
@@ -989,22 +1143,37 @@ window.Board = (() => {
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-selected', String(active));
         const countEl = btn.querySelector('.bd-seg-count');
+<<<<<<< Updated upstream
         if (countEl) countEl.textContent = String(getTabCount(m, tab));
       }
       return;
     }
     toolbarSlot.innerHTML = renderToolbar(m);
+=======
+        const val = getTabCount(m, tab);
+        if (countEl) countEl.textContent = String(val);
+      }
+      return;
+    }
+    toolbarSlot.innerHTML = renderToolbar(m, counts);
+>>>>>>> Stashed changes
   }
 
   function getTabCount(m, tab) {
     const counts = m?.counts || {};
     if (typeof counts[tab.countKey] === 'number') return counts[tab.countKey];
     if (tab.key === 'board') return allBoardCards(m).length;
+<<<<<<< Updated upstream
     if (tab.key === 'paused') {
       const { onHold, setAside } = getPausedLists(m);
       return onHold.length + setAside.length;
     }
     if (tab.key === 'released') return getReleasedList(m).length;
+=======
+    if (tab.key === 'not_on_board') return Array.isArray(m?.not_on_board) ? m.not_on_board.length : 0;
+    if (tab.key === 'on_hold') return Array.isArray(m?.on_hold) ? m.on_hold.length : 0;
+    if (tab.key === 'done') return Array.isArray(m?.done) ? m.done.length : 0;
+>>>>>>> Stashed changes
     return 0;
   }
 
@@ -1026,15 +1195,24 @@ window.Board = (() => {
       return `<section class="bd-today is-empty" aria-labelledby="boardTodayHeading">
         <div class="bd-today-head">
           <span class="bd-eyebrow" id="boardTodayHeading">TODAY</span>
+<<<<<<< Updated upstream
           ${activeProjects.length ? `<button class="btn small bd-pill-btn" type="button" data-board="pick-today" aria-haspopup="dialog" aria-expanded="${pickerExpanded}">Choose a project\u2026</button>` : ''}
         </div>
         <h2 class="bd-today-prompt">What do you have to work on today?</h2>
         ${chipsHtml ? `<div class="bd-suggestions" role="list" aria-label="Suggested projects for today">${chipsHtml}</div>` : ''}
         ${!chipsHtml && !activeProjects.length ? '<p class="bd-muted bd-today-empty-note">Projects appear here once you add or open a Live set.</p>' : ''}
+=======
+          ${activeProjects.length ? `<button class="btn small bd-pill-btn" type="button" data-board="pick-today" aria-haspopup="dialog" aria-expanded="${pickerExpanded}">Choose a project…</button>` : ''}
+        </div>
+        <h2 class="bd-today-prompt">What do you have to work on today?</h2>
+        ${chipsHtml ? `<div class="bd-suggestions" role="list" aria-label="Suggested projects for today">${chipsHtml}</div>` : ''}
+        ${!chipsHtml && !activeProjects.length ? '<p class="bd-muted bd-today-empty-note">Projects appear here after you work on a saved Live set.</p>' : ''}
+>>>>>>> Stashed changes
       </section>`;
     }
 
     const isLive = Boolean(today.key) && today.key === liveSongKey();
+<<<<<<< Updated upstream
     const isPlannedNoFiles = Boolean(today.planned) && (Number(today.file_count) || 0) === 0;
     const dueLabel = formatDueLabel(today);
     const dueSuggested = isSuggestedDue(today);
@@ -1045,13 +1223,25 @@ window.Board = (() => {
       ? `<p class="bd-today-notice" role="status">This project is on hold \u2014 <button type="button" class="bd-inline-link" data-board="resume-card" data-key="${esc(today.key)}">Resume it</button> or <button type="button" class="bd-inline-link" data-board="pick-today">pick another for today</button>.</p>`
       : today.group === 'archive'
         ? `<p class="bd-today-notice" role="status">${isReleasedToday ? 'Released' : 'Set aside'} \u2014 <button type="button" class="bd-inline-link" data-board="${isReleasedToday ? 'bring-back-released' : 'bring-back-aside'}" data-key="${esc(today.key)}">Bring it back</button> or <button type="button" class="bd-inline-link" data-board="pick-today">pick another</button>.</p>`
+=======
+    const dueLabel = formatDueLabel(today);
+    const laneText = laneLabel(today.lane);
+    const noticeHtml = today.group === 'on_hold'
+      ? `<p class="bd-today-notice" role="status">This song is on hold — <button type="button" class="bd-inline-link" data-board="resume-card" data-key="${esc(today.key)}">Resume it</button> or <button type="button" class="bd-inline-link" data-board="pick-today">pick another for today</button>.</p>`
+      : today.group === 'archive'
+        ? `<p class="bd-today-notice" role="status">Marked done — <button type="button" class="bd-inline-link" data-board="bring-back" data-key="${esc(today.key)}">Bring it back</button> or <button type="button" class="bd-inline-link" data-board="pick-today">pick another</button>.</p>`
+>>>>>>> Stashed changes
         : '';
 
     return `<section class="bd-today is-set" aria-labelledby="boardTodayHeading">
       <div class="bd-today-head">
         <span class="bd-eyebrow" id="boardTodayHeading">TODAY</span>
         <div class="bd-today-actions">
+<<<<<<< Updated upstream
           ${!isPlannedNoFiles ? `<button class="btn small is-primary bd-pill-btn" type="button" data-board="open-live" data-key="${esc(today.key)}" data-title="${esc(today.title)}">Open in Live</button>` : ''}
+=======
+          <button class="btn small is-primary bd-pill-btn" type="button" data-board="open-live" data-key="${esc(today.key)}" data-title="${esc(today.title)}">Open in Live</button>
+>>>>>>> Stashed changes
           <button class="btn small bd-pill-btn" type="button" data-board="open-card" data-key="${esc(today.key)}">Details</button>
           <button class="btn small subtle bd-pill-btn" type="button" data-board="pick-today" aria-haspopup="dialog" aria-expanded="${pickerExpanded}">Switch</button>
         </div>
@@ -1063,10 +1253,16 @@ window.Board = (() => {
         </h2>
         <div class="bd-today-meta">
           ${isLive ? '<span class="bd-live-pill"><i class="bd-live-dot" aria-hidden="true"></i>In Live</span>' : ''}
+<<<<<<< Updated upstream
           ${isPlannedNoFiles ? '<span class="bd-planned-pill">Planned</span>' : ''}
           ${colText ? `<span class="bd-lane-pill">${esc(colText)}</span>` : ''}
           <span class="bd-hours bd-mono">${esc(formatHours(today.seconds))}</span>
           ${dueLabel ? `<button type="button" class="bd-due-chip${dueSuggested ? ' is-suggested' : (dueOverdue ? ' is-overdue' : '')}" data-board="open-card" data-key="${esc(today.key)}">${esc(dueLabel)}</button>` : ''}
+=======
+          ${laneText ? `<span class="bd-lane-pill">${esc(laneText)}</span>` : ''}
+          <span class="bd-hours bd-mono">${esc(formatHours(today.seconds))}</span>
+          ${dueLabel ? `<button type="button" class="bd-due-chip${today.overdue ? ' is-overdue' : ''}" data-board="open-card" data-key="${esc(today.key)}">${esc(dueLabel)}</button>` : ''}
+>>>>>>> Stashed changes
         </div>
         ${noticeHtml}
       </div>
@@ -1081,7 +1277,11 @@ window.Board = (() => {
     const currentText = String(today?.next_task ?? '');
     if (state.editingTodayTask) {
       return `<form class="bd-today-task-form" data-board-form="today-task">
+<<<<<<< Updated upstream
         <input class="bd-today-task-input" id="boardTodayTaskInput" name="task" maxlength="200" autocomplete="off" placeholder="Next step for this project" aria-label="Next step" value="${esc(currentText)}">
+=======
+        <input class="bd-today-task-input" id="boardTodayTaskInput" name="task" maxlength="200" autocomplete="off" placeholder="Next step for this song" aria-label="Next step" value="${esc(currentText)}">
+>>>>>>> Stashed changes
         <button class="btn small is-primary" type="submit">Save</button>
         <button class="btn small subtle" type="button" data-board="today-task-cancel">Cancel</button>
       </form>`;
@@ -1124,6 +1324,7 @@ window.Board = (() => {
       return `<button type="button" role="tab" class="bd-seg-btn${active ? ' is-active' : ''}" data-board="tab" data-tab="${esc(tab.key)}" aria-selected="${active}">${esc(tab.label)} <span class="bd-seg-count">${esc(count)}</span></button>`;
     }).join('');
 
+<<<<<<< Updated upstream
     const modeToggleHtml = state.tab === 'board'
       ? `<div class="bd-segmented bd-view-toggle" role="group" aria-label="Layout">
           <button type="button" class="bd-seg-btn${state.activeMode === 'board' ? ' is-active' : ''}" data-board="view-mode" data-mode="board" aria-pressed="${state.activeMode === 'board'}">Board</button>
@@ -1142,10 +1343,18 @@ window.Board = (() => {
           <input id="boardSearch" class="bd-search-input" type="search" placeholder="Filter projects\u2026" aria-label="Filter projects" autocomplete="off" spellcheck="false" value="${esc(state.search)}">
         </div>
         <button type="button" class="btn small is-primary bd-new-project-btn" data-board="new-project" aria-haspopup="dialog" aria-expanded="${newPopOpen}">+ New project</button>
+=======
+    return `<div class="bd-toolbar" id="boardToolbar">
+      <div class="bd-segmented" role="tablist" aria-label="Project views">${tabsHtml}</div>
+      <div class="bd-search-wrap">
+        <svg class="bd-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="boardSearch" class="bd-search-input" type="search" placeholder="Filter projects…" aria-label="Filter projects" autocomplete="off" spellcheck="false" value="${esc(state.search)}">
+>>>>>>> Stashed changes
       </div>
     </div>`;
   }
 
+<<<<<<< Updated upstream
   function renderNewFromLiveTray(m, { prominent = false } = {}) {
     const items = Array.isArray(m?.new_from_live) ? m.new_from_live : [];
     if (!items.length) return '';
@@ -1233,6 +1442,14 @@ window.Board = (() => {
     }
     if (state.tab === 'paused') return renderPausedTab(m, query);
     if (state.tab === 'released') return renderReleasedTab(m, query);
+=======
+  function renderActiveTab(m) {
+    const query = state.search.trim().toLowerCase();
+    if (state.tab === 'board') return renderBoardColumns(m, query);
+    if (state.tab === 'not_on_board') return renderListGrid(m?.not_on_board || [], 'not_on_board', query);
+    if (state.tab === 'on_hold') return renderListGrid(m?.on_hold || [], 'on_hold', query);
+    if (state.tab === 'done') return renderListGrid(m?.done || [], 'done', query);
+>>>>>>> Stashed changes
     return renderBoardColumns(m, query);
   }
 
@@ -1268,24 +1485,37 @@ window.Board = (() => {
   function renderCardBadges(card) {
     const isLive = Boolean(card?.key) && card.key === liveSongKey();
     const isToday = Boolean(card?.is_today);
+<<<<<<< Updated upstream
     const isPlannedNoFiles = Boolean(card?.planned) && (Number(card?.file_count) || 0) === 0;
     if (!isLive && !isToday && !isPlannedNoFiles) return '';
     return `<div class="bd-card-badges">
       ${isLive ? '<span class="bd-live-dot" title="In Live" aria-label="In Live"></span>' : ''}
       ${isPlannedNoFiles ? '<span class="bd-planned-pill">Planned</span>' : ''}
+=======
+    if (!isLive && !isToday) return '';
+    return `<div class="bd-card-badges">
+      ${isLive ? '<span class="bd-live-dot" title="In Live" aria-label="In Live"></span>' : ''}
+>>>>>>> Stashed changes
       ${isToday ? '<span class="bd-today-pill">Today</span>' : ''}
     </div>`;
   }
 
   function renderCardMeta(card) {
     const dueLabel = formatDueLabel(card);
+<<<<<<< Updated upstream
     const dueSuggested = isSuggestedDue(card);
     const dueOverdue = isOverdueCard(card);
+=======
+>>>>>>> Stashed changes
     const todoOpen = Math.max(0, Number(card?.todo_open) || 0);
     const fileCount = Math.max(0, Number(card?.file_count) || 0);
     return `<div class="bd-card-meta">
       <span class="bd-mono">${esc(formatHours(card?.seconds))}</span>
+<<<<<<< Updated upstream
       ${dueLabel ? `<span class="bd-card-due${dueSuggested ? ' is-suggested' : (dueOverdue ? ' is-overdue' : '')}">${esc(dueLabel)}</span>` : ''}
+=======
+      ${dueLabel ? `<span class="bd-card-due${card?.overdue ? ' is-overdue' : ''}">${esc(dueLabel)}</span>` : ''}
+>>>>>>> Stashed changes
       ${todoOpen > 0 ? `<span class="bd-card-todos">${esc(todoOpen)} ${todoOpen === 1 ? 'task' : 'tasks'}</span>` : ''}
       ${fileCount > 1 ? `<span class="bd-card-files">${esc(fileCount)} files</span>` : ''}
     </div>`;
@@ -1295,17 +1525,26 @@ window.Board = (() => {
     const key = String(card?.key ?? '');
     const nextTask = String(card?.next_task ?? '').trim();
     const menuOpen = state.popover?.type === 'card-move' && state.popover?.key === key;
+<<<<<<< Updated upstream
     const isHighlighted = state.highlightedKey && state.highlightedKey === key;
     const fwd = card?.forward && card.forward.label ? card.forward : FORWARD_MAP[laneKey] || null;
     return `<article class="bd-card${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${isHighlighted ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(laneKey)}" draggable="true">
+=======
+    return `<article class="bd-card${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}" data-key="${esc(key)}">
+>>>>>>> Stashed changes
       <div class="bd-card-top">
         <button type="button" class="bd-card-title" data-board="open-card" data-key="${esc(key)}">${esc(card?.title)}</button>
         ${renderCardBadges(card)}
       </div>
       ${nextTask ? `<p class="bd-card-next">${esc(nextTask)}</p>` : ''}
+<<<<<<< Updated upstream
       ${renderCardMeta(card)}
       <div class="bd-card-foot">
         ${fwd ? `<button type="button" class="bd-card-act bd-card-forward" data-board="forward" data-key="${esc(key)}" data-column="${esc(laneKey)}">${esc(fwd.label)}</button>` : '<span></span>'}
+=======
+      <div class="bd-card-foot">
+        ${renderCardMeta(card)}
+>>>>>>> Stashed changes
         <div class="bd-card-actions">
           ${!card?.is_today ? `<button type="button" class="bd-card-act" data-board="make-today" data-key="${esc(key)}">Today</button>` : ''}
           <button type="button" class="bd-card-act" data-board="move-menu" data-key="${esc(key)}" data-lane="${esc(laneKey)}" aria-haspopup="menu" aria-expanded="${menuOpen}">Move</button>
@@ -1314,6 +1553,7 @@ window.Board = (() => {
     </article>`;
   }
 
+<<<<<<< Updated upstream
   function renderActiveListView(m, query) {
     const cols = getColumns(m);
     const sections = cols.map(col => {
@@ -1490,6 +1730,71 @@ window.Board = (() => {
     </div>`;
   }
 
+=======
+  function renderListGrid(cards, kind, query) {
+    const filtered = (Array.isArray(cards) ? cards : []).filter(card => matchesSearch(card, query));
+    if (!filtered.length) {
+      const emptyMessages = {
+        not_on_board: 'Every active project is already on the board.',
+        on_hold: 'No projects are on hold.',
+        done: 'No completed projects yet.',
+      };
+      const msg = query ? `No projects match “${state.search.trim()}”.` : (emptyMessages[kind] || 'Nothing here.');
+      return `<div class="bd-list-empty">${esc(msg)}</div>`;
+    }
+
+    return `<div class="bd-list-grid" data-board-list="${esc(kind)}">
+      ${filtered.map(card => renderListCard(card, kind)).join('')}
+    </div>`;
+  }
+
+  function renderListCard(card, kind) {
+    const key = String(card?.key ?? '');
+    const nextTask = String(card?.next_task ?? '').trim();
+    const menuOpen = state.popover?.type === 'card-add-lane' && state.popover?.key === key;
+
+    let bodyDetail = '';
+    if (kind === 'on_hold') {
+      const parts = [];
+      if (card?.hold_reason) parts.push(String(card.hold_reason).trim());
+      if (card?.hold_until) parts.push(`Until ${formatShortDate(card.hold_until)}`);
+      if (parts.length) {
+        bodyDetail = `<p class="bd-card-hold-note">${esc(parts.join(' · '))}</p>`;
+      }
+    } else if (kind === 'not_on_board' && nextTask) {
+      bodyDetail = `<p class="bd-card-next">${esc(nextTask)}</p>`;
+    }
+
+    let actionsHtml = '';
+    if (kind === 'not_on_board') {
+      actionsHtml = `
+        ${!card?.is_today ? `<button type="button" class="bd-card-act" data-board="make-today" data-key="${esc(key)}">Today</button>` : ''}
+        <button type="button" class="bd-card-act is-accent" data-board="add-to-board" data-key="${esc(key)}" aria-haspopup="menu" aria-expanded="${menuOpen}">Add to Board</button>
+      `;
+    } else if (kind === 'on_hold') {
+      actionsHtml = `<button type="button" class="bd-card-act is-accent" data-board="resume-card" data-key="${esc(key)}">Resume</button>`;
+    } else if (kind === 'done') {
+      actionsHtml = `<button type="button" class="bd-card-act" data-board="bring-back" data-key="${esc(key)}">Bring back</button>`;
+    }
+
+    const metaHtml = kind === 'not_on_board'
+      ? renderCardMeta(card)
+      : `<div class="bd-card-meta"><span class="bd-mono">${esc(formatHours(card?.seconds))}</span></div>`;
+
+    return `<article class="bd-card${card?.is_today && kind === 'not_on_board' ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}" data-key="${esc(key)}">
+      <div class="bd-card-top">
+        <button type="button" class="bd-card-title" data-board="open-card" data-key="${esc(key)}">${esc(card?.title)}</button>
+        ${kind === 'not_on_board' ? renderCardBadges(card) : (key && key === liveSongKey() ? '<div class="bd-card-badges"><span class="bd-live-dot" title="In Live" aria-label="In Live"></span></div>' : '')}
+      </div>
+      ${bodyDetail}
+      <div class="bd-card-foot">
+        ${metaHtml}
+        <div class="bd-card-actions">${actionsHtml}</div>
+      </div>
+    </article>`;
+  }
+
+>>>>>>> Stashed changes
   // ---- Popovers ------------------------------------------------------------
 
   function getPopoverTriggerEl() {
@@ -1500,9 +1805,13 @@ window.Board = (() => {
   function syncPopoverTriggerState() {
     if (!mainEl) return;
     mainEl.querySelectorAll('.bd-card.is-menu-open').forEach(el => el.classList.remove('is-menu-open'));
+<<<<<<< Updated upstream
     mainEl.querySelectorAll('[aria-expanded="true"]').forEach(el => {
       if (!el.closest('#newFromLive')) el.setAttribute('aria-expanded', 'false');
     });
+=======
+    mainEl.querySelectorAll('[aria-expanded="true"]').forEach(el => el.setAttribute('aria-expanded', 'false'));
+>>>>>>> Stashed changes
     const trigger = getPopoverTriggerEl();
     if (trigger && state.popover) {
       trigger.setAttribute('aria-expanded', 'true');
@@ -1520,9 +1829,12 @@ window.Board = (() => {
     state.popover = {
       filter: '',
       activeIndex: 0,
+<<<<<<< Updated upstream
       titleDraft: '',
       dueDraft: '',
       error: '',
+=======
+>>>>>>> Stashed changes
       ...config,
       triggerSelector,
     };
@@ -1553,11 +1865,19 @@ window.Board = (() => {
       const currentKey = m.today?.key || '';
       return allActiveProjects(m)
         .filter(item => item.key !== currentKey)
+<<<<<<< Updated upstream
         .filter(item => !filter || `${item.title || ''} ${laneLabel(item.column || item.lane)} ${stageLabel(item.stage)}`.toLowerCase().includes(filter))
         .map(item => ({
           key: item.key,
           title: item.title,
           meta: laneLabel(item.column || item.lane) || stageLabel(item.stage) || '',
+=======
+        .filter(item => !filter || `${item.title || ''} ${laneLabel(item.lane)} ${stageLabel(item.stage)}`.toLowerCase().includes(filter))
+        .map(item => ({
+          key: item.key,
+          title: item.title,
+          meta: laneLabel(item.lane) || stageLabel(item.stage) || '',
+>>>>>>> Stashed changes
         }));
     }
 
@@ -1568,7 +1888,11 @@ window.Board = (() => {
       for (const card of Array.isArray(m.not_on_board) ? m.not_on_board : []) {
         if (!card?.key || seen.has(card.key)) continue;
         seen.add(card.key);
+<<<<<<< Updated upstream
         candidates.push({ key: card.key, title: card.title, meta: 'Live set' });
+=======
+        candidates.push({ key: card.key, title: card.title, meta: 'Not on board' });
+>>>>>>> Stashed changes
       }
       for (const col of getColumns(m)) {
         if (col.key === targetLane) continue;
@@ -1592,6 +1916,7 @@ window.Board = (() => {
       return;
     }
 
+<<<<<<< Updated upstream
     if (p.type === 'new-project') {
       popoverLayerEl.innerHTML = `<div class="bd-popover is-wide" role="dialog" aria-label="New project">
         <div class="bd-pop-label">New project</div>
@@ -1615,6 +1940,8 @@ window.Board = (() => {
       return;
     }
 
+=======
+>>>>>>> Stashed changes
     if (p.type === 'today-picker' || p.type === 'col-add') {
       const label = p.type === 'today-picker'
         ? 'Choose project for today'
@@ -1626,7 +1953,11 @@ window.Board = (() => {
       popoverLayerEl.innerHTML = `<div class="bd-popover is-wide" role="dialog" aria-label="${esc(label)}">
         <div class="bd-pop-label">${esc(label)}</div>
         <div class="bd-pop-search">
+<<<<<<< Updated upstream
           <input class="bd-pop-input" id="boardPopoverFilter" type="search" placeholder="Search projects\u2026" aria-label="Search projects" autocomplete="off" spellcheck="false" value="${esc(p.filter || '')}">
+=======
+          <input class="bd-pop-input" id="boardPopoverFilter" type="search" placeholder="Search projects…" aria-label="Search projects" autocomplete="off" spellcheck="false" value="${esc(p.filter || '')}">
+>>>>>>> Stashed changes
         </div>
         <div class="bd-pop-list" role="listbox">
           ${renderPickerItems(items, activeIdx, p.type)}
@@ -1637,6 +1968,7 @@ window.Board = (() => {
     }
 
     if (p.type === 'card-move') {
+<<<<<<< Updated upstream
       const cols = COLUMN_KEYS.filter(c => c !== p.lane);
       popoverLayerEl.innerHTML = `<div class="bd-popover" role="menu" aria-label="Move project">
         <div class="bd-pop-label">Move to</div>
@@ -1645,6 +1977,16 @@ window.Board = (() => {
           <hr class="bd-pop-sep">
           <button type="button" role="menuitem" class="bd-pop-item" data-board="pop-hold" data-key="${esc(p.key)}"><span>Put on hold</span></button>
           <button type="button" role="menuitem" class="bd-pop-item is-danger" data-board="pop-dismiss" data-key="${esc(p.key)}"><span>Set aside</span></button>
+=======
+      const lanes = ['produce', 'mix', 'master'].filter(l => l !== p.lane);
+      popoverLayerEl.innerHTML = `<div class="bd-popover" role="menu" aria-label="Move project">
+        <div class="bd-pop-label">Move to</div>
+        <div class="bd-pop-list">
+          ${lanes.map(lane => `<button type="button" role="menuitem" class="bd-pop-item" data-board="pop-place" data-key="${esc(p.key)}" data-lane="${esc(lane)}"><span>${esc(laneLabel(lane))}</span></button>`).join('')}
+          <hr class="bd-pop-sep">
+          <button type="button" role="menuitem" class="bd-pop-item" data-board="pop-hold" data-key="${esc(p.key)}"><span>Put on hold</span></button>
+          <button type="button" role="menuitem" class="bd-pop-item is-danger" data-board="pop-remove" data-key="${esc(p.key)}"><span>Remove from board</span></button>
+>>>>>>> Stashed changes
         </div>
       </div>`;
       positionPopover();
@@ -1655,7 +1997,11 @@ window.Board = (() => {
       popoverLayerEl.innerHTML = `<div class="bd-popover" role="menu" aria-label="Add to board">
         <div class="bd-pop-label">Add to column</div>
         <div class="bd-pop-list">
+<<<<<<< Updated upstream
           ${COLUMN_KEYS.map(col => `<button type="button" role="menuitem" class="bd-pop-item" data-board="pop-move" data-key="${esc(p.key)}" data-column="${esc(col)}"><span>${esc(laneLabel(col))}</span></button>`).join('')}
+=======
+          ${['produce', 'mix', 'master'].map(lane => `<button type="button" role="menuitem" class="bd-pop-item" data-board="pop-place" data-key="${esc(p.key)}" data-lane="${esc(lane)}"><span>${esc(laneLabel(lane))}</span></button>`).join('')}
+>>>>>>> Stashed changes
         </div>
       </div>`;
       positionPopover();
@@ -1699,6 +2045,7 @@ window.Board = (() => {
     pop.style.top = `${Math.round(top)}px`;
   }
 
+<<<<<<< Updated upstream
   // ---- Drag and Drop Handlers ----------------------------------------------
 
   function onDragStart(event) {
@@ -1768,6 +2115,8 @@ window.Board = (() => {
     await moveCard(key, targetCol, { fromCol });
   }
 
+=======
+>>>>>>> Stashed changes
   // ---- Event Handlers ------------------------------------------------------
 
   function onDocumentPointerDown(event) {
@@ -1780,6 +2129,7 @@ window.Board = (() => {
     closePopover({ returnFocus: false });
   }
 
+<<<<<<< Updated upstream
   function onToggle(event) {
     const el = event.target;
     if (el instanceof HTMLDetailsElement && el.id === 'boardOtherLiveSets') {
@@ -1787,6 +2137,8 @@ window.Board = (() => {
     }
   }
 
+=======
+>>>>>>> Stashed changes
   async function onClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -1794,9 +2146,15 @@ window.Board = (() => {
     const btn = target.closest('[data-board]');
     if (!btn) {
       const cardEl = target.closest('.bd-card');
+<<<<<<< Updated upstream
       if (cardEl && !target.closest('.bd-card-actions') && !target.closest('.bd-list-row-actions') && !target.closest('.bd-card-forward') && !target.closest('.bd-popover')) {
         const key = cardEl.dataset.key;
         if (key) openProjectPage(key, { from: 'board' });
+=======
+      if (cardEl && !target.closest('.bd-card-actions') && !target.closest('.bd-popover')) {
+        const key = cardEl.dataset.key;
+        if (key) window.CardSheet?.open?.(key);
+>>>>>>> Stashed changes
       }
       return;
     }
@@ -1815,13 +2173,18 @@ window.Board = (() => {
     }
     if (kind === 'open-card') {
       const key = btn.dataset.key;
+<<<<<<< Updated upstream
       if (key) openProjectPage(key, { from: 'board' });
+=======
+      if (key) window.CardSheet?.open?.(key);
+>>>>>>> Stashed changes
       return;
     }
     if (kind === 'open-live') {
       await openInLive(btn.dataset.key, btn.dataset.title, btn);
       return;
     }
+<<<<<<< Updated upstream
     if (kind === 'new-project') {
       if (state.popover?.type === 'new-project') closePopover();
       else openPopover({ type: 'new-project' }, btn);
@@ -1871,6 +2234,8 @@ window.Board = (() => {
       await advanceCard(btn.dataset.key);
       return;
     }
+=======
+>>>>>>> Stashed changes
     if (kind === 'pick-chip' || kind === 'make-today' || kind === 'pop-pick-today') {
       await pickToday(btn.dataset.key);
       return;
@@ -1881,7 +2246,11 @@ window.Board = (() => {
       return;
     }
     if (kind === 'add-to-col') {
+<<<<<<< Updated upstream
       const lane = btn.dataset.lane || 'idea';
+=======
+      const lane = btn.dataset.lane || 'produce';
+>>>>>>> Stashed changes
       if (state.popover?.type === 'col-add' && state.popover?.lane === lane) closePopover();
       else openPopover({ type: 'col-add', lane }, btn);
       return;
@@ -1901,12 +2270,24 @@ window.Board = (() => {
     }
     if (kind === 'pop-add-col') {
       const lane = state.popover?.lane;
+<<<<<<< Updated upstream
       if (lane) await moveCard(btn.dataset.key, lane);
       return;
     }
     if (kind === 'pop-move') {
       const col = btn.dataset.column || 'idea';
       await moveCard(btn.dataset.key, col);
+=======
+      if (lane) await placeCard(btn.dataset.key, lane);
+      return;
+    }
+    if (kind === 'pop-place') {
+      await placeCard(btn.dataset.key, btn.dataset.lane || 'produce');
+      return;
+    }
+    if (kind === 'pop-remove') {
+      await placeCard(btn.dataset.key, null);
+>>>>>>> Stashed changes
       return;
     }
     if (kind === 'pop-hold') {
@@ -1914,16 +2295,20 @@ window.Board = (() => {
       await holdCard(btn.dataset.key, card?.title);
       return;
     }
+<<<<<<< Updated upstream
     if (kind === 'pop-dismiss') {
       const card = findCard(btn.dataset.key);
       await dismissProject(btn.dataset.key, card?.title);
       return;
     }
+=======
+>>>>>>> Stashed changes
     if (kind === 'resume-card') {
       const card = findCard(btn.dataset.key);
       await resumeCard(btn.dataset.key, card?.title);
       return;
     }
+<<<<<<< Updated upstream
     if (kind === 'bring-back-aside') {
       const card = findCard(btn.dataset.key);
       if (card) await bringBackAside(card);
@@ -1932,6 +2317,11 @@ window.Board = (() => {
     if (kind === 'bring-back-released' || kind === 'bring-back') {
       const card = findCard(btn.dataset.key);
       if (card) await bringBackReleased(card);
+=======
+    if (kind === 'bring-back') {
+      const card = findCard(btn.dataset.key);
+      if (card) await bringBackCard(card);
+>>>>>>> Stashed changes
       return;
     }
     if (kind === 'today-task-edit') {
@@ -1976,6 +2366,7 @@ window.Board = (() => {
 
   async function onSubmit(event) {
     const form = event.target;
+<<<<<<< Updated upstream
     if (!(form instanceof HTMLFormElement)) return;
     if (form.dataset.boardForm === 'today-task') {
       event.preventDefault();
@@ -1997,6 +2388,20 @@ window.Board = (() => {
       const dueDate = form.elements.due_date?.value || '';
       await createPlannedProject(title, dueDate);
     }
+=======
+    if (!(form instanceof HTMLFormElement) || form.dataset.boardForm !== 'today-task') return;
+    event.preventDefault();
+    const today = state.model?.today;
+    if (!today?.key) return;
+    const text = String(form.elements.task?.value || '').trim();
+    if (text === String(today.next_task || '')) {
+      state.editingTodayTask = false;
+      draw();
+      mainEl?.querySelector('[data-board="today-task-edit"]')?.focus();
+      return;
+    }
+    await saveTodayTask(today.key, text);
+>>>>>>> Stashed changes
   }
 
   function onInput(event) {
@@ -2012,6 +2417,7 @@ window.Board = (() => {
       return;
     }
 
+<<<<<<< Updated upstream
     if (target.id === 'boardNewProjectTitle' && state.popover?.type === 'new-project') {
       state.popover.titleDraft = target.value;
       if (state.popover.error) {
@@ -2027,6 +2433,8 @@ window.Board = (() => {
       return;
     }
 
+=======
+>>>>>>> Stashed changes
     if (target.id === 'boardPopoverFilter' && state.popover) {
       state.popover.filter = target.value;
       state.popover.activeIndex = 0;
@@ -2108,11 +2516,19 @@ window.Board = (() => {
           const chosen = items[state.popover.activeIndex || 0];
           if (chosen) {
             if (state.popover.type === 'today-picker') pickToday(chosen.key);
+<<<<<<< Updated upstream
             else if (state.popover.lane) moveCard(chosen.key, state.popover.lane);
           }
           return;
         }
       } else if (state.popover.type !== 'new-project' && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+=======
+            else if (state.popover.lane) placeCard(chosen.key, state.popover.lane);
+          }
+          return;
+        }
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+>>>>>>> Stashed changes
         const buttons = [...pop.querySelectorAll('.bd-pop-item')];
         if (buttons.length) {
           event.preventDefault();

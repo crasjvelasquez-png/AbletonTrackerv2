@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /*
+<<<<<<< Updated upstream
  * End-to-end Projects UI verification: headless Chrome driven over CDP (Node 24, zero npm deps).
  *
  * Covers all 11 Wave 1 + Wave 2 verification checks:
@@ -25,6 +26,44 @@
  *
  * Usage:
  *   node scripts/verify_board_ui.mjs [--output DIR] [--url URL --db PATH]
+=======
+ * End-to-end Board UI verification: headless Chrome driven over CDP (Node 24, zero npm deps).
+ *
+ * Failure modes this run is written to catch:
+ *  1. Landing on `/` or `/#board` does not open on Board (`#appBoard` hidden or `#appDashboard` visible);
+ *     an archived-but-still-in-lane song leaks into a board column (e.g. Mix) instead of Done only;
+ *     a held song leaks into a board column instead of On hold only.
+ *  2. `/#planner` hash alias fails to route to Board.
+ *  3. Header navigation `#headerNav [data-view-target]` deviates from `["Board", "Activity", "Settings"]`.
+ *  4. Picking a Today song from the empty prompt fails to update the Today hero or leaves `/api/board`,
+ *     `/api/on-deck`, and `/api/lanes` out of sync.
+ *  5. Moving the Today card from Produce -> Mix loses Today status, fails to update `now_lane`, or
+ *     desyncs the 3 Today endpoints.
+ *  6. Putting the Today card on hold fails to clear Today / move to On hold / sync all 3 endpoints,
+ *     or Resume fails to return the card to its column and keep endpoints synced.
+ *  7. Inline Next step edit fails to persist across a full page reload, or checking it off fails to
+ *     clear it and keep all 3 endpoints synced.
+ *  8. Mark Done in CardSheet skips the `#modal` confirmation, mutates state when Cancel is clicked,
+ *     or fails to settle the song and clear Today when Confirm is clicked.
+ *  9. Bring back from Done fails to return the song to the Produce column and keep endpoints synced.
+ * 10. Merging another project inside CardSheet's Ableton files disclosure fails to increment `file_count`
+ *     and list both files, or Remove (`unalias`) fails to unlink the merged file cleanly.
+ * 11. The `?` Guide button fails to open `#guideDialog` with all 6 steps, or Esc / Got it fails to close it.
+ * 12. An XSS song title (`<img src=x onerror=window.__xss=1>`) executes script or injects HTML markup
+ *     on Board cards or inside CardSheet.
+ * 13. `prefers-reduced-motion: reduce` leaves transitions or transform animations active.
+ * 14. Horizontal overflow (`scrollWidth > innerWidth`) appears at 1280px or 760px, or light/dark/CardSheet/
+ *     Activity screenshots fail to render cleanly.
+ * 15. Any UI interaction mutates source-of-truth `sessions` rows, or triggers console.error / pageerror /
+ *     server 5xx errors.
+ *
+ * Usage:
+ *   node scripts/verify_board_ui.mjs [--output DIR] [--url URL --db PATH]
+ *
+ * By default, spawns:
+ *   python3 scripts/verify_planner_dashboard.py --serve 0 --synthetic --board-seed --output DIR/server
+ * Artifacts: DIR/results.json and PNG screenshots in DIR.
+>>>>>>> Stashed changes
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -168,11 +207,19 @@ async function startSeededServer() {
 function computeSessionsDigest(dbPath) {
   if (dbPath && existsSync(dbPath)) {
     const py = [
+<<<<<<< Updated upstream
       'import hashlib, json, sqlite3, sys',
       'conn = sqlite3.connect(sys.argv[1])',
       'rows = conn.execute("SELECT id, project_name, start_time, last_seen_time, end_time, active_seconds FROM sessions ORDER BY id").fetchall()',
       'conn.close()',
       'print(hashlib.sha256(json.dumps(rows, sort_keys=True).encode("utf-8")).hexdigest())',
+=======
+      'import hashlib, sqlite3, sys',
+      'conn = sqlite3.connect(sys.argv[1])',
+      'rows = conn.execute("SELECT id, project_name, start_time, end_time, last_seen_time, active_seconds FROM sessions ORDER BY id").fetchall()',
+      'conn.close()',
+      'print(hashlib.sha256(repr(rows).encode()).hexdigest())',
+>>>>>>> Stashed changes
     ].join('; ');
     return execFileSync('python3', ['-c', py, dbPath], { encoding: 'utf8' }).trim();
   }
@@ -270,12 +317,15 @@ const setValue = (sel, value) => ev(`(() => {
 })()`);
 const overflowX = () => ev('document.documentElement.scrollWidth > window.innerWidth');
 
+<<<<<<< Updated upstream
 async function fetchJson(path) {
   const res = await fetch(`${BASE}${path}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
   return res.json();
 }
 
+=======
+>>>>>>> Stashed changes
 async function press(key) {
   const codes = {
     Escape: { keyCode: 27, code: 'Escape' },
@@ -366,6 +416,7 @@ async function main() {
     xss: 'board <img src=x onerror=window.__xss=1> - zed',
     unassigned: 'board unassigned - zed',
     merge_extra: 'board merge extra - zed',
+<<<<<<< Updated upstream
     fresh_tray: 'board fresh tray - zed',
     sketch_demo: 'board midnight sketch demo - zed',
     untracked: 'board untracked - zed',
@@ -373,6 +424,10 @@ async function main() {
     held: 'board held - zed',
     archived_lane: 'board archived lane - zed',
     planned: 'midnight sketch',
+=======
+    held: 'board held - zed',
+    archived_lane: 'board archived lane - zed',
+>>>>>>> Stashed changes
   };
 
   if (!BASE) {
@@ -410,13 +465,26 @@ async function main() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
 
+<<<<<<< Updated upstream
   const waitBoardVisible = async label => {
     await waitFor(
       `document.getElementById('appBoard') && !document.getElementById('appBoard').hidden && document.getElementById('appDashboard')?.hidden === true && document.getElementById('appProject')?.hidden === true && Boolean(document.querySelector('#boardColumns .bd-card'))`,
+=======
+  const ALPHA_KEY = seedKeys.alpha;
+  const XSS_KEY = seedKeys.xss;
+  const MERGE_KEY = seedKeys.merge_extra;
+  const HELD_KEY = seedKeys.held;
+  const ARCHIVED_LANE_KEY = seedKeys.archived_lane;
+
+  const waitBoardVisible = async label => {
+    await waitFor(
+      `document.getElementById('appBoard') && !document.getElementById('appBoard').hidden && document.getElementById('appDashboard')?.hidden === true && Boolean(document.querySelector('#boardColumns'))`,
+>>>>>>> Stashed changes
       label,
     );
   };
 
+<<<<<<< Updated upstream
   // 1. Nav labels, landing on / and /#board (+ /#planner alias), isolation
   await step('1. Nav labels, landing & isolation invariants', async () => {
     await send('Page.navigate', { url: `${BASE}/` });
@@ -735,10 +803,232 @@ async function main() {
     await shot('guide_light_1280.png');
     await press('Escape');
     await waitFor(`document.getElementById('guideBackdrop').hidden && !document.getElementById('guideBackdrop').classList.contains('is-open')`, 'guide closed via Escape');
+=======
+  // 1. Opens on Board (/ and /#board) + archived-in-lane / held visibility isolation
+  await step('1. Opens on Board & isolation invariants', async () => {
+    await send('Page.navigate', { url: `${BASE}/` });
+    await waitBoardVisible('landing on /');
+    check('1a. / opens on Board (#appBoard visible, #appDashboard hidden)', true);
+
+    const colContainsArchived = await exists(keySel('#boardColumns', ARCHIVED_LANE_KEY));
+    const mixContainsArchived = await exists(keySel('[data-col-lane="mix"]', ARCHIVED_LANE_KEY));
+    const colContainsHeld = await exists(keySel('#boardColumns', HELD_KEY));
+    check('1b. archived-but-still-in-lane song does not appear in Mix or any Board column', !colContainsArchived && !mixContainsArchived);
+    check('1c. held song does not appear in Board columns', !colContainsHeld);
+
+    await click('[data-board="tab"][data-tab="done"]');
+    await waitFor(`${q('[data-board-list="done"]')}`, 'Done tab grid');
+    const inDone = await exists(keySel('[data-board-list="done"]', ARCHIVED_LANE_KEY));
+    check('1d. archived-but-still-in-lane song appears in Done tab', inDone);
+
+    await click('[data-board="tab"][data-tab="on_hold"]');
+    await waitFor(`${q('[data-board-list="on_hold"]')}`, 'On hold tab grid');
+    const inHold = await exists(keySel('[data-board-list="on_hold"]', HELD_KEY));
+    check('1e. held song appears in On hold tab', inHold);
+
+    await click('[data-board="tab"][data-tab="board"]');
+    await waitFor(`${q('#boardColumns')}`, 'back to Board tab');
+
+    await send('Page.navigate', { url: `${BASE}/#board` });
+    await waitBoardVisible('navigating to /#board');
+    check('1f. /#board lands on Board (#appBoard visible, #appDashboard hidden)', true);
+    await verifySyncOracle('initial empty Today', { expectToday: null });
+  });
+
+  // 2. #planner alias
+  await step('2. #planner hash alias routes to Board', async () => {
+    await send('Page.navigate', { url: `${BASE}/#planner` });
+    await waitBoardVisible('navigating to /#planner');
+    check('2. /#planner lands on Board', true);
+  });
+
+  // 3. Header nav order
+  await step('3. Header nav order', async () => {
+    const navOrder = await ev(`[...document.querySelectorAll('#headerNav [data-view-target]')].map(el => el.textContent.trim())`);
+    check(
+      '3. #headerNav [data-view-target] exact order is ["Board", "Activity", "Settings"]',
+      JSON.stringify(navOrder) === JSON.stringify(['Board', 'Activity', 'Settings']),
+      JSON.stringify(navOrder),
+    );
+  });
+
+  // 4. Pick Today from empty prompt
+  await step('4. Pick Today from empty prompt', async () => {
+    await send('Page.navigate', { url: `${BASE}/#board` });
+    await waitFor(`${q('.bd-today.is-empty')} && ${q('.bd-pick-chip')}`, 'empty Today prompt with suggestions');
+    const alphaChipSel = `.bd-pick-chip[data-key="${escAttr(ALPHA_KEY)}"]`;
+    if (await exists(alphaChipSel)) {
+      await click(alphaChipSel);
+    } else {
+      await click('[data-board="pick-today"]');
+      await waitFor(`${q('#boardPopoverLayer .bd-popover')}`, 'today picker popover');
+      await click(`#boardPopoverLayer [data-board="pop-pick-today"][data-key="${escAttr(ALPHA_KEY)}"]`);
+    }
+    await waitFor(`${q('.bd-today.is-set')} && document.querySelector('.bd-today-title')?.textContent.includes('Board Alpha')`, 'Today hero set');
+    check('4. Today hero renders picked song', true);
+    await verifySyncOracle('pick Today from empty prompt', { expectToday: ALPHA_KEY, expectNowLane: 'produce' });
+  });
+
+  // 5. Move Today card Produce -> Mix
+  await step('5. Move Today card Produce -> Mix', async () => {
+    await click(`${keySel('[data-col-lane="produce"]', ALPHA_KEY)} [data-board="move-menu"]`);
+    await waitFor(`${q('#boardPopoverLayer [data-board="pop-place"][data-lane="mix"]')}`, 'Move to Mix menu item');
+    await click('#boardPopoverLayer [data-board="pop-place"][data-lane="mix"]');
+    await waitFor(
+      `Boolean(${q(keySel('[data-col-lane="mix"]', ALPHA_KEY))})`
+      + ` && !${q(keySel('[data-col-lane="produce"]', ALPHA_KEY))}`
+      + ` && document.querySelector('.bd-today.is-set .bd-lane-pill')?.textContent.trim() === 'Mix'`,
+      'card moved to Mix and Today hero updated',
+    );
+    check('5. Today card moved from Produce to Mix and remains Today', true);
+    await verifySyncOracle('move Today Produce -> Mix', { expectToday: ALPHA_KEY, expectNowLane: 'mix' });
+  });
+
+  // 6. Hold Today card -> Resume
+  await step('6. Hold Today card -> Resume', async () => {
+    await click(`${keySel('[data-col-lane="mix"]', ALPHA_KEY)} [data-board="move-menu"]`);
+    await waitFor(`${q('#boardPopoverLayer [data-board="pop-hold"]')}`, 'Put on hold menu item');
+    await click('#boardPopoverLayer [data-board="pop-hold"]');
+    await waitFor(
+      `${q('.bd-today.is-empty')} && !${q(keySel('[data-col-lane="mix"]', ALPHA_KEY))}`,
+      'Today cleared and card left Mix',
+    );
+    check('6a. Holding Today card clears Today and removes card from column', true);
+    await verifySyncOracle('hold Today card', { expectToday: null });
+
+    await click('[data-board="tab"][data-tab="on_hold"]');
+    await waitFor(`Boolean(${q(keySel('[data-board-list="on_hold"]', ALPHA_KEY))})`, 'card in On hold');
+    check('6b. Held card appears in On hold tab', true);
+
+    await click(`${keySel('[data-board-list="on_hold"]', ALPHA_KEY)} [data-board="resume-card"]`);
+    await waitFor(`!${q(keySel('[data-board-list="on_hold"]', ALPHA_KEY))}`, 'card removed from On hold');
+    await verifySyncOracle('resume held card', { expectToday: null });
+
+    await click('[data-board="tab"][data-tab="board"]');
+    await waitFor(`Boolean(${q(keySel('[data-col-lane="mix"]', ALPHA_KEY))})`, 'resumed card back in Mix');
+    check('6c. Resuming card returns it to Mix column', true);
+
+    // Re-pick ALPHA_KEY for Next step scenario.
+    await click(`${keySel('[data-col-lane="mix"]', ALPHA_KEY)} [data-board="make-today"]`);
+    await waitFor(`${q('.bd-today.is-set')}`, 'Today re-picked for Next step');
+    await verifySyncOracle('re-pick Today before Next step', { expectToday: ALPHA_KEY, expectNowLane: 'mix' });
+  });
+
+  // 7. Next step edit + reload persistence + check off
+  await step('7. Next step edit, persistence across reload, and check-off', async () => {
+    await click('.bd-today [data-board="today-task-edit"]');
+    await waitFor(`${q('#boardTodayTaskInput')}`, 'Next step inline input');
+    await setValue('#boardTodayTaskInput', 'Finish chorus automation');
+    await click('[data-board-form="today-task"] button[type="submit"]');
+    await waitFor(
+      `document.querySelector('.bd-today [data-board="today-task-edit"]')?.textContent.includes('Finish chorus automation')`,
+      'Next step rendered on Today hero',
+    );
+    check('7a. Next step saved inline on Today hero', true);
+    await verifySyncOracle('next step set', { expectToday: ALPHA_KEY });
+
+    await send('Page.reload', { ignoreCache: true });
+    await waitBoardVisible('Board after reload');
+    await waitFor(
+      `document.querySelector('.bd-today [data-board="today-task-edit"]')?.textContent.includes('Finish chorus automation')`,
+      'Next step persisted after reload',
+    );
+    check('7b. Next step persisted across reload', true);
+
+    await click('.bd-today [data-board="today-task-done"]');
+    await waitFor(`${q('.bd-today .bd-today-task-add')}`, 'Next step cleared after check-off');
+    check('7c. Checking off Next step completes it cleanly', true);
+    await verifySyncOracle('next step checked off', { expectToday: ALPHA_KEY });
+  });
+
+  // 8. Mark Done with confirm (Cancel = no-op, Confirm = Done)
+  await step('8. Mark Done confirm dialog (Cancel = no-op, Confirm = Done)', async () => {
+    await click('.bd-today [data-board="open-card"]');
+    await waitFor(`!document.getElementById('cardSheetBackdrop').hidden && Boolean(document.querySelector('#cardSheet [data-cs="done"]'))`, 'CardSheet open');
+    await click('#cardSheet [data-cs="done"]');
+    await waitFor(`document.getElementById('modal').classList.contains('show')`, 'confirm modal open');
+    await click('#modalCancel');
+    await waitFor(`!document.getElementById('modal').classList.contains('show')`, 'confirm modal closed on Cancel');
+    await sleep(150);
+    const stillActive = await ev(`!document.querySelector('#cardSheet [data-cs="done"]')?.classList.contains('is-active') && !document.querySelector('#cardSheet [data-cs="bring-back"]')`);
+    check('8a. Cancel on Mark Done confirm leaves card active', stillActive);
+    await verifySyncOracle('Done Cancel is no-op', { expectToday: ALPHA_KEY });
+
+    await click('#cardSheet [data-cs="done"]');
+    await waitFor(`document.getElementById('modal').classList.contains('show')`, 'confirm modal open again');
+    await click('#modalConfirm');
+    await waitFor(`!document.getElementById('modal').classList.contains('show') && Boolean(document.querySelector('#cardSheet [data-cs="bring-back"]'))`, 'CardSheet reflects Done');
+    check('8b. Confirm moves card to Done', true);
+    await verifySyncOracle('Done Confirm clears Today', { expectToday: null });
+
+    await click('#cardSheet [data-cs="close"]');
+    await waitFor(`document.getElementById('cardSheetBackdrop').hidden`, 'CardSheet closed');
+    await click('[data-board="tab"][data-tab="done"]');
+    await waitFor(`Boolean(${q(keySel('[data-board-list="done"]', ALPHA_KEY))})`, 'card visible in Done tab');
+    check('8c. Done card appears in Done tab', true);
+  });
+
+  // 9. Bring back from Done
+  await step('9. Bring back from Done returns card to Produce', async () => {
+    await click(`${keySel('[data-board-list="done"]', ALPHA_KEY)} [data-board="bring-back"]`);
+    await waitFor(`!${q(keySel('[data-board-list="done"]', ALPHA_KEY))}`, 'card leaves Done tab');
+    await click('[data-board="tab"][data-tab="board"]');
+    await waitFor(`Boolean(${q(keySel('[data-col-lane="produce"]', ALPHA_KEY))})`, 'card returned to Produce column');
+    check('9. Bring back from Done returns card to Produce column', true);
+    await verifySyncOracle('Bring back from Done', { expectToday: null });
+  });
+
+  // 10. Merge & Unalias Ableton files inside CardSheet
+  await step('10. Merge & Unalias Ableton files inside CardSheet', async () => {
+    await click(`${keySel('[data-col-lane="produce"]', ALPHA_KEY)} [data-board="open-card"]`);
+    await waitFor(`${q('#cardSheet details[data-cs-files] summary')}`, 'Ableton files disclosure');
+    await click('#cardSheet details[data-cs-files] summary');
+    await waitFor(`${q('#cardSheet details[data-cs-files][open]')} && ${q('#cardSheet [data-cs="merge-open"]')}`, 'Ableton files expanded');
+    const beforeCount = await ev(`document.querySelectorAll('#cardSheet .cs-files-list .cs-file-row').length`);
+    check('10a. Card starts with 1 Ableton file', beforeCount === 1, `count=${beforeCount}`);
+
+    await click('#cardSheet [data-cs="merge-open"]');
+    const mergeBtnSel = `#cardSheet [data-cs="merge-pick"][data-source-key="${escAttr(MERGE_KEY)}"]`;
+    await waitFor(`${q(mergeBtnSel)}`, 'merge candidate visible');
+    await click(mergeBtnSel);
+    await waitFor(
+      `document.querySelector('#cardSheet details[data-cs-files] .cs-summary-meta')?.textContent.trim() === '2'`
+      + ` && document.querySelectorAll('#cardSheet .cs-files-list .cs-file-row').length === 2`
+      + ` && Boolean(document.querySelector('#cardSheet [data-cs="unalias"]'))`,
+      'merged file shown with Remove button',
+    );
+    check('10b. Merge increases file_count to 2 and shows both files', true);
+
+    await click('#cardSheet [data-cs="unalias"]');
+    await waitFor(
+      `document.querySelector('#cardSheet details[data-cs-files] .cs-summary-meta')?.textContent.trim() === '1'`
+      + ` && document.querySelectorAll('#cardSheet .cs-files-list .cs-file-row').length === 1`
+      + ` && !document.querySelector('#cardSheet [data-cs="unalias"]')`,
+      'unaliased cleanly back to 1 file',
+    );
+    check('10c. Remove (unalias) unlinks merged file cleanly', true);
+
+    await click('#cardSheet [data-cs="close"]');
+    await waitFor(`document.getElementById('cardSheetBackdrop').hidden`, 'CardSheet closed after merge/unalias');
+  });
+
+  // 11. Guide opens and closes
+  await step('11. Guide opens with 6 steps and closes via Esc and Got it', async () => {
+    await click('[data-board="guide"]');
+    await waitFor(`document.getElementById('guideBackdrop')?.classList.contains('is-open') && !document.getElementById('guideBackdrop').hidden`, 'guide dialog open');
+    const stepCount = await ev(`document.querySelectorAll('#guideDialog #guideSteps .guide-step').length`);
+    check('11a. Guide dialog opens with 6 steps', stepCount === 6, `steps=${stepCount}`);
+
+    await press('Escape');
+    await waitFor(`document.getElementById('guideBackdrop').hidden && !document.getElementById('guideBackdrop').classList.contains('is-open')`, 'guide closed via Escape');
+    check('11b. Guide closes cleanly via Escape', true);
+
+>>>>>>> Stashed changes
     await click('[data-board="guide"]');
     await waitFor(`document.getElementById('guideBackdrop')?.classList.contains('is-open')`, 'guide reopened');
     await click('#guideCloseBtn');
     await waitFor(`document.getElementById('guideBackdrop').hidden && !document.getElementById('guideBackdrop').classList.contains('is-open')`, 'guide closed via Got it');
+<<<<<<< Updated upstream
     check('10. Guide opens #guideDialog with 6 steps and closes cleanly', stepCount === 6 && title === 'How Tracker works', { stepCount, title });
   });
 
@@ -759,12 +1049,58 @@ async function main() {
     check('11a. XSS title escaped safely on Board & ProjectPage', xssBoard.xss === 'undefined' && xssBoard.textOk && xssBoard.imgs === 0 && xssPp.xss === 'undefined' && xssPp.textOk && xssPp.imgs === 0);
 
     // Reduced-motion under emulated media on ProjectPage & Board
+=======
+    check('11c. Guide closes cleanly via Got it button', true);
+  });
+
+  // 12. XSS title renders as text
+  await step('12. XSS title renders safely as escaped text', async () => {
+    const xssCardSel = keySel('[data-col-lane="produce"]', XSS_KEY);
+    const boardCheck = await ev(`(() => {
+      const card = document.querySelector(${JSON.stringify(xssCardSel)});
+      const titleEl = card?.querySelector('.bd-card-title');
+      return {
+        xssGlobal: typeof window.__xss,
+        found: Boolean(titleEl),
+        textOk: Boolean(titleEl?.textContent.includes('<img src=x onerror=window.__xss=1>')),
+        imgCount: titleEl ? titleEl.querySelectorAll('img').length : -1,
+      };
+    })()`);
+    check(
+      '12a. XSS title renders as plain text on Board card without script execution',
+      boardCheck.xssGlobal === 'undefined' && boardCheck.found && boardCheck.textOk && boardCheck.imgCount === 0,
+      JSON.stringify(boardCheck),
+    );
+
+    await click(`${xssCardSel} [data-board="open-card"]`);
+    await waitFor(`${q('#csTitle')}`, 'CardSheet opened on XSS card');
+    const sheetCheck = await ev(`(() => {
+      const titleEl = document.querySelector('#csTitle');
+      return {
+        xssGlobal: typeof window.__xss,
+        textOk: Boolean(titleEl?.textContent.includes('<img src=x onerror=window.__xss=1>')),
+        imgCount: titleEl ? titleEl.querySelectorAll('img').length : -1,
+      };
+    })()`);
+    check(
+      '12b. XSS title renders as plain text inside CardSheet without script execution',
+      sheetCheck.xssGlobal === 'undefined' && sheetCheck.textOk && sheetCheck.imgCount === 0,
+      JSON.stringify(sheetCheck),
+    );
+    await click('#cardSheet [data-cs="close"]');
+    await waitFor(`document.getElementById('cardSheetBackdrop').hidden`, 'CardSheet closed after XSS check');
+  });
+
+  // 13. Reduced-motion run
+  await step('13. prefers-reduced-motion disables transitions and transform animations', async () => {
+>>>>>>> Stashed changes
     await send('Emulation.setEmulatedMedia', {
       features: [
         { name: 'prefers-reduced-motion', value: 'reduce' },
         { name: 'prefers-color-scheme', value: 'light' },
       ],
     });
+<<<<<<< Updated upstream
     const ppMotion = await ev(`(() => {
       const page = document.querySelector('#appProject .pp-page');
       const btn = document.querySelector('#appProject .pp-back-btn');
@@ -793,12 +1129,43 @@ async function main() {
       ppMotion.pageAnim === 'none' && ppMotion.btnTrans === 0 && boardMotion.length >= 2 && boardMotion.every(m => m.transitionDuration === 0 && m.animationName === 'none'),
       JSON.stringify({ ppMotion, boardMotion }),
     );
+=======
+    const boardMotion = await ev(`(() => {
+      const els = ['.bd-card', '.bd-seg-btn', '.bd-pill-btn'].map(s => document.querySelector(s)).filter(Boolean);
+      return els.map(el => {
+        const cs = getComputedStyle(el);
+        return { cls: el.className, transitionDuration: parseFloat(cs.transitionDuration) || 0, animationName: cs.animationName };
+      });
+    })()`);
+    const boardOk = boardMotion.length >= 2 && boardMotion.every(m => m.transitionDuration === 0 && m.animationName === 'none');
+    check('13a. Board disables transitions and animations under prefers-reduced-motion: reduce', boardOk, JSON.stringify(boardMotion));
+
+    await click(`${keySel('[data-col-lane="produce"]', ALPHA_KEY)} [data-board="open-card"]`);
+    await waitFor(`${q('#cardSheet [data-cs="close"]')}`, 'CardSheet open under reduced-motion');
+    const sheetMotion = await ev(`(() => {
+      const sheet = document.getElementById('cardSheet');
+      const seg = document.querySelector('#cardSheet .cs-seg-btn');
+      const sheetCs = getComputedStyle(sheet);
+      const segCs = seg ? getComputedStyle(seg) : null;
+      return {
+        sheetTransform: sheetCs.transform,
+        sheetAnimationName: sheetCs.animationName,
+        segTransitionDuration: segCs ? (parseFloat(segCs.transitionDuration) || 0) : null,
+      };
+    })()`);
+    const sheetOk = sheetMotion.segTransitionDuration === 0 && sheetMotion.sheetAnimationName !== 'cs-sheet-in';
+    check('13b. CardSheet disables child transitions and avoids transform slide animation under reduced motion', sheetOk, JSON.stringify(sheetMotion));
+
+    await click('#cardSheet [data-cs="close"]');
+    await waitFor(`document.getElementById('cardSheetBackdrop').hidden`, 'CardSheet closed after reduced-motion check');
+>>>>>>> Stashed changes
     await send('Emulation.setEmulatedMedia', {
       features: [
         { name: 'prefers-reduced-motion', value: 'no-preference' },
         { name: 'prefers-color-scheme', value: 'light' },
       ],
     });
+<<<<<<< Updated upstream
 
     // Pick Today for populated Board screenshots
     if (await exists('.bd-today.is-empty')) {
@@ -829,6 +1196,66 @@ async function main() {
   const sessionsUnchanged = Boolean(sessionsDigestBefore && sessionsDigestAfter && sessionsDigestBefore === sessionsDigestAfter);
   check('11d. sessions table SHA-256 unchanged before and after', sessionsUnchanged, `${sessionsDigestBefore} vs ${sessionsDigestAfter}`);
   check('11e. zero console.error, pageerror, or 5xx responses', consoleErrors.length === 0, consoleErrors.join(' | '));
+=======
+  });
+
+  // 14. Light & dark screenshots + no horizontal overflow at 1280px and 760px
+  await step('14. Light & dark screenshots + no horizontal overflow at 1280px and 760px', async () => {
+    // Dismiss intro card if still shown and pick Today so hero is populated for screenshots.
+    if (await exists('#guideIntroDismissBtn')) {
+      await click('#guideIntroDismissBtn');
+    }
+    if (await exists('.bd-today.is-empty')) {
+      await click(`${keySel('[data-col-lane="produce"]', ALPHA_KEY)} [data-board="make-today"]`);
+      await waitFor(`${q('.bd-today.is-set')}`, 'Today populated for screenshots');
+      await verifySyncOracle('before screenshots', { expectToday: ALPHA_KEY });
+    }
+
+    // 1280px light Board
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`window.innerWidth === 1280`, 'viewport 1280px');
+    check('14a. no horizontal overflow at 1280px', !(await overflowX()));
+    await shot('board_light_1280.png');
+
+    // 1280px light CardSheet
+    await click('.bd-today [data-board="open-card"]');
+    await waitFor(`!document.getElementById('cardSheetBackdrop').hidden && Boolean(document.querySelector('#cardSheet [data-cs="close"]'))`, 'CardSheet open for screenshot');
+    await shot('card_sheet_light_1280.png');
+    await click('#cardSheet [data-cs="close"]');
+    await waitFor(`document.getElementById('cardSheetBackdrop').hidden`, 'CardSheet closed after screenshot');
+
+    // 1280px dark Board
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await waitFor(`(() => { const m = getComputedStyle(document.body).backgroundColor.match(/\\d+/g)?.map(Number) || []; return m.length >= 3 && (m[0] + m[1] + m[2]) < 300; })()`, 'dark theme background applied');
+    await shot('board_dark_1280.png');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+
+    // 760px light Board
+    await send('Emulation.setDeviceMetricsOverride', { width: 760, height: 900, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`window.innerWidth === 760`, 'viewport 760px');
+    check('14b. no horizontal overflow at 760px', !(await overflowX()));
+    await shot('board_light_760.png');
+
+    // 1280px light Activity
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`window.innerWidth === 1280`, 'viewport restored to 1280px');
+    await ev(`(() => {
+      const btn = [...document.querySelectorAll('#headerNav [data-view-target]')].find(el => el.textContent.trim() === 'Activity');
+      if (!btn) throw new Error('Activity nav button not found');
+      btn.click();
+      return true;
+    })()`);
+    await waitFor(`document.getElementById('appDashboard') && !document.getElementById('appDashboard').hidden && document.getElementById('appBoard')?.hidden === true && !document.querySelector('#appDashboard .empty')`, 'Activity view loaded');
+    check('14c. Activity view has no horizontal overflow at 1280px', !(await overflowX()));
+    await shot('activity_light_1280.png');
+  });
+
+  // Final invariants: sessions immutability + zero console/page/network errors
+  sessionsDigestAfter = DB_PATH ? computeSessionsDigest(DB_PATH) : await computeSessionsDigestFallback();
+  const sessionsUnchanged = Boolean(sessionsDigestBefore && sessionsDigestAfter && sessionsDigestBefore === sessionsDigestAfter);
+  check('15a. sessions rows untouched (SHA-256 digest identical before and after)', sessionsUnchanged, `${sessionsDigestBefore} vs ${sessionsDigestAfter}`);
+  check('15b. zero console.error, pageerror, or 5xx responses', consoleErrors.length === 0, consoleErrors.join(' | '));
+>>>>>>> Stashed changes
 }
 
 let exitCode = 1;

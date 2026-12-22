@@ -1502,7 +1502,10 @@ class BoardTests(unittest.TestCase):
         "key", "title", "lane", "stage", "inferred_stage", "group", "settled",
         "list_override", "is_today", "is_deck", "next_task", "due_value", "due",
         "overdue", "todo_open", "seconds", "file_count", "hold_reason", "hold_until",
+<<<<<<< Updated upstream
         "column", "forward", "due_kind", "planned", "last_seen",
+=======
+>>>>>>> Stashed changes
     }
     SUGGESTION_KEYS = {"key", "title", "lane", "stage", "seconds", "due_value"}
 
@@ -1597,6 +1600,7 @@ class BoardTests(unittest.TestCase):
         board = dashboard.get_board(now=self.now + 15)
         self.assertEqual(
             set(board.keys()),
+<<<<<<< Updated upstream
             {
                 "now_lane", "today", "suggestions", "columns", "not_on_board", "on_hold", "done",
                 "due_today", "counts", "released", "paused", "new_from_live", "new_live_sets_mode",
@@ -1604,30 +1608,48 @@ class BoardTests(unittest.TestCase):
         )
         self.assertEqual(board["now_lane"], "produce")
         self.assertEqual(board["new_live_sets_mode"], "tray")
+=======
+            {"now_lane", "today", "suggestions", "columns", "not_on_board", "on_hold", "done", "due_today", "counts"},
+        )
+        self.assertEqual(board["now_lane"], "produce")
+>>>>>>> Stashed changes
         self.assertIsNotNone(board["today"])
         self.assertEqual(board["today"]["key"], self.alpha)
         self.assertTrue(board["today"]["is_today"])
         self.assertEqual(set(board["today"].keys()), self.CARD_KEYS)
 
         cols = {c["key"]: c for c in board["columns"]}
+<<<<<<< Updated upstream
         self.assertEqual([c["key"] for c in board["columns"]], ["idea", "produce", "mix", "master"])
+=======
+        self.assertEqual([c["key"] for c in board["columns"]], ["produce", "mix", "master"])
+>>>>>>> Stashed changes
         # Lane deck first, then queue
         self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [self.alpha, self.delta])
         self.assertTrue(cols["produce"]["cards"][0]["is_deck"])
         self.assertFalse(cols["produce"]["cards"][1]["is_deck"])
         self.assertEqual([c["key"] for c in cols["mix"]["cards"]], [self.beta, self.gamma])
         self.assertTrue(cols["mix"]["cards"][0]["is_deck"])
+<<<<<<< Updated upstream
         # Archived song with stale song_lanes row MUST NOT appear in columns, ONLY in done / paused.set_aside
         self.assertEqual(cols["master"]["cards"], [])
         self.assertEqual([c["key"] for c in board["done"]], [archived_key])
         self.assertEqual(board["released"], [])
         self.assertEqual([c["key"] for c in board["paused"]["set_aside"]], [archived_key])
         self.assertEqual(board["paused"]["on_hold"], [])
+=======
+        # Archived song with stale song_lanes row MUST NOT appear in columns, ONLY in done
+        self.assertEqual(cols["master"]["cards"], [])
+        self.assertEqual([c["key"] for c in board["done"]], [archived_key])
+>>>>>>> Stashed changes
 
         # not_on_board has active unplaced first, dormant sorted last
         nob_keys = [c["key"] for c in board["not_on_board"]]
         self.assertEqual(nob_keys, [unplaced_key, self.dormant])
+<<<<<<< Updated upstream
         self.assertEqual([item["key"] for item in board["new_from_live"]], [unplaced_key])
+=======
+>>>>>>> Stashed changes
 
         # due_today has only overdue + today buckets
         self.assertEqual([a["text"] for a in board["due_today"]], ["Overdue item", "Today item"])
@@ -1642,10 +1664,14 @@ class BoardTests(unittest.TestCase):
 
         self.assertEqual(
             board["counts"],
+<<<<<<< Updated upstream
             {
                 "board": 4, "not_on_board": 2, "on_hold": 0, "done": 1, "due_today": 2,
                 "released": 0, "paused": 1, "new_from_live": 1,
             },
+=======
+            {"board": 4, "not_on_board": 2, "on_hold": 0, "done": 1, "due_today": 2},
+>>>>>>> Stashed changes
         )
 
     def test_board_today_null_and_retained_when_held_or_archived_via_legacy(self):
@@ -1660,8 +1686,12 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board["today"]["key"], self.alpha)
         self.assertEqual(board["today"]["group"], "on_hold")
         self.assertEqual([c["key"] for c in board["on_hold"]], [self.alpha])
+<<<<<<< Updated upstream
         cols = {c["key"]: c for c in board["columns"]}
         self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [])
+=======
+        self.assertEqual([c["key"] for c in board["columns"][0]["cards"]], [])
+>>>>>>> Stashed changes
 
         # Legacy list_override='archive' while on_deck=1: today still returns card with group='archive'
         planner.resume(self.db_path, self.alpha, now=self.now + 4)
@@ -1691,8 +1721,12 @@ class BoardTests(unittest.TestCase):
         self.assertEqual([c["key"] for c in board["on_hold"]], [self.alpha])
         self.assertEqual(board["on_hold"][0]["hold_reason"], "Waiting on vocals")
         self.assertEqual(board["on_hold"][0]["hold_until"], future)
+<<<<<<< Updated upstream
         cols = {c["key"]: c for c in board["columns"]}
         self.assertEqual([c["key"] for c in cols["produce"]["cards"]], [self.delta])
+=======
+        self.assertEqual([c["key"] for c in board["columns"][0]["cards"]], [self.delta])
+>>>>>>> Stashed changes
 
         # Verify song_lanes row kept in queue (is_deck=0) and song_state.on_deck=0
         with closing(tracker.sqlite3.connect(self.db_path)) as conn:
@@ -1705,37 +1739,59 @@ class BoardTests(unittest.TestCase):
         planner.resume(self.db_path, self.alpha, now=self.now + 5)
         board_after = dashboard.get_board(now=self.now + 6)
         self.assertEqual(board_after["on_hold"], [])
+<<<<<<< Updated upstream
         cols_after = {c["key"]: c for c in board_after["columns"]}
         self.assertIn(self.alpha, [c["key"] for c in cols_after["produce"]["cards"]])
+=======
+        self.assertIn(self.alpha, [c["key"] for c in board_after["columns"][0]["cards"]])
+>>>>>>> Stashed changes
 
     def test_done_and_bring_back_via_released_and_archive(self):
         songs.assign_lane(self.db_path, self.alpha, "produce", now=self.now + 1)
         songs.set_stage(self.db_path, self.alpha, "released", now=self.now + 2)
         board = dashboard.get_board(now=self.now + 3)
+<<<<<<< Updated upstream
         cols = {c["key"]: c for c in board["columns"]}
         self.assertEqual([c["key"] for c in board["done"]], [self.alpha])
         self.assertEqual(cols["produce"]["cards"], [])
+=======
+        self.assertEqual([c["key"] for c in board["done"]], [self.alpha])
+        self.assertEqual(board["columns"][0]["cards"], [])
+>>>>>>> Stashed changes
 
         # Un-release and place back into mix
         songs.set_stage(self.db_path, self.alpha, "mixing", now=self.now + 4)
         res = dashboard.lanes_action({"action": "place", "key": self.alpha, "lane": "mix"}, now=self.now + 5)
         self.assertTrue(res["ok"])
         self.assertEqual(res["board"]["done"], [])
+<<<<<<< Updated upstream
         cols_mix = {c["key"]: c for c in res["board"]["columns"]}
         self.assertEqual([c["key"] for c in cols_mix["mix"]["cards"]], [self.alpha])
+=======
+        self.assertEqual([c["key"] for c in res["board"]["columns"][1]["cards"]], [self.alpha])
+>>>>>>> Stashed changes
 
         # Archive via list_override -> done; un-archive + place -> back in column
         planner.set_list(self.db_path, self.alpha, "archive", now=self.now + 6)
         board2 = dashboard.get_board(now=self.now + 7)
+<<<<<<< Updated upstream
         cols2 = {c["key"]: c for c in board2["columns"]}
         self.assertEqual([c["key"] for c in board2["done"]], [self.alpha])
         self.assertEqual(cols2["mix"]["cards"], [])
+=======
+        self.assertEqual([c["key"] for c in board2["done"]], [self.alpha])
+        self.assertEqual(board2["columns"][1]["cards"], [])
+>>>>>>> Stashed changes
 
         planner.set_list(self.db_path, self.alpha, "", now=self.now + 8)
         res2 = dashboard.lanes_action({"action": "place", "key": self.alpha, "lane": "master"}, now=self.now + 9)
         self.assertEqual(res2["board"]["done"], [])
+<<<<<<< Updated upstream
         cols_master = {c["key"]: c for c in res2["board"]["columns"]}
         self.assertEqual([c["key"] for c in cols_master["master"]["cards"]], [self.alpha])
+=======
+        self.assertEqual([c["key"] for c in res2["board"]["columns"][2]["cards"]], [self.alpha])
+>>>>>>> Stashed changes
 
     def test_http_board_place_hold_card_errors_and_existing_actions(self):
         base = self._start_server()
@@ -1756,8 +1812,12 @@ class BoardTests(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertIn("lanes", res)
         self.assertIn("board", res)
+<<<<<<< Updated upstream
         cols_after = {c["key"]: c for c in res["board"]["columns"]}
         self.assertEqual([c["key"] for c in cols_after["produce"]["cards"]], [self.alpha])
+=======
+        self.assertEqual([c["key"] for c in res["board"]["columns"][0]["cards"]], [self.alpha])
+>>>>>>> Stashed changes
 
         # Existing assign/deck/focus/move actions still return {"ok": True, "lanes": ...}
         status, res_assign = self._request_json(
@@ -1801,6 +1861,7 @@ class BoardTests(unittest.TestCase):
             self.assertIn("error", err)
 
 
+<<<<<<< Updated upstream
 class ProjectsRedesignBoardTests(unittest.TestCase):
     """Projects redesign API & board contract tests, written before implementation.
 
@@ -2073,5 +2134,7 @@ class ProjectsRedesignBoardTests(unittest.TestCase):
             self.assertEqual(status, 400)
 
 
+=======
+>>>>>>> Stashed changes
 if __name__ == "__main__":
     unittest.main()

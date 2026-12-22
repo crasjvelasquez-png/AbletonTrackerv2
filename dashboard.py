@@ -2097,14 +2097,20 @@ def lanes_action(payload: dict, now: float | None = None) -> dict:
 
 
 def _board_card(project: dict, song: dict, is_today: bool, is_deck: bool) -> dict:
+<<<<<<< Updated upstream
     col = song.get("column") or songs.column_of(song)
     due_kind = song.get("due_kind", "")
+=======
+>>>>>>> Stashed changes
     return {
         "key": project["key"],
         "title": project["title"],
         "lane": project["in_lane"],
+<<<<<<< Updated upstream
         "column": col,
         "forward": songs.forward_step(col),
+=======
+>>>>>>> Stashed changes
         "stage": project["stage"],
         "inferred_stage": song["inferred_stage"],
         "group": project["group"],
@@ -2114,11 +2120,16 @@ def _board_card(project: dict, song: dict, is_today: bool, is_deck: bool) -> dic
         "is_deck": is_deck,
         "next_task": song["next_task"],
         "due_value": project["due_value"],
+<<<<<<< Updated upstream
         "due_kind": due_kind,
         "due": project["due"],
         "overdue": False if due_kind == "suggested" else bool(project["overdue"]),
         "planned": bool(song.get("planned")),
         "last_seen": song["last_seen"],
+=======
+        "due": project["due"],
+        "overdue": bool(project["overdue"]),
+>>>>>>> Stashed changes
         "todo_open": project["todo_open"],
         "seconds": song["seconds"],
         "file_count": len(song["files"]),
@@ -2139,6 +2150,7 @@ def _board_suggestion(song: dict) -> dict:
     }
 
 
+<<<<<<< Updated upstream
 def _is_board_project(project: dict, song: dict) -> bool:
     if project["group"] != "active":
         return False
@@ -2216,10 +2228,21 @@ def get_board(now: float | None = None) -> dict:
             songs_by_key = {s["key"]: s for s in all_songs}
             overview = planner.get_overview(DB_PATH, now=now)
 
+=======
+def get_board(now: float | None = None) -> dict:
+    """Unified board read model composing lanes, planner state, Today deck, and suggestions."""
+    now = time.time() if now is None else now
+    today_date = datetime.fromtimestamp(now).date()
+    all_songs = songs.load_songs(DB_PATH, now=now)
+    songs_by_key = {s["key"]: s for s in all_songs}
+    lanes = songs.lanes_model(DB_PATH, now=now)
+    overview = planner.get_overview(DB_PATH, now=now)
+>>>>>>> Stashed changes
     on_deck = get_on_deck(now=now)
     today_key = on_deck.get("key") if on_deck.get("mode") == "set" else None
 
     lane_deck_keys = {l["deck"]["key"] for l in lanes["lanes"] if l["deck"]}
+<<<<<<< Updated upstream
     projects_by_key = {p["key"]: p for p in overview["projects"]}
     cards_by_key: dict[str, dict] = {}
     for p in overview["projects"]:
@@ -2268,11 +2291,33 @@ def get_board(now: float | None = None) -> dict:
             cards.append(card)
             placed_keys.add(card["key"])
         columns.append({"key": col_key, "label": col_label, "cards": cards})
+=======
+    cards_by_key: dict[str, dict] = {}
+    for p in overview["projects"]:
+        k = p["key"]
+        song = songs_by_key[k]
+        is_today = (k == today_key)
+        is_deck = (p["group"] == "active" and k in lane_deck_keys)
+        cards_by_key[k] = _board_card(p, song, is_today, is_deck)
+
+    columns = []
+    placed_keys: set[str] = set()
+    for lane_obj in lanes["lanes"]:
+        cards = []
+        ordered = ([lane_obj["deck"]] if lane_obj["deck"] else []) + list(lane_obj["queue"])
+        for item in ordered:
+            card = cards_by_key.get(item["key"])
+            if card and card["group"] == "active":
+                cards.append(card)
+                placed_keys.add(card["key"])
+        columns.append({"key": lane_obj["key"], "label": lane_obj["label"], "cards": cards})
+>>>>>>> Stashed changes
 
     not_on_board_active = []
     not_on_board_dormant = []
     on_hold = []
     done = []
+<<<<<<< Updated upstream
     released = []
     set_aside = []
     for p in overview["projects"]:
@@ -2286,10 +2331,18 @@ def get_board(now: float | None = None) -> dict:
                 released.append(card)
             else:
                 set_aside.append(card)
+=======
+    for p in overview["projects"]:
+        card = cards_by_key[p["key"]]
+        grp = card["group"]
+        if grp == "archive":
+            done.append(card)
+>>>>>>> Stashed changes
         elif grp == "on_hold":
             on_hold.append(card)
         elif grp == "dormant":
             not_on_board_dormant.append(card)
+<<<<<<< Updated upstream
         elif k not in placed_keys:
             not_on_board_active.append(card)
 
@@ -2319,6 +2372,11 @@ def get_board(now: float | None = None) -> dict:
             "suggested_link": link,
         })
 
+=======
+        elif card["key"] not in placed_keys:
+            not_on_board_active.append(card)
+
+>>>>>>> Stashed changes
     not_on_board = not_on_board_active + not_on_board_dormant
     due_today = [item for item in overview["agenda"] if item.get("bucket") in ("overdue", "today")]
 
@@ -2347,10 +2405,13 @@ def get_board(now: float | None = None) -> dict:
         "today": today_card,
         "suggestions": board_suggestions,
         "columns": columns,
+<<<<<<< Updated upstream
         "released": released,
         "paused": {"on_hold": on_hold, "set_aside": set_aside},
         "new_from_live": new_from_live,
         "new_live_sets_mode": mode,
+=======
+>>>>>>> Stashed changes
         "not_on_board": not_on_board,
         "on_hold": on_hold,
         "done": done,
@@ -2361,9 +2422,12 @@ def get_board(now: float | None = None) -> dict:
             "on_hold": len(on_hold),
             "done": len(done),
             "due_today": len(due_today),
+<<<<<<< Updated upstream
             "released": len(released),
             "paused": len(on_hold) + len(set_aside),
             "new_from_live": len(new_from_live),
+=======
+>>>>>>> Stashed changes
         },
     }
 

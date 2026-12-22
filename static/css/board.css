@@ -323,6 +323,7 @@
   transform: scale(0.97);
 }
 
+<<<<<<< Updated upstream
 .bd-due-chip.is-suggested {
   color: var(--ink-3);
   border-color: var(--border);
@@ -330,12 +331,15 @@
   font-weight: 500;
 }
 
+=======
+>>>>>>> Stashed changes
 .bd-due-chip.is-overdue {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 40%, transparent);
   background: var(--danger-soft, color-mix(in srgb, var(--danger) 12%, transparent));
 }
 
+<<<<<<< Updated upstream
 .bd-planned-pill,
 .bd-released-pill,
 .bd-waiting-chip {
@@ -358,6 +362,8 @@
   background: color-mix(in srgb, var(--live) 10%, transparent);
 }
 
+=======
+>>>>>>> Stashed changes
 .bd-today-notice {
   margin: 2px 0 0;
   padding: 10px 12px;
@@ -623,16 +629,25 @@
   background: var(--danger-soft, color-mix(in srgb, var(--danger) 12%, transparent));
 }
 
+<<<<<<< Updated upstream
 /* ---- Segmented Toolbar, View Toggle, Search & New Project ---- */
+=======
+/* ---- Segmented Toolbar & Search ---- */
+>>>>>>> Stashed changes
 .bd-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+<<<<<<< Updated upstream
   gap: 10px 14px;
+=======
+  gap: 12px;
+>>>>>>> Stashed changes
   flex-wrap: wrap;
   min-width: 0;
 }
 
+<<<<<<< Updated upstream
 .bd-toolbar-right {
   display: flex;
   align-items: center;
@@ -652,6 +667,8 @@
   flex: none;
 }
 
+=======
+>>>>>>> Stashed changes
 .bd-segmented {
   display: inline-flex;
   align-items: center;
@@ -717,9 +734,14 @@
   position: relative;
   display: flex;
   align-items: center;
+<<<<<<< Updated upstream
   flex: 0 1 220px;
   min-width: 150px;
   max-width: 100%;
+=======
+  flex: 0 1 240px;
+  min-width: 180px;
+>>>>>>> Stashed changes
 }
 
 .bd-search-ico {
@@ -747,6 +769,7 @@
   background: var(--bg-elev);
 }
 
+<<<<<<< Updated upstream
 /* ---- New from Live Tray & Empty State ---- */
 .bd-view {
   display: grid;
@@ -913,6 +936,17 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+=======
+/* ---- 3-Column Board ---- */
+.bd-view {
+  min-width: 0;
+}
+
+.bd-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+>>>>>>> Stashed changes
   align-items: start;
   min-width: 0;
 }
@@ -920,11 +954,16 @@
 .bd-col {
   display: grid;
   gap: 10px;
+<<<<<<< Updated upstream
   padding: 12px;
+=======
+  padding: 14px;
+>>>>>>> Stashed changes
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   min-width: 0;
+<<<<<<< Updated upstream
   transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
 }
 
@@ -932,13 +971,19 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--accent-line);
+=======
+>>>>>>> Stashed changes
 }
 
 .bd-col-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+<<<<<<< Updated upstream
   gap: 6px;
+=======
+  gap: 8px;
+>>>>>>> Stashed changes
   padding: 2px 2px 4px;
   min-width: 0;
 }
@@ -946,13 +991,21 @@
 .bd-col-title-wrap {
   display: flex;
   align-items: center;
+<<<<<<< Updated upstream
   gap: 6px;
+=======
+  gap: 8px;
+>>>>>>> Stashed changes
   min-width: 0;
 }
 
 .bd-col-title {
   margin: 0;
+<<<<<<< Updated upstream
   font-size: 14px;
+=======
+  font-size: 15px;
+>>>>>>> Stashed changes
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -967,11 +1020,18 @@
 
 .bd-col-add-btn {
   min-height: 28px;
+<<<<<<< Updated upstream
   padding: 3px 8px;
   font-size: 12px;
   border: 1px solid transparent;
   background: transparent;
   flex: none;
+=======
+  padding: 3px 9px;
+  font-size: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+>>>>>>> Stashed changes
 }
 
 .bd-col-add-btn:hover {
@@ -989,7 +1049,11 @@
   display: grid;
   gap: 10px;
   justify-items: start;
+<<<<<<< Updated upstream
   padding: 16px 12px;
+=======
+  padding: 18px 14px;
+>>>>>>> Stashed changes
   border: 1px dashed var(--border);
   border-radius: 12px;
   background: var(--bg-card);
@@ -1006,12 +1070,17 @@
   position: relative;
   display: grid;
   gap: 8px;
+<<<<<<< Updated upstream
   padding: 12px 13px;
+=======
+  padding: 13px 14px;
+>>>>>>> Stashed changes
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-card-strong);
   cursor: pointer;
   min-width: 0;
+<<<<<<< Updated upstream
   transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui), opacity 140ms var(--ease-ui), transform 140ms var(--ease-ui);
 }
 
@@ -1025,6 +1094,9 @@
 
 .bd-card.is-dragging {
   opacity: 0.48;
+=======
+  transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui), transform 140ms var(--ease-ui);
+>>>>>>> Stashed changes
 }
 
 .bd-card:hover {
@@ -1035,11 +1107,14 @@
   border-color: var(--accent-line);
 }
 
+<<<<<<< Updated upstream
 .bd-card.is-new-highlight {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
+=======
+>>>>>>> Stashed changes
 .bd-card-top {
   display: flex;
   align-items: flex-start;
@@ -1077,9 +1152,15 @@
 .bd-card-badges {
   display: inline-flex;
   align-items: center;
+<<<<<<< Updated upstream
   gap: 5px;
   flex: none;
   padding-top: 1px;
+=======
+  gap: 6px;
+  flex: none;
+  padding-top: 2px;
+>>>>>>> Stashed changes
 }
 
 .bd-today-pill {
@@ -1106,33 +1187,57 @@
   text-overflow: ellipsis;
 }
 
+<<<<<<< Updated upstream
+=======
+.bd-card-hold-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+>>>>>>> Stashed changes
 .bd-card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+<<<<<<< Updated upstream
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
   padding-top: 4px;
   border-top: 1px solid var(--row-border);
+=======
+  gap: 8px;
+  min-width: 0;
+  padding-top: 2px;
+>>>>>>> Stashed changes
 }
 
 .bd-card-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+<<<<<<< Updated upstream
   gap: 4px 8px;
+=======
+  gap: 4px 10px;
+>>>>>>> Stashed changes
   font-size: 12px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
 
+<<<<<<< Updated upstream
 .bd-card-due.is-suggested {
   color: var(--ink-4);
   font-weight: 500;
 }
 
+=======
+>>>>>>> Stashed changes
 .bd-card-due.is-overdue {
   color: var(--danger);
   font-weight: 600;
@@ -1150,8 +1255,12 @@
 .bd-card:hover .bd-card-actions,
 .bd-card:focus-within .bd-card-actions,
 .bd-card.is-menu-open .bd-card-actions,
+<<<<<<< Updated upstream
 .bd-list-grid .bd-card .bd-card-actions,
 .bd-list-row .bd-card-actions {
+=======
+.bd-list-grid .bd-card .bd-card-actions {
+>>>>>>> Stashed changes
   opacity: 1;
 }
 
@@ -1193,6 +1302,7 @@
   color: var(--accent);
 }
 
+<<<<<<< Updated upstream
 .bd-card-forward {
   color: var(--ink-2);
   background: var(--surface);
@@ -1311,12 +1421,22 @@
 .bd-list-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+=======
+/* ---- Segmented List Grid (Not on board / On hold / Done) ---- */
+.bd-list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+>>>>>>> Stashed changes
   gap: 12px;
   min-width: 0;
 }
 
 .bd-list-empty {
+<<<<<<< Updated upstream
   padding: 24px 20px;
+=======
+  padding: 28px 20px;
+>>>>>>> Stashed changes
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -1325,6 +1445,7 @@
   text-align: center;
 }
 
+<<<<<<< Updated upstream
 /* ---- Released Footer Shelf Link ---- */
 .bd-board-footer {
   display: flex;
@@ -1360,12 +1481,19 @@
 }
 
 /* ---- Popovers (New Project, Picker & Card Move Menu) ---- */
+=======
+/* ---- Popovers (Picker & Card Move Menu) ---- */
+>>>>>>> Stashed changes
 .bd-popover {
   position: fixed;
   z-index: 80;
   width: 260px;
   max-width: calc(100vw - 16px);
+<<<<<<< Updated upstream
   max-height: min(400px, 75vh);
+=======
+  max-height: min(380px, 72vh);
+>>>>>>> Stashed changes
   display: flex;
   flex-direction: column;
   padding: 6px;
@@ -1380,6 +1508,7 @@
   width: min(320px, calc(100vw - 16px));
 }
 
+<<<<<<< Updated upstream
 .bd-new-proj-form {
   display: grid;
   gap: 10px;
@@ -1414,6 +1543,8 @@
   padding-top: 2px;
 }
 
+=======
+>>>>>>> Stashed changes
 @keyframes bd-pop-in {
   from {
     opacity: 0;
@@ -1512,6 +1643,7 @@
 }
 
 /* ---- Responsive ---- */
+<<<<<<< Updated upstream
 @media (max-width: 999px) {
   .bd-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1519,6 +1651,9 @@
 }
 
 @media (max-width: 699px) {
+=======
+@media (max-width: 780px) {
+>>>>>>> Stashed changes
   .bd-columns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1531,12 +1666,17 @@
     padding: 14px 16px;
   }
 
+<<<<<<< Updated upstream
   .bd-toolbar-right {
     justify-content: flex-start;
   }
 
   .bd-search-wrap {
     flex: 1 1 180px;
+=======
+  .bd-search-wrap {
+    flex: 1 1 100%;
+>>>>>>> Stashed changes
   }
 
   .bd-due-song {
@@ -1560,8 +1700,12 @@
   .bd-today-task-add:active,
   .bd-due-song:active,
   .bd-seg-btn:active,
+<<<<<<< Updated upstream
   .bd-card-act:active,
   .bd-released-shelf-link:active {
+=======
+  .bd-card-act:active {
+>>>>>>> Stashed changes
     transform: none;
   }
 }

@@ -2516,10 +2516,17 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 .color-error{color:var(--danger);font-size:12px}
 @media(max-width:700px){.settings-layout{grid-template-columns:1fr;gap:16px}.settings-sidebar{position:static;display:flex;flex-wrap:wrap}.settings-nav-tab{font-size:12px;padding:8px 12px}.text-input{font-size:16px}.settings-content .goal-form-row{flex-wrap:wrap}}
 </style>
+<<<<<<< Updated upstream
 <link rel="stylesheet" href="/static/css/dashboard.css?v=projects-1">
 <link rel="stylesheet" href="/static/css/board.css?v=projects-1">
 <link rel="stylesheet" href="/static/css/card_sheet.css?v=projects-1">
 <link rel="stylesheet" href="/static/css/guide.css?v=projects-1">
+=======
+<link rel="stylesheet" href="/static/css/dashboard.css?v=board-1">
+<link rel="stylesheet" href="/static/css/board.css?v=board-1">
+<link rel="stylesheet" href="/static/css/card_sheet.css?v=board-1">
+<link rel="stylesheet" href="/static/css/guide.css?v=board-1">
+>>>>>>> Stashed changes
 </head>
 <body>
 <div class="page-bg" aria-hidden="true"></div>
@@ -2539,7 +2546,11 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
     </div>
   </div>
   <nav class="header-nav" id="headerNav" aria-label="Primary">
+<<<<<<< Updated upstream
     <button class="header-nav-tab is-active" type="button" data-view-target="board" aria-current="page">Projects</button>
+=======
+    <button class="header-nav-tab is-active" type="button" data-view-target="board" aria-current="page">Board</button>
+>>>>>>> Stashed changes
     <button class="header-nav-tab" type="button" data-view-target="dashboard">Activity</button>
     <button class="header-nav-tab" type="button" data-view-target="settings">Settings</button>
   </nav>
@@ -2560,7 +2571,11 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 <div class="page">
   <div class="intro">
     <div>
+<<<<<<< Updated upstream
       <h2 id="pageTitle" class="sr-only">Projects</h2>
+=======
+      <h2 id="pageTitle" class="sr-only">Board</h2>
+>>>>>>> Stashed changes
       <div class="sub" id="pageSubtitle">
         <span class="session-status" id="sessionStatus" data-state="unavailable">
           <span class="session-status__text" id="sessionStatusText">Loading tracking status…</span>
@@ -2575,7 +2590,10 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
   </div>
   <div id="app">
     <div id="appBoard"><div id="boardRoot"></div></div>
+<<<<<<< Updated upstream
     <section id="appProject" hidden></section>
+=======
+>>>>>>> Stashed changes
     <div id="appDashboard" hidden><div class="empty"><p>Loading data…</p><small>one moment</small></div></div>
     <div id="appSettings" hidden></div>
   </div>
@@ -2645,7 +2663,11 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 
 <div class="toast" id="toast" aria-live="polite"></div>
 
+<<<<<<< Updated upstream
 <script src="/static/js/settings.js?v=projects-1"></script>
+=======
+<script src="/static/js/settings.js?v=board-1"></script>
+>>>>>>> Stashed changes
 <script>
 const PROJECT_COLORS = [
   '#4f46e5','#0ea5e9','#6366f1','#8b5cf6','#34c759',
@@ -2927,6 +2949,7 @@ function updateHeaderForView() {
     else btn.removeAttribute('aria-current');
   });
   document.getElementById('pageTitle').textContent = {
+<<<<<<< Updated upstream
     board: 'Projects',
     dashboard: 'Activity',
     settings: 'Settings',
@@ -2950,6 +2973,21 @@ async function setActiveView(view = 'board', opts = {}) {
     const fallbackHash = normalized === 'dashboard' ? '#dashboard' : normalized === 'settings' ? '#settings' : '#board';
     history.replaceState(null, '', fallbackHash);
   }
+=======
+    board: 'Board',
+    dashboard: 'Activity',
+    settings: 'Settings',
+  }[activeView] || 'Board';
+  setIntroDates();
+}
+async function setActiveView(view = 'board') {
+  const prevView = activeView;
+  const normalized = (view === 'dashboard' || view === 'settings') ? view : 'board';
+  activeView = normalized;
+  updateHeaderForView();
+  document.getElementById('appBoard').hidden = normalized !== 'board';
+  document.getElementById('appDashboard').hidden = normalized !== 'dashboard';
+>>>>>>> Stashed changes
   if (normalized === 'board') {
     window.Board?.show?.();
   } else if (normalized === 'dashboard' && prevView !== 'dashboard' && latestDashboardData) {
@@ -3031,7 +3069,11 @@ async function applyLocationView() {
     document.querySelector('[data-tab-target="projects"]')?.click();
   } else if (hash === '#settings') {
     await setActiveView('settings');
+<<<<<<< Updated upstream
   } else if (hash === '#dashboard' || hash === '#activity') {
+=======
+  } else if (location.hash === '#dashboard' || location.hash === '#activity') {
+>>>>>>> Stashed changes
     await setActiveView('dashboard');
   } else {
     await setActiveView('board');
@@ -3041,8 +3083,12 @@ window.addEventListener('hashchange', applyLocationView);
 applyLocationView();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
+<<<<<<< Updated upstream
     if (location.hash.startsWith('#project/')) applyLocationView();
     else if (activeView === 'board') window.Board?.show?.();
+=======
+    if (activeView === 'board') window.Board?.show?.();
+>>>>>>> Stashed changes
   }, { once: true });
 } else if (activeView === 'board') {
   window.Board?.show?.();
@@ -5617,9 +5663,16 @@ const dashboardRefreshTimer = setInterval(() => {
   }
 }, 15_000);
 </script>
+<<<<<<< Updated upstream
 <script src="/static/js/dashboard.js?v=projects-1"></script>
 <script src="/static/js/guide.js?v=projects-1"></script>
 <script src="/static/js/card_sheet.js?v=projects-1"></script>
 <script src="/static/js/board.js?v=projects-1"></script>
+=======
+<script src="/static/js/dashboard.js?v=board-1"></script>
+<script src="/static/js/guide.js?v=board-1"></script>
+<script src="/static/js/card_sheet.js?v=board-1"></script>
+<script src="/static/js/board.js?v=board-1"></script>
+>>>>>>> Stashed changes
 </body>
 </html>

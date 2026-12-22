@@ -9,12 +9,21 @@
   const STORAGE_KEY = 'ableton_tracker_guide_seen_v1';
 
   const GUIDE_STEPS = [
+<<<<<<< Updated upstream
     "Projects is home. Every track or idea you're working on lives here as a card.",
     'New Live sets arrive in New from Live at the top, or you can plan one anytime with + New project.',
     'Cards move left to right as you finish stages: Idea \u2192 Produce \u2192 Mix \u2192 Master \u2192 Released.',
     'Pick one project for Today at the top to keep your next step front and center.',
     'Click any card to open its full project page with notes, tasks, Live sets, and release details.',
     'Activity tracks your studio hours, and your Today project stays in sync with the menu bar.'
+=======
+    "Board is home. Everything you're making is a card.",
+    "Today = the one song you're working on. Pick it at the top.",
+    'Columns go left to right: Produce \u2192 Mix \u2192 Master.',
+    'Click any card to see its next step, due date and files.',
+    "Activity shows how much time you've put in.",
+    'The menu bar always shows your Today song. Changes sync both ways.'
+>>>>>>> Stashed changes
   ];
 
   let lastFocusedEl = null;
@@ -270,10 +279,17 @@
     const title = el('h2', {
       id: 'guideIntroTitle',
       className: 'guide-intro-title'
+<<<<<<< Updated upstream
     }, 'Welcome to Tracker');
     const copy = el('p', {
       className: 'guide-intro-copy'
     }, 'Pick one project for Today at the top, and move cards across Idea, Produce, Mix, and Master.');
+=======
+    }, 'Welcome to your simpler Tracker');
+    const copy = el('p', {
+      className: 'guide-intro-copy'
+    }, 'Pick one song for Today at the top, and move project cards across Produce, Mix, and Master.');
+>>>>>>> Stashed changes
 
     body.appendChild(title);
     body.appendChild(copy);

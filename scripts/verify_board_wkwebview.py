@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+<<<<<<< Updated upstream
 """End-to-end Projects UI verification in real macOS WKWebView (the exact engine Tracker.app uses).
 
 Covers all 11 Wave 1 + Wave 2 verification checks:
@@ -20,6 +21,28 @@ Covers all 11 Wave 1 + Wave 2 verification checks:
  10. Guide (? How it works) opens #guideDialog with 6 steps, and intro card shows "Welcome to Tracker".
  11. Responsive & polish: zero horizontal overflow at 760, 824, 1028, 1280px; dark & light screenshots;
      prefers-reduced-motion CSS rules verified; XSS title escaped; sessions SHA-256 unchanged; 0 errors.
+=======
+"""End-to-end Board UI verification in real macOS WKWebView (the exact engine Tracker.app uses).
+
+Failure modes covered:
+  1. App opens on wrong view or fails to render #boardRoot; archived-in-lane song leaks into Mix
+     instead of Done; held song leaks into active columns.
+  2. #planner hash does not route to Board.
+  3. Header navigation tabs are not in exact order: Board, Activity, Settings.
+  4. Picking Today from empty prompt fails or disagrees across /api/board, /api/on-deck, /api/lanes.
+  5. Moving the Today card from Produce -> Mix breaks Today/now_lane/menu-bar sync.
+  6. Holding the Today card fails to clear Today or fails to move card to On hold; Resume fails
+     to return it to its column.
+  7. Inline Next step edit does not persist across full reload or fails to complete.
+  8. Mark Done skips confirm dialog, Cancel still modifies state, or Confirm fails to move to Done.
+  9. Bring back from Done fails to return card to Produce.
+ 10. Merging another Ableton project into a card and unaliasing it fails inside CardSheet.
+ 11. Guide modal fails to open all 6 steps or fails to close cleanly.
+ 12. XSS song title executes JS (window.__xss) or injects markup instead of escaped text.
+ 13. Dark mode / light mode or 1280px / 760px widths cause horizontal overflow.
+ 14. Any uncaught JS error, unhandled promise rejection, or console.error occurs.
+ 15. Any UI action mutates the `sessions` table rows.
+>>>>>>> Stashed changes
 
 Usage: python3 scripts/verify_board_wkwebview.py [--output DIR]
 """
@@ -34,7 +57,10 @@ import sqlite3
 import subprocess
 import sys
 import time
+<<<<<<< Updated upstream
 import urllib.parse
+=======
+>>>>>>> Stashed changes
 import urllib.request
 from pathlib import Path
 
@@ -126,6 +152,7 @@ class WebHarness:
           window.addEventListener('unhandledrejection', e => send('rejection', String(e.reason || e)));
           const origErr = console.error.bind(console);
           console.error = (...args) => { send('console.error', args.map(String).join(' ')); origErr(...args); };
+<<<<<<< Updated upstream
           const origFetch = window.fetch.bind(window);
           window.fetch = async (...args) => {
             const res = await origFetch(...args);
@@ -134,6 +161,8 @@ class WebHarness:
             }
             return res;
           };
+=======
+>>>>>>> Stashed changes
         })();
         """
         script = WK.WKUserScript.alloc().initWithSource_injectionTime_forMainFrameOnly_(
@@ -166,6 +195,10 @@ class WebHarness:
     def load(self, url: str, timeout=15.0):
         cur = str(self.wv.URL().absoluteString() or "") if self.wv.URL() else ""
         if cur and cur.split("#")[0] == url.split("#")[0]:
+<<<<<<< Updated upstream
+=======
+            # Force a true full navigation even when only the hash matches/differs.
+>>>>>>> Stashed changes
             self._nav.finished = False
             self.wv.loadRequest_(FN.NSURLRequest.requestWithURL_(FN.NSURL.URLWithString_("about:blank")))
             deadline = time.time() + 5.0
@@ -217,6 +250,10 @@ class WebHarness:
         self.pump(0.08)
 
     def snapshot(self, path: Path, timeout=10.0):
+<<<<<<< Updated upstream
+=======
+        # Flush CSS transitions/animations to settled end-state without stealing macOS focus.
+>>>>>>> Stashed changes
         self.flush_animations()
         box = {"done": False, "img": None, "err": None}
 
@@ -294,6 +331,7 @@ def run_e2e(out_dir: Path) -> int:
 
         h = WebHarness(1280, 860)
 
+<<<<<<< Updated upstream
         # ── 1. Nav labels, landing on / and /#board (+ /#planner alias), isolation ──
         h.load(base_url + "/")
         h.wait_for("document.querySelector('#boardColumns .bd-card')", label="board cards")
@@ -306,10 +344,19 @@ def run_e2e(out_dir: Path) -> int:
 
         nav_labels = h.eval_js("return [...document.querySelectorAll('#headerNav [data-view-target]')].map(b => b.textContent.trim());")
         check("1b. nav labels are ['Projects', 'Activity', 'Settings']", nav_labels == ["Projects", "Activity", "Settings"], nav_labels)
+=======
+        # 1. Opens on Board + bucket partitioning
+        h.load(base_url + "/")
+        h.wait_for("document.querySelector('#boardColumns .bd-card')", label="board cards")
+        # Dismiss first-run guide if shown so main board interactions stay clear, after checking it appeared!
+        intro_shown = h.eval_js("return Boolean(document.querySelector('#guideIntroCard'));")
+        check("first-run guide intro card shown on fresh load", intro_shown)
+>>>>>>> Stashed changes
 
         state1 = h.eval_js("""
           const boardHidden = document.getElementById('appBoard').hidden;
           const actHidden = document.getElementById('appDashboard').hidden;
+<<<<<<< Updated upstream
           const projHidden = document.getElementById('appProject').hidden;
           const mixKeys = [...document.querySelectorAll('[data-col-lane="mix"] article.bd-card')].map(el => el.dataset.key);
           const prodKeys = [...document.querySelectorAll('[data-col-lane="produce"] article.bd-card')].map(el => el.dataset.key);
@@ -319,12 +366,24 @@ def run_e2e(out_dir: Path) -> int:
         check(
             "1c. / opens #appBoard with archived-in-lane & held excluded from columns",
             (not state1["boardHidden"]) and state1["actHidden"] and state1["projHidden"]
+=======
+          const mixKeys = [...document.querySelectorAll('[data-col-lane="mix"] article.bd-card')].map(el => el.dataset.key);
+          const prodKeys = [...document.querySelectorAll('[data-col-lane="produce"] article.bd-card')].map(el => el.dataset.key);
+          const allColKeys = [...document.querySelectorAll('#boardColumns article.bd-card')].map(el => el.dataset.key);
+          return { boardHidden, actHidden, mixKeys, prodKeys, allColKeys };
+        """)
+        check(
+            "1. opens on Board with archived-in-lane & held excluded from columns",
+            (not state1["boardHidden"])
+            and state1["actHidden"]
+>>>>>>> Stashed changes
             and keys["alpha"] in state1["prodKeys"]
             and keys["archived_lane"] not in state1["mixKeys"]
             and keys["held"] not in state1["allColKeys"],
             state1,
         )
         ok, d = check_sync_oracle(base_url, "initial_empty_today", oracle_runs)
+<<<<<<< Updated upstream
         check("1d. initial empty Today agrees across /api/board, /api/on-deck, /api/lanes", ok, d)
 
         # Verify Paused > On hold and Paused > Set aside
@@ -707,10 +766,178 @@ def run_e2e(out_dir: Path) -> int:
 
         # ── 11. XSS, Responsive (760, 824, 1028, 1280px), dark/light, reduced-motion, sessions SHA-256, 0 errors ──
         xss_board = h.eval_js(f"""
+=======
+        check("oracle: initial empty Today agrees across all 3 APIs", ok, d)
+
+        # Verify archived_lane is in Done and held is in On hold
+        h.eval_js("document.querySelector('[data-board=\"tab\"][data-tab=\"done\"]').click();")
+        h.wait_for("document.querySelector('[data-board-list=\"done\"] article.bd-card')", label="done list")
+        done_keys = h.eval_js("return [...document.querySelectorAll('[data-board-list=\"done\"] article.bd-card')].map(e => e.dataset.key);")
+        h.eval_js("document.querySelector('[data-board=\"tab\"][data-tab=\"on_hold\"]').click();")
+        h.wait_for("document.querySelector('[data-board-list=\"on_hold\"] article.bd-card')", label="on hold list")
+        held_keys = h.eval_js("return [...document.querySelectorAll('[data-board-list=\"on_hold\"] article.bd-card')].map(e => e.dataset.key);")
+        h.eval_js("document.querySelector('[data-board=\"tab\"][data-tab=\"board\"]').click();")
+        h.wait_for("document.querySelector('#boardColumns .bd-card')", label="board tab back")
+        check(
+            "archived-in-lane in Done & held in On hold",
+            keys["archived_lane"] in done_keys and keys["held"] in held_keys,
+            {"done": done_keys, "held": held_keys},
+        )
+
+        # 2. #planner alias lands on Board
+        h.load(base_url + "/#planner")
+        h.wait_for("document.querySelector('#boardColumns .bd-card')", label="planner alias board")
+        alias_ok = h.eval_js("return !document.getElementById('appBoard').hidden && document.getElementById('appDashboard').hidden;")
+        check("2. #planner hash lands on Board", alias_ok)
+
+        # 3. Header nav order: Board, Activity, Settings
+        nav_labels = h.eval_js("return [...document.querySelectorAll('#headerNav [data-view-target]')].map(b => b.textContent.trim());")
+        check("3. header nav order is Board, Activity, Settings", nav_labels == ["Board", "Activity", "Settings"], nav_labels)
+
+        # 11. Guide modal opens with 6 steps and closes cleanly
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'light');")
+        h.eval_js("document.querySelector('[data-board=\"guide\"]').click();")
+        h.wait_for("document.querySelector('#guideBackdrop.is-open #guideSteps li')", label="guide modal open")
+        h.pump(0.35)
+        step_count = h.eval_js("return document.querySelectorAll('#guideSteps li').length;")
+        h.snapshot(out_dir / "guide_light_1280.png")
+        screenshots.append("guide_light_1280.png")
+        h.eval_js("document.getElementById('guideCloseBtn').click();")
+        h.pump(0.2)
+        guide_closed = h.eval_js("return !document.getElementById('guideBackdrop').classList.contains('is-open');")
+        check("11. Guide opens 6 plain steps and closes cleanly", step_count == 6 and guide_closed, {"steps": step_count, "closed": guide_closed})
+
+        # 4. Pick Today from empty prompt (pick alpha in Produce)
+        h.eval_js(f"""
+          const chip = document.querySelector('[data-board="pick-chip"][data-key="{keys["alpha"]}"]')
+            || document.querySelector('[data-board="make-today"][data-key="{keys["alpha"]}"]');
+          if (!chip) throw new Error('No pick control for alpha');
+          chip.click();
+        """)
+        h.wait_for("document.querySelector('.bd-today.is-set')", label="today set")
+        ok, d = check_sync_oracle(base_url, "pick_today_alpha", oracle_runs)
+        check("4. Pick Today sets hero and passes sync oracle", ok and oracle_runs[-1]["board_today"] == keys["alpha"], d)
+
+        # Capture light 1280px Board screenshot with Today set!
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'light');")
+        h.pump(0.35)
+        h.snapshot(out_dir / "board_light_1280.png")
+        screenshots.append("board_light_1280.png")
+
+        # 5. Move Today card Produce -> Mix
+        h.eval_js(f"""
+          const btn = document.querySelector('[data-board="move-menu"][data-key="{keys["alpha"]}"]');
+          if (!btn) throw new Error('Move menu button missing');
+          btn.click();
+        """)
+        h.wait_for("document.querySelector('[data-board=\"pop-place\"][data-lane=\"mix\"]')", label="move popover")
+        h.eval_js("document.querySelector('[data-board=\"pop-place\"][data-lane=\"mix\"]').click();")
+        h.wait_for(f"document.querySelector('[data-col-lane=\"mix\"] article.bd-card[data-key=\"{keys['alpha']}\"]')", label="alpha in mix")
+        ok, d = check_sync_oracle(base_url, "move_today_produce_to_mix", oracle_runs)
+        check(
+            "5. Move Today Produce -> Mix keeps Today synced and moves now_lane=mix",
+            ok and oracle_runs[-1]["board_today"] == keys["alpha"] and oracle_runs[-1]["now_lane"] == "mix",
+            oracle_runs[-1],
+        )
+
+        # 7. Next step edit + reload persistence + check off
+        h.eval_js("document.querySelector('[data-board=\"today-task-edit\"]').click();")
+        h.wait_for("document.getElementById('boardTodayTaskInput')", label="today task input")
+        h.eval_js("""
+          const inp = document.getElementById('boardTodayTaskInput');
+          inp.value = 'Tighten vocal chorus';
+          inp.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        """)
+        h.wait_for("document.querySelector('.bd-today')?.textContent.includes('Tighten vocal chorus')", label="next step rendered")
+        h.load(base_url + "/#board")
+        h.wait_for("document.querySelector('.bd-today.is-set')", label="reload board")
+        persisted = h.eval_js("return document.querySelector('.bd-today').textContent.includes('Tighten vocal chorus');")
+        h.eval_js("document.querySelector('[data-board=\"today-task-done\"]').click();")
+        h.wait_for("!document.querySelector('.bd-today').textContent.includes('Tighten vocal chorus')", label="next step cleared")
+        ok, d = check_sync_oracle(base_url, "next_step_done", oracle_runs)
+        check("7. Next step persists across reload and checks off cleanly", persisted and ok, {"persisted": persisted, "oracle": d})
+
+        # 6. Hold Today card -> clears Today + moves to On hold; Resume -> returns to Mix column
+        h.eval_js(f"document.querySelector('[data-board=\"move-menu\"][data-key=\"{keys['alpha']}\"]').click();")
+        h.wait_for("document.querySelector('[data-board=\"pop-hold\"]')", label="hold action")
+        h.eval_js("document.querySelector('[data-board=\"pop-hold\"]').click();")
+        h.wait_for("!document.querySelector('.bd-today.is-set')", label="today cleared after hold")
+        ok_hold, d_hold = check_sync_oracle(base_url, "hold_today_card", oracle_runs)
+        h.eval_js("document.querySelector('[data-board=\"tab\"][data-tab=\"on_hold\"]').click();")
+        h.wait_for(f"document.querySelector('[data-board-list=\"on_hold\"] [data-board=\"resume-card\"][data-key=\"{keys['alpha']}\"]')", label="alpha in on_hold")
+        h.eval_js(f"document.querySelector('[data-board=\"resume-card\"][data-key=\"{keys['alpha']}\"]').click();")
+        h.pump(0.3)
+        h.eval_js("document.querySelector('[data-board=\"tab\"][data-tab=\"board\"]').click();")
+        h.wait_for(f"document.querySelector('[data-col-lane=\"mix\"] article.bd-card[data-key=\"{keys['alpha']}\"]')", label="alpha back in mix")
+        ok_res, d_res = check_sync_oracle(base_url, "resume_card", oracle_runs)
+        check(
+            "6. Hold Today clears Today & moves to On hold; Resume returns to Mix",
+            ok_hold and oracle_runs[-2]["board_today"] is None and ok_res,
+            {"hold": d_hold, "resume": d_res},
+        )
+
+        # Open CardSheet on alpha for tests 8, 9, 10 + screenshot
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'light');")
+        h.eval_js(f"window.CardSheet.open({json.dumps(keys['alpha'])});")
+        h.wait_for("document.querySelector('#cardSheetBackdrop.is-open [data-cs=\"done\"]')", label="card sheet loaded")
+        h.pump(0.35)
+        h.snapshot(out_dir / "card_sheet_light_1280.png")
+        screenshots.append("card_sheet_light_1280.png")
+
+        # 8. Mark Done with confirm: Cancel = no-op, Confirm = Done
+        h.eval_js("document.querySelector('[data-cs=\"done\"]').click();")
+        h.wait_for("document.getElementById('modal').classList.contains('show')", label="confirm modal")
+        h.eval_js("document.getElementById('modalCancel').click();")
+        h.pump(0.2)
+        still_active = h.eval_js("return !document.querySelector('[data-cs=\"bring-back\"]');")
+        h.eval_js("document.querySelector('[data-cs=\"done\"]').click();")
+        h.wait_for("document.getElementById('modal').classList.contains('show')", label="confirm modal 2")
+        h.eval_js("document.getElementById('modalConfirm').click();")
+        h.wait_for("document.querySelector('[data-cs=\"bring-back\"]')", label="marked done")
+        ok_done, d_done = check_sync_oracle(base_url, "mark_done", oracle_runs)
+        check("8. Mark Done confirm Cancel=no-op, Confirm=Done", still_active and ok_done, {"still_active": still_active, "oracle": d_done})
+
+        # 9. Bring back from Done
+        h.eval_js("document.querySelector('[data-cs=\"bring-back\"]').click();")
+        h.wait_for("document.querySelector('[data-cs=\"lane\"][data-lane=\"produce\"][aria-pressed=\"true\"]')", label="brought back to produce")
+        ok_bb, d_bb = check_sync_oracle(base_url, "bring_back", oracle_runs)
+        check("9. Bring back from Done places card in Produce", ok_bb, d_bb)
+
+        # 10. Merge & Unalias inside CardSheet
+        h.eval_js("document.querySelector('[data-cs-files] summary').click();")
+        h.wait_for("document.querySelector('[data-cs=\"merge-open\"]')", label="merge open btn")
+        h.eval_js("document.querySelector('[data-cs=\"merge-open\"]').click();")
+        h.wait_for("document.querySelector('[data-cs=\"merge-pick\"]')", label="merge list")
+        merged_count_before = h.eval_js("return document.querySelectorAll('[data-cs-files] [data-cs=\"open-file\"]').length;")
+        h.eval_js(f"""
+          const btn = document.querySelector('[data-cs="merge-pick"][data-key="{keys["unassigned"]}"]')
+            || document.querySelector('[data-cs="merge-pick"]');
+          if (!btn) throw new Error('No merge candidate');
+          btn.click();
+        """)
+        h.wait_for(f"document.querySelectorAll('[data-cs-files] [data-cs=\"open-file\"]').length > {merged_count_before}", label="file merged")
+        merged_count_after = h.eval_js("return document.querySelectorAll('[data-cs-files] [data-cs=\"open-file\"]').length;")
+        has_unalias = h.eval_js("return Boolean(document.querySelector('[data-cs=\"unalias\"]'));")
+        if has_unalias:
+            h.eval_js("document.querySelector('[data-cs=\"unalias\"]').click();")
+            h.wait_for(f"document.querySelectorAll('[data-cs-files] [data-cs=\"open-file\"]').length === {merged_count_before}", label="file unaliased")
+        final_count = h.eval_js("return document.querySelectorAll('[data-cs-files] [data-cs=\"open-file\"]').length;")
+        h.eval_js("window.CardSheet.close();")
+        h.pump(0.2)
+        check(
+            "10. Merge & Unalias inside CardSheet",
+            merged_count_after > merged_count_before and has_unalias and final_count == merged_count_before,
+            {"before": merged_count_before, "after": merged_count_after, "final": final_count},
+        )
+
+        # 12. XSS title rendered as text, window.__xss undefined
+        xss_state = h.eval_js(f"""
+>>>>>>> Stashed changes
           const card = document.querySelector('article.bd-card[data-key="{keys["xss"]}"]');
           return {{
             executed: Boolean(window.__xss),
             hasImg: Boolean(card && card.querySelector('img')),
+<<<<<<< Updated upstream
             textPresent: Boolean(card && card.textContent.includes('<img src=x onerror=window.__xss=1>')),
           }};
         """)
@@ -792,15 +1019,68 @@ def run_e2e(out_dir: Path) -> int:
         digest_after = sessions_digest(db_path)
         check("11d. sessions table SHA-256 unchanged", digest_before == digest_after, {"before": digest_before, "after": digest_after})
         check("11e. zero console/page/5xx errors", len(h.errors) == 0, h.errors)
+=======
+            textPresent: Boolean(card && card.textContent.includes('<img')),
+          }};
+        """)
+        check("12. XSS song title safely escaped", (not xss_state["executed"]) and (not xss_state["hasImg"]) and xss_state["textPresent"], xss_state)
+
+        # Activity view check + screenshot
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'light');")
+        h.eval_js("setActiveView('dashboard');")
+        h.wait_for("!document.getElementById('appDashboard').hidden && document.querySelector('#weeklyGoalCard')", label="activity view")
+        h.pump(0.35)
+        h.snapshot(out_dir / "activity_light_1280.png")
+        screenshots.append("activity_light_1280.png")
+        act_clean = h.eval_js("return !document.getElementById('onDeck') && !document.getElementById('lanes') && !document.getElementById('monthNavPrev');")
+        check("Activity view has Weekly Pace and no duplicate Deck/Lanes/dead monthNav", act_clean)
+
+        # Switch back to Board, test Dark Mode + 1280px & 760px overflow
+        h.eval_js("setActiveView('board');")
+        h.wait_for("document.querySelector('#boardColumns .bd-card')", label="board return")
+        # Re-pick Today so dark screenshot shows full populated state
+        h.eval_js(f"document.querySelector('[data-board=\"make-today\"][data-key=\"{keys['alpha']}\"]')?.click();")
+        h.wait_for("document.querySelector('.bd-today.is-set')", label="today for dark shot")
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'dark');")
+        h.flush_animations()
+        dark_bg = h.eval_js("return getComputedStyle(document.body).backgroundColor;")
+        overflow_1280 = h.eval_js("return document.documentElement.scrollWidth > window.innerWidth;")
+        h.snapshot(out_dir / "board_dark_1280.png")
+        screenshots.append("board_dark_1280.png")
+
+        # 760px responsive layout (light)
+        h.eval_js("document.documentElement.setAttribute('data-theme', 'light');")
+        h.resize(760, 860)
+        h.flush_animations()
+        light_btn_bg = h.eval_js("return getComputedStyle(document.querySelector('.bd-card')).backgroundColor;")
+        overflow_760 = h.eval_js("return document.documentElement.scrollWidth > window.innerWidth;")
+        h.snapshot(out_dir / "board_light_760.png")
+        screenshots.append("board_light_760.png")
+        check(
+            "14. Light/dark themes & zero horizontal overflow at 1280px and 760px",
+            (not overflow_1280) and (not overflow_760) and dark_bg != "rgb(243, 244, 246)" and light_btn_bg == "rgb(255, 255, 255)",
+            {"dark_bg": dark_bg, "light_card_bg": light_btn_bg, "overflow_1280": overflow_1280, "overflow_760": overflow_760},
+        )
+
+        # Sessions immutability + zero console/runtime errors
+        digest_after = sessions_digest(db_path)
+        check("sessions table rows untouched", digest_before == digest_after, {"before": digest_before, "after": digest_after})
+        check("zero JS console.error / uncaught exceptions", len(h.errors) == 0, h.errors)
+>>>>>>> Stashed changes
 
         passed = all(c["ok"] for c in checks)
         report = {
             "passed": passed,
+<<<<<<< Updated upstream
             "total": len(checks),
             "ok": sum(c["ok"] for c in checks),
             "checks": checks,
             "oracle_runs": oracle_runs,
             "overflow": overflow_results,
+=======
+            "checks": checks,
+            "oracle_runs": oracle_runs,
+>>>>>>> Stashed changes
             "sessions_digest_before": digest_before,
             "sessions_digest_after": digest_after,
             "sessions_unchanged": digest_before == digest_after,
@@ -808,7 +1088,11 @@ def run_e2e(out_dir: Path) -> int:
             "screenshots": screenshots,
         }
         (out_dir / "results.json").write_text(json.dumps(report, indent=2))
+<<<<<<< Updated upstream
         print(f"\nSUMMARY: {report['ok']}/{report['total']} passed. Artifact: {out_dir / 'results.json'}")
+=======
+        print(f"\nSUMMARY: {sum(c['ok'] for c in checks)}/{len(checks)} passed. Artifact: {out_dir / 'results.json'}")
+>>>>>>> Stashed changes
         return 0 if passed else 1
     finally:
         proc.terminate()
@@ -820,7 +1104,11 @@ def run_e2e(out_dir: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+<<<<<<< Updated upstream
     parser.add_argument("--output", type=Path, default=Path("/tmp/ableton_projects_e2e"))
+=======
+    parser.add_argument("--output", type=Path, default=Path("/tmp/board_wkwebview_verify"))
+>>>>>>> Stashed changes
     args = parser.parse_args()
     return run_e2e(args.output)
 

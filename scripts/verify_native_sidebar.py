@@ -47,6 +47,7 @@ ov = sb.controller.outline
 r = {}
 titles = [ov.itemAtRow_(i).title for i in range(ov.numberOfRows())]
 r["rows"] = titles
+<<<<<<< Updated upstream
 r["rows_exact_no_headings"] = titles == ["Projects", "Activity", "Settings"]
 r["rows_have_icons"] = all(ov.viewAtColumn_row_makeIfNecessary_(0, i, True).imageView().image() is not None for i in range(3))
 r["pill_rows_custom"] = isinstance(ov.rowViewAtRow_makeIfNecessary_(0, True), ns.PillRowView)
@@ -71,14 +72,34 @@ r["never_hides_after_pick"] = (
     and sb.glass.alphaValue() == 1.0
     and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
 )
+=======
+r["rows_exact_no_headings"] = titles == ["Board", "Activity", "Settings"]
+r["rows_have_icons"] = all(ov.viewAtColumn_row_makeIfNecessary_(0, i, True).imageView().image() is not None for i in range(3))
+r["pill_rows_custom"] = isinstance(ov.rowViewAtRow_makeIfNecessary_(0, True), ns.PillRowView)
+r["row_height_large"] = ov.rowHeight() >= 38
+r["glass_floats_over_detail"] = sb.glass.superview() is sb.container and sb.container.subviews()[-1] is sb.glass
+r["initial_selection_silent"] = picked == [] and ov.itemAtRow_(ov.selectedRow()).view_id == "board"
+for name in ("Settings", "Activity", "Board"):
+    ov.selectRowIndexes_byExtendingSelection_(FN.NSIndexSet.indexSetWithIndex_(titles.index(name)), False); pump(0.1)
+r["callback_sequence_ok"] = picked == ["settings", "dashboard", "board"]
+pump(0.5)
+r["hides_after_user_pick"] = sb.collapsed and sb.glass.frame().origin.x < 0 and sb.glass.alphaValue() == 0
+>>>>>>> Stashed changes
 shot("after_pick.png")
 
 n = len(picked); sb.select("settings"); pump(0.1)
 r["programmatic_select_silent"] = len(picked) == n
+<<<<<<< Updated upstream
 r["programmatic_select_keeps_expanded"] = not sb.collapsed
 sb.select("board"); pump(0.2)
 shot("expanded.png")
 
+=======
+r["programmatic_select_keeps_open"] = not sb.collapsed
+sb.select("board"); pump(0.2)
+shot("open.png")
+w_open = detail.frame().size.width
+>>>>>>> Stashed changes
 # toolbar toggle path: send toggleSidebar: through the responder chain like the toolbar button does
 win.makeFirstResponder_(detail)
 r["toggle_reaches_sidebar"] = bool(detail.tryToPerform_with_(b"toggleSidebar:", None)); pump(0.5)

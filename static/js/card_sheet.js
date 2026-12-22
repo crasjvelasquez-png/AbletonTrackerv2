@@ -1,8 +1,14 @@
+<<<<<<< Updated upstream
 /* Full-width ProjectPage (replaces slide-over CardSheet).
    Exposes:
      window.ProjectPage = { open(key, opts = {}), close(), isOpen() }
      window.CardSheet   = { open(key, fallbackName = ''), close() }  // compatibility alias */
 window.ProjectPage = (() => {
+=======
+/* Unified, Apple-calm 5-section Project Card Sheet.
+   Exposes window.CardSheet = { open(key, fallbackProjectName), close() }. */
+window.CardSheet = (() => {
+>>>>>>> Stashed changes
   'use strict';
 
   const STAGE_LABELS = {
@@ -14,6 +20,7 @@ window.ProjectPage = (() => {
     released: 'Released',
   };
 
+<<<<<<< Updated upstream
   const RAIL_STEPS = [
     { key: 'idea', label: 'Idea' },
     { key: 'produce', label: 'Produce' },
@@ -32,21 +39,39 @@ window.ProjectPage = (() => {
 
   const ICONS = {
     back: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>',
+=======
+  const LANES = [
+    ['produce', 'Produce'],
+    ['mix', 'Mix'],
+    ['master', 'Master'],
+  ];
+
+  const ICONS = {
+>>>>>>> Stashed changes
     close: '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>',
     pencil: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5a1.5 1.5 0 0 1 2.1 2.1L5.2 13l-2.9.7.7-2.9 8.5-8.3Z"/></svg>',
     check: '<svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5"/></svg>',
     chevron: '<svg class="cs-chevron" viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>',
+<<<<<<< Updated upstream
     external: '<svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5H3a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V8"/><path d="M8.5 2h3.5v3.5M6.5 7.5 12 2"/></svg>',
+=======
+>>>>>>> Stashed changes
   };
 
   const state = {
     open: false,
+<<<<<<< Updated upstream
     origin: 'board', // 'board' | 'activity'
+=======
+>>>>>>> Stashed changes
     loading: false,
     busy: false,
     key: '',
     fallbackProjectName: '',
+<<<<<<< Updated upstream
     pendingOpenRelease: false,
+=======
+>>>>>>> Stashed changes
     notFound: false,
     error: '',
     detail: null,
@@ -61,17 +86,22 @@ window.ProjectPage = (() => {
     mergeProjects: null,
     mergeLoading: false,
     mergeError: '',
+<<<<<<< Updated upstream
     releaseOpen: false,
     releaseError: '',
     releaseSubmitting: false,
     reports: {},         // { [fileName]: { loading, error, data, open } }
     notesDirty: false,
     notesStatus: '',     // '' | 'saving' | 'saved' | 'error'
+=======
+    reports: {},         // { [fileName]: { loading, error, data, open } }
+>>>>>>> Stashed changes
     drafts: {
       todoText: '',
       todoDate: '',
       holdReason: '',
       holdUntil: '',
+<<<<<<< Updated upstream
       notes: '',
       releaseDate: '',
       releaseNote: '',
@@ -80,14 +110,24 @@ window.ProjectPage = (() => {
   };
 
   let mountEl = null;
+=======
+    },
+  };
+
+  let backdropEl = null;
+  let sheetEl = null;
+>>>>>>> Stashed changes
   let triggerEl = null;
   let loadController = null;
   let loadSeq = 0;
   let notesObserver = null;
+<<<<<<< Updated upstream
   let hiddenObserver = null;
   let notesSaveTimer = null;
   let notesSavedFadeTimer = null;
   let globalListenersBound = false;
+=======
+>>>>>>> Stashed changes
 
   // ---- helpers -------------------------------------------------------------
 
@@ -106,6 +146,14 @@ window.ProjectPage = (() => {
     if (typeof window.toast === 'function') window.toast(message, action);
   }
 
+<<<<<<< Updated upstream
+=======
+  async function confirmAction(opts) {
+    if (typeof window.confirmDialog === 'function') return window.confirmDialog(opts);
+    return window.confirm(opts.title);
+  }
+
+>>>>>>> Stashed changes
   function stageLabel(stage) {
     const raw = String(stage || '').trim();
     if (!raw) return 'Idea';
@@ -140,17 +188,21 @@ window.ProjectPage = (() => {
     return d.toLocaleDateString(undefined, opts);
   }
 
+<<<<<<< Updated upstream
   function isSafeHttpUrl(raw) {
     const str = String(raw || '').trim();
     return /^https?:\/\/\S+$/i.test(str);
   }
 
+=======
+>>>>>>> Stashed changes
   function emitBoardChanged() {
     window.dispatchEvent(new CustomEvent('board:changed', { detail: { key: state.key } }));
   }
 
   function higherModalOpen() {
     return Boolean(
+<<<<<<< Updated upstream
       document.querySelector(
         '#modal.show, #notesModal.show, #categoryModal.show, #detailModal.is-open, ' +
         '#guideBackdrop.is-open, #guideBackdrop:not([hidden]), dialog[open]'
@@ -206,6 +258,39 @@ window.ProjectPage = (() => {
     }
 
     return mountEl;
+=======
+      document.querySelector('#modal.show, #notesModal.show, #categoryModal.show, #detailModal.is-open, dialog[open]')
+    );
+  }
+
+  function ensureDom() {
+    if (backdropEl && backdropEl.isConnected) return;
+    backdropEl = document.createElement('div');
+    backdropEl.id = 'cardSheetBackdrop';
+    backdropEl.className = 'cs-backdrop';
+    backdropEl.hidden = true;
+    backdropEl.setAttribute('aria-hidden', 'true');
+
+    sheetEl = document.createElement('div');
+    sheetEl.id = 'cardSheet';
+    sheetEl.className = 'cs-sheet';
+    sheetEl.setAttribute('role', 'dialog');
+    sheetEl.setAttribute('aria-modal', 'true');
+    sheetEl.setAttribute('aria-labelledby', 'csTitle');
+    sheetEl.tabIndex = -1;
+
+    backdropEl.appendChild(sheetEl);
+    document.body.appendChild(backdropEl);
+
+    backdropEl.addEventListener('click', onBackdropClick);
+    sheetEl.addEventListener('click', onSheetClick);
+    sheetEl.addEventListener('submit', onSheetSubmit);
+    sheetEl.addEventListener('change', onSheetChange);
+    sheetEl.addEventListener('input', onSheetInput);
+    sheetEl.addEventListener('keydown', onSheetKeydown);
+    sheetEl.addEventListener('toggle', onSheetToggle, true);
+    document.addEventListener('keydown', onDocumentKeydown, true);
+>>>>>>> Stashed changes
   }
 
   // ---- API helpers ---------------------------------------------------------
@@ -237,6 +322,7 @@ window.ProjectPage = (() => {
     return data;
   }
 
+<<<<<<< Updated upstream
   function syncNotesDraftFromDetail(project, { force = false } = {}) {
     if (!project) return;
     if (force || !state.notesDirty) {
@@ -245,6 +331,8 @@ window.ProjectPage = (() => {
     }
   }
 
+=======
+>>>>>>> Stashed changes
   async function refreshProject({ quiet = false } = {}) {
     if (!state.key) return null;
     loadController?.abort();
@@ -260,6 +348,7 @@ window.ProjectPage = (() => {
       const data = await apiGet(`/api/planner?key=${encodeURIComponent(state.key)}`, loadController.signal);
       if (seq !== loadSeq || !state.open) return null;
       state.detail = data;
+<<<<<<< Updated upstream
       syncNotesDraftFromDetail(data?.project);
       state.loading = false;
       state.notFound = false;
@@ -273,11 +362,20 @@ window.ProjectPage = (() => {
       if (state.releaseOpen) {
         mountEl?.querySelector('#ppReleaseDate')?.focus({ preventScroll: true });
       }
+=======
+      state.loading = false;
+      state.notFound = false;
+      state.error = '';
+      render();
+>>>>>>> Stashed changes
       return data;
     } catch (error) {
       if (error.name === 'AbortError' || seq !== loadSeq || !state.open) return null;
       state.loading = false;
+<<<<<<< Updated upstream
       state.pendingOpenRelease = false;
+=======
+>>>>>>> Stashed changes
       if (error.status === 404) {
         state.detail = null;
         state.notFound = true;
@@ -296,13 +394,23 @@ window.ProjectPage = (() => {
     render();
     try {
       const data = await apiGet('/api/planner');
+<<<<<<< Updated upstream
       state.mergeProjects = Array.isArray(data.projects) ? data.projects : [];
+=======
+      const list = Array.isArray(data.projects) ? data.projects : [];
+      state.mergeProjects = list;
+>>>>>>> Stashed changes
     } catch (error) {
       state.mergeError = error.message || 'Could not load projects.';
     } finally {
       state.mergeLoading = false;
       render();
+<<<<<<< Updated upstream
       mountEl?.querySelector('#csMergeSearch')?.focus({ preventScroll: true });
+=======
+      const input = sheetEl?.querySelector('#csMergeSearch');
+      input?.focus({ preventScroll: true });
+>>>>>>> Stashed changes
     }
   }
 
@@ -329,6 +437,10 @@ window.ProjectPage = (() => {
   async function loadAllFileReportsIfNeeded() {
     const files = state.detail?.project?.files || [];
     if (!files.length) return;
+<<<<<<< Updated upstream
+=======
+    const first = files[0].name;
+>>>>>>> Stashed changes
     await Promise.all(files.map((f, idx) => {
       const cur = state.reports[f.name];
       if (cur && (cur.data || cur.loading)) return Promise.resolve();
@@ -357,6 +469,7 @@ window.ProjectPage = (() => {
     if (state.open) render();
   }
 
+<<<<<<< Updated upstream
   // ---- Notes autosave ------------------------------------------------------
 
   function updateNotesStatusDom(status, label) {
@@ -424,6 +537,11 @@ window.ProjectPage = (() => {
 
   function resetTransientState() {
     clearNotesTimers();
+=======
+  // ---- Public open / close -------------------------------------------------
+
+  function resetTransientState() {
+>>>>>>> Stashed changes
     state.loading = false;
     state.busy = false;
     state.notFound = false;
@@ -440,6 +558,7 @@ window.ProjectPage = (() => {
     state.mergeProjects = null;
     state.mergeLoading = false;
     state.mergeError = '';
+<<<<<<< Updated upstream
     state.releaseOpen = false;
     state.releaseError = '';
     state.releaseSubmitting = false;
@@ -487,28 +606,60 @@ window.ProjectPage = (() => {
 
     window.setActiveView?.('project', { origin });
     el.hidden = false;
+=======
+    state.reports = {};
+    state.drafts = { todoText: '', todoDate: '', holdReason: '', holdUntil: '' };
+  }
+
+  function open(key, fallbackProjectName = '') {
+    ensureDom();
+    if (!state.open) {
+      triggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    resetTransientState();
+    state.open = true;
+    state.key = String(key || '');
+    state.fallbackProjectName = String(fallbackProjectName || '');
+
+    document.documentElement.classList.add('cs-open');
+    backdropEl.hidden = false;
+    backdropEl.classList.add('is-open');
+    backdropEl.setAttribute('aria-hidden', 'false');
+>>>>>>> Stashed changes
 
     if (!state.key) {
       state.notFound = true;
       render();
+<<<<<<< Updated upstream
       focusPageEntry();
+=======
+      focusSheetEntry();
+>>>>>>> Stashed changes
       return;
     }
 
     state.loading = true;
     render();
+<<<<<<< Updated upstream
     focusPageEntry();
     window.scrollTo?.({ top: 0, behavior: 'auto' });
+=======
+    focusSheetEntry();
+>>>>>>> Stashed changes
     refreshProject({ quiet: false });
   }
 
   function close() {
     if (!state.open) return;
+<<<<<<< Updated upstream
     flushPendingNotes();
+=======
+>>>>>>> Stashed changes
     loadController?.abort();
     loadSeq++;
     notesObserver?.disconnect();
     notesObserver = null;
+<<<<<<< Updated upstream
     state.releaseOpen = false;
     state.pendingOpenRelease = false;
     state.open = false;
@@ -528,20 +679,39 @@ window.ProjectPage = (() => {
     const returnTo = triggerEl;
     triggerEl = null;
     if (returnTo && returnTo.isConnected && !returnTo.closest('[inert]') && !returnTo.closest('[hidden]')) {
+=======
+    state.open = false;
+    document.documentElement.classList.remove('cs-open');
+    if (backdropEl) {
+      backdropEl.hidden = true;
+      backdropEl.classList.remove('is-open');
+      backdropEl.setAttribute('aria-hidden', 'true');
+    }
+    const returnTo = triggerEl;
+    triggerEl = null;
+    if (returnTo && returnTo.isConnected && !returnTo.closest('[inert]')) {
+>>>>>>> Stashed changes
       returnTo.focus({ preventScroll: true });
     }
   }
 
+<<<<<<< Updated upstream
   function focusPageEntry() {
     if (!mountEl || !state.open) return;
     const target = mountEl.querySelector('[data-pp="back"]') || mountEl;
     if (target === mountEl && !mountEl.hasAttribute('tabindex')) mountEl.tabIndex = -1;
+=======
+  function focusSheetEntry() {
+    if (!sheetEl || !state.open) return;
+    const target = sheetEl.querySelector('[data-cs="close"]') || sheetEl;
+>>>>>>> Stashed changes
     target.focus({ preventScroll: true });
   }
 
   // ---- Focus preservation across re-renders --------------------------------
 
   function captureFocusSnapshot() {
+<<<<<<< Updated upstream
     const active = mountEl?.contains(document.activeElement) ? document.activeElement : null;
     if (!active) return null;
     return {
@@ -549,6 +719,14 @@ window.ProjectPage = (() => {
       pp: active.dataset.pp || '',
       cs: active.dataset.cs || '',
       column: active.dataset.column || '',
+=======
+    const active = sheetEl?.contains(document.activeElement) ? document.activeElement : null;
+    if (!active) return null;
+    return {
+      id: active.id || '',
+      cs: active.dataset.cs || '',
+      lane: active.dataset.lane || '',
+>>>>>>> Stashed changes
       date: active.dataset.date || '',
       todoId: active.dataset.todoId || '',
       todoToggle: active.dataset.csTodoToggle || '',
@@ -559,6 +737,7 @@ window.ProjectPage = (() => {
   }
 
   function restoreFocusSnapshot(snap) {
+<<<<<<< Updated upstream
     if (!snap || !mountEl) return;
     let el = null;
     if (snap.id) {
@@ -575,6 +754,21 @@ window.ProjectPage = (() => {
       if (snap.todoId) sel += `[data-todo-id="${CSS.escape(snap.todoId)}"]`;
       if (snap.fileName) sel += `[data-file-name="${CSS.escape(snap.fileName)}"]`;
       el = mountEl.querySelector(sel);
+=======
+    if (!snap || !sheetEl) return;
+    let el = null;
+    if (snap.id) {
+      el = sheetEl.querySelector(`#${CSS.escape(snap.id)}`);
+    } else if (snap.todoToggle) {
+      el = sheetEl.querySelector(`[data-cs-todo-toggle="${CSS.escape(snap.todoToggle)}"]`);
+    } else if (snap.cs) {
+      let sel = `[data-cs="${CSS.escape(snap.cs)}"]`;
+      if (snap.lane) sel += `[data-lane="${CSS.escape(snap.lane)}"]`;
+      if (snap.date) sel += `[data-date="${CSS.escape(snap.date)}"]`;
+      if (snap.todoId) sel += `[data-todo-id="${CSS.escape(snap.todoId)}"]`;
+      if (snap.fileName) sel += `[data-file-name="${CSS.escape(snap.fileName)}"]`;
+      el = sheetEl.querySelector(sel);
+>>>>>>> Stashed changes
     }
     if (el && !el.disabled) {
       el.focus({ preventScroll: true });
@@ -582,6 +776,7 @@ window.ProjectPage = (() => {
         try {
           el.setSelectionRange(snap.selectionStart, snap.selectionEnd ?? snap.selectionStart);
         } catch {
+<<<<<<< Updated upstream
           // Ignore input types without selection ranges.
         }
       }
@@ -590,10 +785,41 @@ window.ProjectPage = (() => {
     }
   }
 
+=======
+          // Ignore input types that do not support selection ranges (e.g. date).
+        }
+      }
+    } else if (!sheetEl.contains(document.activeElement)) {
+      focusSheetEntry();
+    }
+  }
+
+  function focusableInsideSheet() {
+    if (!sheetEl) return [];
+    const selector = [
+      'a[href]',
+      'button:not(:disabled)',
+      'input:not(:disabled):not([type="hidden"])',
+      'select:not(:disabled)',
+      'textarea:not(:disabled)',
+      'summary',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(',');
+    return [...sheetEl.querySelectorAll(selector)].filter(el => {
+      if (el.closest('[hidden]')) return false;
+      const closedDetails = el.closest('details:not([open])');
+      if (closedDetails && el.parentElement !== closedDetails) return false;
+      if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+      return true;
+    });
+  }
+
+>>>>>>> Stashed changes
   // ---- Derived state -------------------------------------------------------
 
   function projectFlags(p) {
     const isHeld = p.effective_status === 'on_hold';
+<<<<<<< Updated upstream
     const isReleased = Boolean(p.column === 'released' || p.stage === 'released' || p.legacy_status === 'finished');
     const isSetAside = Boolean(!isReleased && (p.list_override === 'archive' || p.legacy_status === 'abandoned'));
     const isDone = Boolean(isReleased || isSetAside || p.settled || p.group === 'archive');
@@ -630,13 +856,25 @@ window.ProjectPage = (() => {
     render();
     const restoreBtn = mountEl?.querySelector('[data-pp="forward"], [data-pp="open-release"], [data-pp="rail-step"][data-column="released"]');
     restoreBtn?.focus({ preventScroll: true });
+=======
+    const isDone = Boolean(p.settled || p.group === 'archive');
+    const nonReleasedStage = (p.inferred_stage && p.inferred_stage !== 'released') ? p.inferred_stage : 'production';
+    return { isHeld, isDone, nonReleasedStage };
+>>>>>>> Stashed changes
   }
 
   // ---- Rendering -----------------------------------------------------------
 
   function render() {
+<<<<<<< Updated upstream
     if (!mountEl || !state.open) return;
     const snap = captureFocusSnapshot();
+=======
+    if (!sheetEl || !state.open) return;
+    const snap = captureFocusSnapshot();
+    const scrollTop = sheetEl.scrollTop;
+
+>>>>>>> Stashed changes
     let html = '';
     if (state.loading && !state.detail) {
       html = renderLoadingView();
@@ -650,6 +888,7 @@ window.ProjectPage = (() => {
       html = renderNotFoundView();
     }
 
+<<<<<<< Updated upstream
     mountEl.innerHTML = `<div class="pp-page">${html}${state.releaseOpen ? renderReleaseDialog() : ''}</div>`;
     restoreFocusSnapshot(snap);
   }
@@ -671,6 +910,23 @@ window.ProjectPage = (() => {
         </div>
       </header>
       <div class="pp-card pp-state-box" aria-busy="true">
+=======
+    sheetEl.innerHTML = `<div class="cs-inner">${html}</div>`;
+    sheetEl.scrollTop = scrollTop;
+    restoreFocusSnapshot(snap);
+  }
+
+  function renderLoadingView() {
+    return `<header class="cs-header" data-cs-section="header">
+        <div class="cs-header-top">
+          <div class="cs-title-block">
+            <h2 class="cs-title" id="csTitle">${esc(state.fallbackProjectName || 'Loading project…')}</h2>
+          </div>
+          <button type="button" class="cs-icon-btn cs-close-btn" data-cs="close" aria-label="Close project sheet">${ICONS.close}</button>
+        </div>
+      </header>
+      <div class="cs-state-box" aria-busy="true">
+>>>>>>> Stashed changes
         <div class="cs-skel is-lg"></div>
         <div class="cs-skel"></div>
         <div class="cs-skel"></div>
@@ -678,6 +934,7 @@ window.ProjectPage = (() => {
   }
 
   function renderNotFoundView() {
+<<<<<<< Updated upstream
     const heading = state.fallbackProjectName || 'Project not found';
     return `<header class="pp-topbar">
         ${renderTopNavRow()}
@@ -692,11 +949,30 @@ window.ProjectPage = (() => {
             ? '<button type="button" class="btn small is-primary" data-cs="open-fallback">Open in Live</button>'
             : ''}
           <button type="button" class="btn small" data-pp="back" data-cs="close">Back to ${esc(backLabel())}</button>
+=======
+    const heading = state.fallbackProjectName || 'Project not on board';
+    return `<header class="cs-header" data-cs-section="header">
+        <div class="cs-header-top">
+          <div class="cs-title-block">
+            <h2 class="cs-title" id="csTitle">${esc(heading)}</h2>
+          </div>
+          <button type="button" class="cs-icon-btn cs-close-btn" data-cs="close" aria-label="Close project sheet">${ICONS.close}</button>
+        </div>
+      </header>
+      <div class="cs-state-box">
+        <p>This project isn't on the board yet.</p>
+        <div class="cs-header-actions">
+          ${state.fallbackProjectName
+            ? '<button type="button" class="btn small is-primary" data-cs="open-fallback">Open in Live</button>'
+            : ''}
+          <button type="button" class="btn small" data-cs="close">Close</button>
+>>>>>>> Stashed changes
         </div>
       </div>`;
   }
 
   function renderErrorView() {
+<<<<<<< Updated upstream
     return `<header class="pp-topbar">
         ${renderTopNavRow()}
         <div class="pp-title-block">
@@ -708,6 +984,21 @@ window.ProjectPage = (() => {
         <div class="pp-action-row">
           <button type="button" class="btn small is-primary" data-cs="retry">Retry</button>
           <button type="button" class="btn small" data-pp="back" data-cs="close">Back to ${esc(backLabel())}</button>
+=======
+    return `<header class="cs-header" data-cs-section="header">
+        <div class="cs-header-top">
+          <div class="cs-title-block">
+            <h2 class="cs-title" id="csTitle">Project</h2>
+          </div>
+          <button type="button" class="cs-icon-btn cs-close-btn" data-cs="close" aria-label="Close project sheet">${ICONS.close}</button>
+        </div>
+      </header>
+      <div class="cs-state-box">
+        <p>${esc(state.error)}</p>
+        <div class="cs-header-actions">
+          <button type="button" class="btn small is-primary" data-cs="retry">Retry</button>
+          <button type="button" class="btn small" data-cs="close">Close</button>
+>>>>>>> Stashed changes
         </div>
       </div>`;
   }
@@ -715,6 +1006,7 @@ window.ProjectPage = (() => {
   function renderProjectView(detail) {
     const p = detail.project;
     const todos = Array.isArray(detail.todos) ? detail.todos : [];
+<<<<<<< Updated upstream
     const flags = projectFlags(p);
 
     return [
@@ -730,10 +1022,20 @@ window.ProjectPage = (() => {
           ${renderDueCard(p)}
         </div>
       </div>`,
+=======
+    const { isHeld, isDone } = projectFlags(p);
+
+    return [
+      renderHeaderSection(p, { isHeld, isDone }),
+      renderStatusSection(p, { isHeld, isDone }),
+      renderTasksSection(p, todos),
+      renderDueSection(p),
+>>>>>>> Stashed changes
       renderDisclosuresSection(p),
     ].join('');
   }
 
+<<<<<<< Updated upstream
   // 1. Top Bar
   function renderTopBar(p, flags) {
     const { isHeld, isReleased, isSetAside, isDone, isPlannedNoFiles, isPinned } = flags;
@@ -748,6 +1050,12 @@ window.ProjectPage = (() => {
     if (isReleased) pills.push('<span class="pp-status-pill is-released">Released</span>');
     else if (isSetAside) pills.push('<span class="pp-status-pill is-paused">Set aside</span>');
 
+=======
+  // 1. Header
+  function renderHeaderSection(p, { isHeld, isDone }) {
+    const detected = stageLabel(p.inferred_stage || p.stage);
+
+>>>>>>> Stashed changes
     let titleHtml;
     if (state.renaming) {
       titleHtml = `<form class="cs-rename-form" data-cs-form="rename" autocomplete="off">
@@ -756,11 +1064,19 @@ window.ProjectPage = (() => {
           <button type="submit" class="btn small is-primary">Save</button>
           <button type="button" class="btn small subtle" data-cs="rename-cancel">Cancel</button>
         </div>
+<<<<<<< Updated upstream
         <p class="cs-hint">Press Enter to save, or clear to reset to the Live set name.</p>
       </form>`;
     } else {
       titleHtml = `<div class="cs-title-row">
           <h2 class="pp-title" id="csTitle" title="${esc(p.full_title || p.title)}">
+=======
+        <p class="cs-hint">Press Enter to save, or leave empty to reset to the Live set name.</p>
+      </form>`;
+    } else {
+      titleHtml = `<div class="cs-title-row">
+          <h2 class="cs-title" id="csTitle" title="${esc(p.full_title || p.title)}">
+>>>>>>> Stashed changes
             <button type="button" class="cs-title-trigger" data-cs="rename-start">${esc(p.title)}</button>
           </h2>
           <button type="button" class="cs-icon-btn" data-cs="rename-start" aria-label="Rename project" title="Rename">${ICONS.pencil}</button>
@@ -768,6 +1084,7 @@ window.ProjectPage = (() => {
         ${p.renamed ? `<p class="cs-subline">Live set: ${esc(p.full_title)}</p>` : ''}`;
     }
 
+<<<<<<< Updated upstream
     const actions = [];
     if (!isHeld && !isDone && p.forward && p.forward.label) {
       actions.push(`<button type="button" class="btn small is-primary" data-pp="forward">${esc(p.forward.label)}</button>`);
@@ -813,10 +1130,37 @@ window.ProjectPage = (() => {
           <div class="cs-header-meta">${metaParts.join('')}</div>
         </div>
         <div class="pp-action-row">${actions.join('')}</div>
+=======
+    let secondaryAction = '';
+    if (isHeld) {
+      secondaryAction = '<button type="button" class="btn small" data-cs="resume">Resume</button>';
+    } else if (isDone) {
+      secondaryAction = '<button type="button" class="btn small" data-cs="bring-back">Bring back</button>';
+    } else if (p.on_deck) {
+      secondaryAction = '<span class="cs-today-pill" data-cs-today>Today</span>';
+    } else {
+      secondaryAction = '<button type="button" class="btn small" data-cs="work-today">Work on today</button>';
+    }
+
+    return `<header class="cs-header" data-cs-section="header">
+      <div class="cs-header-top">
+        <div class="cs-title-block">
+          ${titleHtml}
+          <div class="cs-header-meta">
+            <span class="cs-stage-badge" data-cs-stage-badge>Detected: ${esc(detected)}</span>
+          </div>
+        </div>
+        <button type="button" class="cs-icon-btn cs-close-btn" data-cs="close" aria-label="Close project sheet">${ICONS.close}</button>
+      </div>
+      <div class="cs-header-actions">
+        <button type="button" class="btn small is-primary" data-cs="open-live">Open in Live</button>
+        ${secondaryAction}
+>>>>>>> Stashed changes
       </div>
     </header>`;
   }
 
+<<<<<<< Updated upstream
   function renderHoldPanel(p, { isHeld }) {
     if (state.holdFormOpen) {
       const minDate = daysFromToday(1);
@@ -833,10 +1177,39 @@ window.ProjectPage = (() => {
             </label>
             <label class="cs-field">
               <span>Return date (optional)</span>
+=======
+  // 2. Column / Status
+  function renderStatusSection(p, { isHeld, isDone }) {
+    const activeLane = (!isHeld && !isDone && !state.holdFormOpen) ? (p.in_lane || '') : '';
+    const holdActive = isHeld || state.holdFormOpen;
+    const doneActive = isDone && !state.holdFormOpen;
+
+    const laneButtons = LANES.map(([laneKey, laneLabel]) => {
+      const active = activeLane === laneKey;
+      return `<button type="button" class="cs-seg-btn${active ? ' is-active' : ''}" data-cs="lane" data-lane="${laneKey}" aria-pressed="${active}">${laneLabel}</button>`;
+    }).join('');
+
+    const holdBtn = `<button type="button" class="cs-seg-btn${holdActive ? ' is-active' : ''}" data-cs="hold-open" aria-pressed="${holdActive}">On hold</button>`;
+    const doneBtn = `<button type="button" class="cs-seg-btn${doneActive ? ' is-active' : ''}" data-cs="done" aria-pressed="${doneActive}">Done</button>`;
+
+    let panelHtml = '';
+    if (state.holdFormOpen) {
+      const minDate = daysFromToday(1);
+      panelHtml = `<div class="cs-status-panel">
+        <form class="cs-hold-form" data-cs-form="hold" autocomplete="off">
+          <div class="cs-hold-fields">
+            <label class="cs-field">
+              <span>Reason (optional)</span>
+              <input class="text-input" id="csHoldReason" type="text" maxlength="200" placeholder="Waiting on vocals, taking a break…" value="${esc(state.drafts.holdReason)}">
+            </label>
+            <label class="cs-field">
+              <span>Return date</span>
+>>>>>>> Stashed changes
               <input class="text-input cs-date-input" id="csHoldUntil" type="date" min="${esc(minDate)}" value="${esc(state.drafts.holdUntil)}">
             </label>
           </div>
           <div class="cs-header-actions">
+<<<<<<< Updated upstream
             <button type="submit" class="btn small is-primary">Pause project</button>
             <button type="button" class="btn small subtle" data-cs="hold-cancel">Cancel</button>
           </div>
@@ -986,6 +1359,56 @@ window.ProjectPage = (() => {
 
   // 5. Next step & Checklist Card
   function renderTasksCard(p, todos) {
+=======
+            <button type="submit" class="btn small is-primary">Put on hold</button>
+            <button type="button" class="btn small subtle" data-cs="hold-cancel">Cancel</button>
+          </div>
+        </form>
+      </div>`;
+    } else if (isHeld) {
+      const untilText = p.hold_until ? `Back on ${fmtShortDate(p.hold_until)}` : '';
+      const reasonText = p.hold_reason || '';
+      const meta = [reasonText, untilText].filter(Boolean).join(' · ') || 'Paused for now.';
+      panelHtml = `<div class="cs-status-panel">
+        <div class="cs-status-panel-row">
+          <div class="cs-status-panel-text">
+            <p class="cs-status-panel-title">On hold</p>
+            <p class="cs-status-panel-meta">${esc(meta)}</p>
+          </div>
+          <button type="button" class="btn small" data-cs="resume">Resume</button>
+        </div>
+      </div>`;
+    } else if (isDone) {
+      panelHtml = `<div class="cs-status-panel">
+        <div class="cs-status-panel-row">
+          <div class="cs-status-panel-text">
+            <p class="cs-status-panel-title">Done</p>
+            <p class="cs-status-panel-meta">Off the active board. All tracked time is kept.</p>
+          </div>
+          <button type="button" class="btn small" data-cs="bring-back">Bring back</button>
+        </div>
+      </div>`;
+    }
+
+    const removeLink = (!isHeld && !isDone && p.in_lane)
+      ? '<div class="cs-status-bar"><button type="button" class="cs-text-link" data-cs="remove-lane">Remove from board</button></div>'
+      : '';
+
+    return `<section class="cs-section" data-cs-section="status" aria-labelledby="csStatusH">
+      <div class="cs-section-head">
+        <h3 class="cs-label" id="csStatusH">Column</h3>
+      </div>
+      <div class="cs-segmented" role="group" aria-label="Column or status">
+        ${laneButtons}${holdBtn}${doneBtn}
+      </div>
+      ${removeLink}
+      ${panelHtml}
+    </section>`;
+  }
+
+  // 3. Next step & Checklist
+  function renderTasksSection(p, todos) {
+>>>>>>> Stashed changes
     const openTodos = todos.filter(t => !t.done);
     const doneTodos = todos.filter(t => t.done);
     const today = localIso(new Date());
@@ -1033,10 +1456,17 @@ window.ProjectPage = (() => {
         </details>`
       : '';
 
+<<<<<<< Updated upstream
     return `<section class="pp-card" data-cs-section="tasks" aria-labelledby="csNextH">
       <div class="cs-section-head">
         <h3 class="cs-label" id="csNextH">Next step</h3>
         <span class="cs-hint">Synced with top open checklist item · shown on card &amp; menu bar</span>
+=======
+    return `<section class="cs-section" data-cs-section="tasks" aria-labelledby="csNextH">
+      <div class="cs-section-head">
+        <h3 class="cs-label" id="csNextH">Next step</h3>
+        <span class="cs-hint">Shown on card &amp; menu bar</span>
+>>>>>>> Stashed changes
       </div>
       ${nextHtml}
       <div class="cs-checklist-head">
@@ -1053,6 +1483,7 @@ window.ProjectPage = (() => {
     </section>`;
   }
 
+<<<<<<< Updated upstream
   // 6. Project Notes Card
   function renderNotesCard(p) {
     const statusText = state.notesStatus === 'saving'
@@ -1103,11 +1534,32 @@ window.ProjectPage = (() => {
         <span class="${valueClass}" data-cs-due-display>${esc(dueDisplay)}</span>
         <div class="cs-due-chips">
           ${isSuggested ? '<button type="button" class="cs-chip-btn is-keep" data-pp="due-keep">Keep it</button>' : ''}
+=======
+  // 4. Due date
+  function renderDueSection(p) {
+    const hasDue = Boolean(p.due_value);
+    const dueDisplay = hasDue
+      ? (p.due && p.due !== 'No due date' ? p.due : fmtShortDate(p.due_value))
+      : 'No due date';
+
+    return `<section class="cs-section" data-cs-section="due" aria-labelledby="csDueH">
+      <div class="cs-section-head">
+        <h3 class="cs-label" id="csDueH">Due date</h3>
+        ${!hasDue && p.due_hint ? `<span class="cs-hint cs-mono">${esc(p.due_hint)}</span>` : ''}
+      </div>
+      <div class="cs-due-row">
+        <span class="cs-due-value${p.overdue ? ' is-overdue' : ''}${!hasDue ? ' is-empty' : ''}" data-cs-due-display>${esc(dueDisplay)}</span>
+        <div class="cs-due-chips">
+>>>>>>> Stashed changes
           <button type="button" class="cs-chip-btn" data-cs="due-preset" data-date="${esc(daysFromToday(1))}">Tomorrow</button>
           <button type="button" class="cs-chip-btn" data-cs="due-preset" data-date="${esc(daysFromToday(7))}">Next week</button>
           <span class="cs-due-picker-wrap">
             <button type="button" class="cs-chip-btn" data-cs="due-pick">Pick date</button>
+<<<<<<< Updated upstream
             <input class="cs-due-date-input" id="csDueInput" type="date" value="${esc(p.due_value || '')}" aria-label="Pick target date">
+=======
+            <input class="cs-due-date-input" id="csDueInput" type="date" value="${esc(p.due_value || '')}" aria-label="Pick due date">
+>>>>>>> Stashed changes
           </span>
           ${hasDue ? '<button type="button" class="cs-chip-btn" data-cs="due-clear">Clear</button>' : ''}
         </div>
@@ -1115,10 +1567,18 @@ window.ProjectPage = (() => {
     </section>`;
   }
 
+<<<<<<< Updated upstream
   // 8. Collapsed Disclosures
   function renderDisclosuresSection(p) {
     const files = Array.isArray(p.files) ? p.files : [];
 
+=======
+  // 5. Collapsed Disclosures
+  function renderDisclosuresSection(p) {
+    const files = Array.isArray(p.files) ? p.files : [];
+
+    // Ableton files (n)
+>>>>>>> Stashed changes
     const filesRows = files.length
       ? `<ul class="cs-files-list">${files.map(f => `<li class="cs-file-row">
           <div class="cs-file-main">
@@ -1133,7 +1593,11 @@ window.ProjectPage = (() => {
               : ''}
           </div>
         </li>`).join('')}</ul>`
+<<<<<<< Updated upstream
       : '<p class="cs-hint">No Live sets linked yet.</p>';
+=======
+      : '<p class="cs-hint">No Ableton files recorded yet.</p>';
+>>>>>>> Stashed changes
 
     let mergeBox = '';
     if (state.mergeOpen) {
@@ -1146,6 +1610,7 @@ window.ProjectPage = (() => {
 
       let listHtml = '';
       if (state.mergeLoading) {
+<<<<<<< Updated upstream
         listHtml = '<p class="cs-hint">Loading Live sets…</p>';
       } else if (state.mergeError) {
         listHtml = `<p class="cs-hint">${esc(state.mergeError)}</p>`;
@@ -1153,6 +1618,15 @@ window.ProjectPage = (() => {
         listHtml = '<p class="cs-hint">No matching Live sets to link.</p>';
       } else {
         listHtml = `<ul class="cs-merge-list" id="csMergeList" role="listbox" aria-label="Live sets to link">
+=======
+        listHtml = '<p class="cs-hint">Loading projects…</p>';
+      } else if (state.mergeError) {
+        listHtml = `<p class="cs-hint">${esc(state.mergeError)}</p>`;
+      } else if (!candidates.length) {
+        listHtml = '<p class="cs-hint">No matching projects to add.</p>';
+      } else {
+        listHtml = `<ul class="cs-merge-list" id="csMergeList" role="listbox" aria-label="Projects to add to this card">
+>>>>>>> Stashed changes
           ${candidates.slice(0, 50).map(other => `<li>
             <button type="button" class="cs-merge-item" role="option" data-cs="merge-pick" data-source-key="${esc(other.key)}" data-source-title="${esc(other.title || other.full_title || other.key)}">
               <span class="cs-merge-item-title">${esc(other.title || other.full_title)}</span>
@@ -1164,6 +1638,7 @@ window.ProjectPage = (() => {
 
       mergeBox = `<div class="cs-merge-box" id="csMergePicker">
         <div class="cs-merge-head">
+<<<<<<< Updated upstream
           <span class="cs-label">Link a Live set to this project</span>
           <button type="button" class="cs-icon-btn" data-cs="merge-close" aria-label="Close Live set picker">${ICONS.close}</button>
         </div>
@@ -1181,16 +1656,41 @@ window.ProjectPage = (() => {
     const sessionCountSum = loadedCounts.reduce((a, b) => a + b, 0);
     const sessionSummaryText = allReportsLoaded
       ? `${sessionCountSum} session${sessionCountSum === 1 ? '' : 's'}`
+=======
+          <span class="cs-label">Combine another project into this card</span>
+          <button type="button" class="cs-icon-btn" data-cs="merge-close" aria-label="Close project picker">${ICONS.close}</button>
+        </div>
+        <input class="text-input" id="csMergeSearch" type="search" placeholder="Search projects…" aria-label="Search projects to combine" value="${esc(state.mergeQuery)}" autocomplete="off">
+        ${listHtml}
+      </div>`;
+    } else {
+      mergeBox = '<div><button type="button" class="btn small" data-cs="merge-open">+ Add another project to this card</button></div>';
+    }
+
+    // Time & sessions
+    const totalSeconds = Number(p.seconds || 0);
+    const loadedCounts = files.map(f => state.reports[f.name]?.data?.session_count).filter(n => typeof n === 'number');
+    const allReportsLoaded = files.length > 0 && loadedCounts.length === files.length;
+    const sessionSummaryText = allReportsLoaded
+      ? `${loadedCounts.reduce((a, b) => a + b, 0)} session${loadedCounts.reduce((a, b) => a + b, 0) === 1 ? '' : 's'}`
+>>>>>>> Stashed changes
       : '';
 
     const reportsHtml = files.length
       ? files.map(f => renderFileReportBlock(f)).join('')
       : '<p class="cs-hint">No recorded sessions yet.</p>';
 
+<<<<<<< Updated upstream
     return `<section class="pp-disclosures" data-cs-section="disclosures">
       <details class="cs-disclosure" data-cs-files ${state.filesOpen ? 'open' : ''}>
         <summary>
           <span class="cs-summary-left">${ICONS.chevron}<span>Live sets (${files.length})</span></span>
+=======
+    return `<section class="cs-disclosures" data-cs-section="disclosures">
+      <details class="cs-disclosure" data-cs-files ${state.filesOpen ? 'open' : ''}>
+        <summary>
+          <span class="cs-summary-left">${ICONS.chevron}<span>Ableton files (${files.length})</span></span>
+>>>>>>> Stashed changes
           <span class="cs-summary-meta">${files.length}</span>
         </summary>
         <div class="cs-disclosure-body">
@@ -1263,6 +1763,7 @@ window.ProjectPage = (() => {
     </div>`;
   }
 
+<<<<<<< Updated upstream
   // 9. Release Dialog
   function renderReleaseDialog() {
     const p = state.detail?.project;
@@ -1298,6 +1799,8 @@ window.ProjectPage = (() => {
     </div>`;
   }
 
+=======
+>>>>>>> Stashed changes
   // ---- Mutation actions ----------------------------------------------------
 
   async function runPlannerAction(payload, { silentError = false } = {}) {
@@ -1310,7 +1813,10 @@ window.ProjectPage = (() => {
           people: data.people,
           contacts_all: data.contacts_all,
         };
+<<<<<<< Updated upstream
         syncNotesDraftFromDetail(data.project);
+=======
+>>>>>>> Stashed changes
       }
       emitBoardChanged();
       return data;
@@ -1320,6 +1826,7 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function moveToColumn(column) {
     const p = state.detail?.project;
     if (!p || state.busy) return;
@@ -1348,6 +1855,29 @@ window.ProjectPage = (() => {
           notify(`Moved to ${label}`);
         }
       }
+=======
+  async function placeInLane(lane) {
+    const p = state.detail?.project;
+    if (!p || state.busy) return;
+    state.busy = true;
+    try {
+      const { isHeld, isDone, nonReleasedStage } = projectFlags(p);
+      if (p.status === 'on_hold' || isHeld) {
+        await apiPost('/api/planner', { action: 'resume', key: p.key });
+      }
+      if (isDone) {
+        if (p.list_override === 'archive') {
+          await apiPost('/api/planner', { action: 'list', key: p.key, value: '' });
+        }
+        if (p.stage === 'released') {
+          await apiPost('/api/planner', { action: 'stage', key: p.key, stage: nonReleasedStage });
+        }
+      }
+      await apiPost('/api/lanes', { action: 'place', key: p.key, lane });
+      state.holdFormOpen = false;
+      await refreshProject({ quiet: true });
+      emitBoardChanged();
+>>>>>>> Stashed changes
     } catch (error) {
       notify(error.message);
     } finally {
@@ -1356,6 +1886,7 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function advanceForward() {
     const p = state.detail?.project;
     if (!p || state.busy) return;
@@ -1370,6 +1901,73 @@ window.ProjectPage = (() => {
         const label = COLUMN_LABELS[res.project.column] || res.project.column;
         notify(`Moved to ${label}`);
       }
+=======
+  async function removeFromBoard() {
+    const p = state.detail?.project;
+    if (!p || !p.in_lane || state.busy) return;
+    const prevLane = p.in_lane;
+    const wasToday = Boolean(p.on_deck);
+    state.busy = true;
+    try {
+      await apiPost('/api/lanes', { action: 'place', key: p.key, lane: null });
+      await refreshProject({ quiet: true });
+      emitBoardChanged();
+      notify('Removed from board', {
+        label: 'Undo',
+        onClick: async () => {
+          await apiPost('/api/lanes', { action: 'place', key: p.key, lane: prevLane }).catch(e => notify(e.message));
+          if (wasToday) {
+            await apiPost('/api/on-deck', { action: 'pick', key: p.key }).catch(() => {});
+          }
+          if (state.open && state.key === p.key) await refreshProject({ quiet: true });
+          emitBoardChanged();
+        },
+      });
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function markDone() {
+    const p = state.detail?.project;
+    if (!p || state.busy || higherModalOpen()) return;
+    const { isDone, nonReleasedStage } = projectFlags(p);
+    if (isDone) return;
+
+    const ok = await confirmAction({
+      title: `Mark ${esc(p.title)} as done?`,
+      body: '<p>It will leave the active board. All tracked time and history are kept.</p>',
+      confirmLabel: 'Mark done',
+    });
+    if (!ok || !state.open || state.key !== p.key) return;
+
+    const prevStage = p.stage && p.stage !== 'released' ? p.stage : nonReleasedStage;
+    const prevLane = p.in_lane || '';
+    state.busy = true;
+    try {
+      const res = await runPlannerAction({ action: 'stage', key: p.key, stage: 'released' });
+      if (!res) return;
+      state.holdFormOpen = false;
+      render();
+      notify(`Marked ${p.title} as done`, {
+        label: 'Undo',
+        onClick: async () => {
+          try {
+            await apiPost('/api/planner', { action: 'stage', key: p.key, stage: prevStage });
+            if (prevLane) {
+              await apiPost('/api/lanes', { action: 'place', key: p.key, lane: prevLane });
+            }
+            if (state.open && state.key === p.key) await refreshProject({ quiet: true });
+            emitBoardChanged();
+          } catch (err) {
+            notify(err.message);
+          }
+        },
+      });
+>>>>>>> Stashed changes
     } finally {
       state.busy = false;
       render();
@@ -1379,15 +1977,29 @@ window.ProjectPage = (() => {
   async function bringBack() {
     const p = state.detail?.project;
     if (!p || state.busy) return;
+<<<<<<< Updated upstream
+=======
+    const { nonReleasedStage } = projectFlags(p);
+>>>>>>> Stashed changes
     state.busy = true;
     try {
       if (p.list_override === 'archive') {
         await apiPost('/api/planner', { action: 'list', key: p.key, value: '' });
       }
+<<<<<<< Updated upstream
       const res = await runPlannerAction({ action: 'move', key: p.key, column: 'produce' });
       if (res) {
         notify(`Brought ${p.title} back to Produce`);
       }
+=======
+      if (p.stage === 'released') {
+        await apiPost('/api/planner', { action: 'stage', key: p.key, stage: nonReleasedStage });
+      }
+      await apiPost('/api/lanes', { action: 'place', key: p.key, lane: 'produce' });
+      await refreshProject({ quiet: true });
+      emitBoardChanged();
+      notify(`Brought ${p.title} back to Produce`);
+>>>>>>> Stashed changes
     } catch (error) {
       notify(error.message);
     } finally {
@@ -1404,6 +2016,10 @@ window.ProjectPage = (() => {
       const res = await runPlannerAction({ action: 'resume', key: p.key });
       if (res) {
         state.holdFormOpen = false;
+<<<<<<< Updated upstream
+=======
+        render();
+>>>>>>> Stashed changes
         notify(`Resumed ${p.title}`);
       }
     } finally {
@@ -1412,16 +2028,26 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function pinForToday() {
     const p = state.detail?.project;
     if (!p || state.busy) return;
     const wasIdea = p.column === 'idea';
+=======
+  async function workOnToday() {
+    const p = state.detail?.project;
+    if (!p || state.busy) return;
+>>>>>>> Stashed changes
     state.busy = true;
     try {
       await apiPost('/api/on-deck', { action: 'pick', key: p.key });
       await refreshProject({ quiet: true });
       emitBoardChanged();
+<<<<<<< Updated upstream
       notify(wasIdea ? 'Pinned for today — moved to Produce' : 'Pinned for today');
+=======
+      notify(`${p.title} set for today`);
+>>>>>>> Stashed changes
     } catch (error) {
       notify(error.message);
     } finally {
@@ -1430,6 +2056,7 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function unpinFromToday() {
     const p = state.detail?.project;
     if (!p || state.busy) return;
@@ -1443,6 +2070,8 @@ window.ProjectPage = (() => {
     }
   }
 
+=======
+>>>>>>> Stashed changes
   async function openInLive(payload, label) {
     try {
       await apiPost('/api/open-project', payload);
@@ -1546,16 +2175,24 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function setDue(dateStr, { kept = false } = {}) {
+=======
+  async function setDue(dateStr) {
+>>>>>>> Stashed changes
     const p = state.detail?.project;
     if (!p || state.busy) return;
     state.busy = true;
     try {
       const res = await runPlannerAction({ action: 'due', key: p.key, date: dateStr || '' });
       if (res) {
+<<<<<<< Updated upstream
         if (!dateStr) notify('Target date cleared');
         else if (kept) notify(`Kept target date: ${fmtShortDate(dateStr)}`);
         else notify(`Target date: ${fmtShortDate(dateStr)}`);
+=======
+        notify(dateStr ? `Due ${fmtShortDate(dateStr)}` : 'Due date cleared');
+>>>>>>> Stashed changes
       }
     } finally {
       state.busy = false;
@@ -1563,6 +2200,7 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function linkProjectByKey(sourceKey, sourceTitle) {
     const p = state.detail?.project;
     if (!p || !sourceKey || state.busy) return;
@@ -1580,6 +2218,8 @@ window.ProjectPage = (() => {
     }
   }
 
+=======
+>>>>>>> Stashed changes
   function openSessionNotes(fileName, sessionIndex) {
     const rec = state.reports[fileName];
     const report = rec?.data;
@@ -1626,6 +2266,7 @@ window.ProjectPage = (() => {
 
   // ---- Event handlers ------------------------------------------------------
 
+<<<<<<< Updated upstream
   async function onPageClick(event) {
     const backdropHit = event.target.closest('[data-pp="release-backdrop"]');
     if (backdropHit && event.target === backdropHit) {
@@ -1670,6 +2311,13 @@ window.ProjectPage = (() => {
       }
     }
 
+=======
+  function onBackdropClick(event) {
+    if (event.target === backdropEl) close();
+  }
+
+  async function onSheetClick(event) {
+>>>>>>> Stashed changes
     const btn = event.target.closest('[data-cs]');
     if (!btn) return;
     const action = btn.dataset.cs;
@@ -1700,12 +2348,23 @@ window.ProjectPage = (() => {
         }
         break;
 
+<<<<<<< Updated upstream
+=======
+      case 'work-today':
+        await workOnToday();
+        break;
+
+>>>>>>> Stashed changes
       case 'rename-start':
         if (!p) break;
         state.renaming = true;
         render();
         {
+<<<<<<< Updated upstream
           const input = mountEl.querySelector('#csRenameInput');
+=======
+          const input = sheetEl.querySelector('#csRenameInput');
+>>>>>>> Stashed changes
           input?.focus();
           input?.select();
         }
@@ -1714,7 +2373,19 @@ window.ProjectPage = (() => {
       case 'rename-cancel':
         state.renaming = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="rename-start"]')?.focus();
+=======
+        sheetEl.querySelector('[data-cs="rename-start"]')?.focus();
+        break;
+
+      case 'lane':
+        await placeInLane(btn.dataset.lane);
+        break;
+
+      case 'remove-lane':
+        await removeFromBoard();
+>>>>>>> Stashed changes
         break;
 
       case 'hold-open':
@@ -1724,6 +2395,7 @@ window.ProjectPage = (() => {
           render();
           break;
         }
+<<<<<<< Updated upstream
         state.holdFormOpen = !state.holdFormOpen;
         if (state.holdFormOpen) {
           state.drafts.holdReason = p.hold_reason || '';
@@ -1731,18 +2403,36 @@ window.ProjectPage = (() => {
         }
         render();
         if (state.holdFormOpen) mountEl.querySelector('#csHoldReason')?.focus();
+=======
+        state.holdFormOpen = true;
+        state.drafts.holdReason = p.hold_reason || '';
+        state.drafts.holdUntil = p.hold_expired ? '' : (p.hold_until || '');
+        render();
+        sheetEl.querySelector('#csHoldReason')?.focus();
+>>>>>>> Stashed changes
         break;
 
       case 'hold-cancel':
         state.holdFormOpen = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="hold-open"]')?.focus();
+=======
+        sheetEl.querySelector('[data-cs="hold-open"]')?.focus();
+>>>>>>> Stashed changes
         break;
 
       case 'resume':
         await resumeFromHold();
         break;
 
+<<<<<<< Updated upstream
+=======
+      case 'done':
+        await markDone();
+        break;
+
+>>>>>>> Stashed changes
       case 'bring-back':
         await bringBack();
         break;
@@ -1752,7 +2442,11 @@ window.ProjectPage = (() => {
         state.editingNextStep = true;
         render();
         {
+<<<<<<< Updated upstream
           const input = mountEl.querySelector('#csNextStepInput');
+=======
+          const input = sheetEl.querySelector('#csNextStepInput');
+>>>>>>> Stashed changes
           input?.focus();
           input?.select();
         }
@@ -1761,7 +2455,11 @@ window.ProjectPage = (() => {
       case 'next-cancel':
         state.editingNextStep = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="next-edit"]')?.focus();
+=======
+        sheetEl.querySelector('[data-cs="next-edit"]')?.focus();
+>>>>>>> Stashed changes
         break;
 
       case 'next-done':
@@ -1794,7 +2492,11 @@ window.ProjectPage = (() => {
         break;
 
       case 'due-pick': {
+<<<<<<< Updated upstream
         const input = mountEl.querySelector('#csDueInput');
+=======
+        const input = sheetEl.querySelector('#csDueInput');
+>>>>>>> Stashed changes
         if (input) {
           input.focus();
           try { input.showPicker?.(); } catch { /* ignore unsupported showPicker */ }
@@ -1828,7 +2530,11 @@ window.ProjectPage = (() => {
           close();
         } else {
           render();
+<<<<<<< Updated upstream
           notify(`Removed ${fileName} from this project`);
+=======
+          notify(`Removed ${fileName} from this card`);
+>>>>>>> Stashed changes
         }
         break;
       }
@@ -1838,7 +2544,11 @@ window.ProjectPage = (() => {
         state.mergeQuery = '';
         if (state.mergeProjects) {
           render();
+<<<<<<< Updated upstream
           mountEl.querySelector('#csMergeSearch')?.focus();
+=======
+          sheetEl.querySelector('#csMergeSearch')?.focus();
+>>>>>>> Stashed changes
         } else {
           loadMergeProjects();
         }
@@ -1847,12 +2557,36 @@ window.ProjectPage = (() => {
       case 'merge-close':
         state.mergeOpen = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="merge-open"]')?.focus();
         break;
 
       case 'merge-pick':
         await linkProjectByKey(btn.dataset.sourceKey, btn.dataset.sourceTitle);
         break;
+=======
+        sheetEl.querySelector('[data-cs="merge-open"]')?.focus();
+        break;
+
+      case 'merge-pick': {
+        const sourceKey = btn.dataset.sourceKey;
+        const sourceTitle = btn.dataset.sourceTitle || sourceKey;
+        if (!p || !sourceKey || state.busy) break;
+        state.busy = true;
+        const res = await runPlannerAction({ action: 'merge', key: sourceKey, target_key: p.key });
+        state.busy = false;
+        if (res) {
+          state.mergeOpen = false;
+          state.mergeProjects = null;
+          state.reports = {};
+          render();
+          notify(`Added ${sourceTitle} to this card`);
+        } else {
+          render();
+        }
+        break;
+      }
+>>>>>>> Stashed changes
 
       case 'file-report': {
         const fileName = btn.dataset.fileName;
@@ -1883,13 +2617,21 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   async function onPageSubmit(event) {
+=======
+  async function onSheetSubmit(event) {
+>>>>>>> Stashed changes
     const form = event.target.closest('[data-cs-form]');
     if (!form) return;
     event.preventDefault();
     const kind = form.dataset.csForm;
     const p = state.detail?.project;
+<<<<<<< Updated upstream
     if (!p || state.busy || state.releaseSubmitting) return;
+=======
+    if (!p || state.busy) return;
+>>>>>>> Stashed changes
 
     if (kind === 'rename') {
       const input = form.querySelector('#csRenameInput');
@@ -1897,7 +2639,11 @@ window.ProjectPage = (() => {
       if (normalized === p.title) {
         state.renaming = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="rename-start"]')?.focus();
+=======
+        sheetEl.querySelector('[data-cs="rename-start"]')?.focus();
+>>>>>>> Stashed changes
         return;
       }
       state.busy = true;
@@ -1906,7 +2652,11 @@ window.ProjectPage = (() => {
       if (res) {
         state.renaming = false;
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('[data-cs="rename-start"]')?.focus();
+=======
+        sheetEl.querySelector('[data-cs="rename-start"]')?.focus();
+>>>>>>> Stashed changes
         notify(res.project?.renamed ? `Renamed to ${res.project.title}` : 'Reset to Live set name');
       } else {
         render();
@@ -1914,8 +2664,13 @@ window.ProjectPage = (() => {
     } else if (kind === 'hold') {
       const reason = form.querySelector('#csHoldReason')?.value.trim() || '';
       const until = form.querySelector('#csHoldUntil')?.value || '';
+<<<<<<< Updated upstream
       const prevCol = p.column && p.column !== 'released' ? p.column : 'produce';
       const wasToday = Boolean(p.on_deck || p.pinned);
+=======
+      const prevLane = p.in_lane || '';
+      const wasToday = Boolean(p.on_deck);
+>>>>>>> Stashed changes
       state.busy = true;
       const res = await runPlannerAction({ action: 'hold_card', key: p.key, reason, until });
       state.busy = false;
@@ -1924,13 +2679,22 @@ window.ProjectPage = (() => {
         state.drafts.holdReason = '';
         state.drafts.holdUntil = '';
         render();
+<<<<<<< Updated upstream
         notify(`Paused ${p.title}`, {
+=======
+        notify(`Put ${p.title} on hold`, {
+>>>>>>> Stashed changes
           label: 'Undo',
           onClick: async () => {
             try {
               await apiPost('/api/planner', { action: 'resume', key: p.key });
+<<<<<<< Updated upstream
               if (prevCol && prevCol !== 'idea') {
                 await apiPost('/api/planner', { action: 'move', key: p.key, column: prevCol });
+=======
+              if (prevLane) {
+                await apiPost('/api/lanes', { action: 'place', key: p.key, lane: prevLane });
+>>>>>>> Stashed changes
               }
               if (wasToday) {
                 await apiPost('/api/on-deck', { action: 'pick', key: p.key }).catch(() => {});
@@ -1964,6 +2728,7 @@ window.ProjectPage = (() => {
         state.drafts.todoText = '';
         state.drafts.todoDate = '';
         render();
+<<<<<<< Updated upstream
         mountEl.querySelector('#csTodoText')?.focus();
       } else {
         render();
@@ -2026,6 +2791,16 @@ window.ProjectPage = (() => {
   }
 
   async function onPageChange(event) {
+=======
+        sheetEl.querySelector('#csTodoText')?.focus();
+      } else {
+        render();
+      }
+    }
+  }
+
+  async function onSheetChange(event) {
+>>>>>>> Stashed changes
     const t = event.target;
     const p = state.detail?.project;
     if (!p) return;
@@ -2056,12 +2831,17 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   function onPageInput(event) {
+=======
+  function onSheetInput(event) {
+>>>>>>> Stashed changes
     const t = event.target;
     if (t.id === 'csTodoText') state.drafts.todoText = t.value;
     else if (t.id === 'csTodoDate') state.drafts.todoDate = t.value;
     else if (t.id === 'csHoldReason') state.drafts.holdReason = t.value;
     else if (t.id === 'csHoldUntil') state.drafts.holdUntil = t.value;
+<<<<<<< Updated upstream
     else if (t.id === 'ppReleaseDate') state.drafts.releaseDate = t.value;
     else if (t.id === 'ppReleaseNote') state.drafts.releaseNote = t.value;
     else if (t.id === 'ppReleaseLink') state.drafts.releaseLink = t.value;
@@ -2070,11 +2850,15 @@ window.ProjectPage = (() => {
       state.notesDirty = true;
       scheduleNotesSave();
     } else if (t.id === 'csMergeSearch') {
+=======
+    else if (t.id === 'csMergeSearch') {
+>>>>>>> Stashed changes
       state.mergeQuery = t.value;
       render();
     }
   }
 
+<<<<<<< Updated upstream
   function onPageFocusOut(event) {
     if (event.target?.id === 'ppNotesInput') {
       flushPendingNotes();
@@ -2082,6 +2866,9 @@ window.ProjectPage = (() => {
   }
 
   function onPageToggle(event) {
+=======
+  function onSheetToggle(event) {
+>>>>>>> Stashed changes
     const details = event.target;
     if (!(details instanceof HTMLDetailsElement)) return;
     if (details.matches('[data-cs-done-details]')) {
@@ -2094,6 +2881,7 @@ window.ProjectPage = (() => {
     }
   }
 
+<<<<<<< Updated upstream
   function onPageKeydown(event) {
     if (event.key !== 'Escape' || higherModalOpen()) return;
     if (state.releaseOpen) {
@@ -2101,33 +2889,55 @@ window.ProjectPage = (() => {
       event.stopPropagation();
       closeReleaseDialog();
     } else if (state.renaming) {
+=======
+  function onSheetKeydown(event) {
+    if (event.key !== 'Escape' || higherModalOpen()) return;
+    if (state.renaming) {
+>>>>>>> Stashed changes
       event.preventDefault();
       event.stopPropagation();
       state.renaming = false;
       render();
+<<<<<<< Updated upstream
       mountEl.querySelector('[data-cs="rename-start"]')?.focus();
+=======
+      sheetEl.querySelector('[data-cs="rename-start"]')?.focus();
+>>>>>>> Stashed changes
     } else if (state.mergeOpen) {
       event.preventDefault();
       event.stopPropagation();
       state.mergeOpen = false;
       render();
+<<<<<<< Updated upstream
       mountEl.querySelector('[data-cs="merge-open"]')?.focus();
+=======
+      sheetEl.querySelector('[data-cs="merge-open"]')?.focus();
+>>>>>>> Stashed changes
     } else if (state.editingNextStep) {
       event.preventDefault();
       event.stopPropagation();
       state.editingNextStep = false;
       render();
+<<<<<<< Updated upstream
       mountEl.querySelector('[data-cs="next-edit"]')?.focus();
+=======
+      sheetEl.querySelector('[data-cs="next-edit"]')?.focus();
+>>>>>>> Stashed changes
     } else if (state.holdFormOpen) {
       event.preventDefault();
       event.stopPropagation();
       state.holdFormOpen = false;
       render();
+<<<<<<< Updated upstream
       mountEl.querySelector('[data-cs="hold-open"]')?.focus();
+=======
+      sheetEl.querySelector('[data-cs="hold-open"]')?.focus();
+>>>>>>> Stashed changes
     }
   }
 
   function onDocumentKeydown(event) {
+<<<<<<< Updated upstream
     if (!isOpen() || higherModalOpen()) return;
     if (event.key !== 'Escape') return;
 
@@ -2165,3 +2975,45 @@ window.CardSheet = {
     window.ProjectPage.close();
   },
 };
+=======
+    if (!state.open || higherModalOpen()) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (state.renaming || state.mergeOpen || state.editingNextStep || state.holdFormOpen) {
+        onSheetKeydown(event);
+      } else {
+        close();
+      }
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      const items = focusableInsideSheet();
+      if (!items.length) {
+        event.preventDefault();
+        sheetEl?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!sheetEl?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && (active === first || active === sheetEl)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  return { open, close };
+})();
+>>>>>>> Stashed changes

@@ -801,6 +801,7 @@ class PlaceCardTests(SongTestCase):
             songs.place_card(self.db, "", "produce", now=NOW)
 
 
+<<<<<<< Updated upstream
 class ProjectsRedesignTests(SongTestCase):
     """Projects redesign backend model tests, written before implementation.
 
@@ -1109,5 +1110,7 @@ class ProjectsRedesignTests(SongTestCase):
         self.assertIsNone(songs.release_recap(self.db, self.load(now=NOW + 2)[t_k], now=NOW + 2))
 
 
+=======
+>>>>>>> Stashed changes
 if __name__ == "__main__":
     unittest.main()

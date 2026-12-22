@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 /* Full-width ProjectPage (Apple-calm, light + dark aware, zero horizontal overflow).
    Reuses dashboard.css custom properties; solid surfaces only. */
 
@@ -29,10 +30,66 @@
 }
 
 .pp-page :focus-visible {
+=======
+/* Project Card Sheet: Apple-calm 5-section slide-over dialog.
+   Reuses dashboard.css tokens exclusively; solid surfaces only. */
+
+html.cs-open {
+  overflow: hidden;
+}
+
+.cs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--modal-backdrop);
+  animation: cs-backdrop-in 180ms var(--ease-ui) both;
+}
+
+.cs-backdrop[hidden] {
+  display: none;
+}
+
+.cs-sheet {
+  --cs-shadow: -8px 0 32px rgba(20, 23, 28, 0.14);
+  position: relative;
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  background: var(--bg-elev);
+  color: var(--ink);
+  border-left: 1px solid var(--border-strong);
+  border-radius: 16px 0 0 16px;
+  box-shadow: var(--cs-shadow);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  animation: cs-sheet-in 180ms var(--ease-ui) both;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cs-sheet {
+    --cs-shadow: -12px 0 36px rgba(0, 0, 0, 0.42);
+  }
+}
+
+:root[data-theme="dark"] .cs-sheet {
+  --cs-shadow: -12px 0 36px rgba(0, 0, 0, 0.42);
+}
+
+.cs-sheet:focus {
+  outline: none;
+}
+
+.cs-sheet :focus-visible {
+>>>>>>> Stashed changes
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
+<<<<<<< Updated upstream
 .pp-card {
   display: grid;
   gap: 14px;
@@ -142,6 +199,52 @@
   flex: 1 1 300px;
   display: grid;
   gap: 8px;
+=======
+@keyframes cs-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cs-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cs-inner {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  min-width: 0;
+}
+
+/* ---- 1. Header ------------------------------------------------------------ */
+
+.cs-header {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cs-header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cs-title-block {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 6px;
+>>>>>>> Stashed changes
 }
 
 .cs-title-row {
@@ -151,12 +254,21 @@
   min-width: 0;
 }
 
+<<<<<<< Updated upstream
 .pp-title {
   margin: 0;
   font-size: clamp(22px, 2.4vw, 28px);
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.025em;
+=======
+.cs-title {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+>>>>>>> Stashed changes
   color: var(--ink);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -207,6 +319,17 @@
   cursor: not-allowed;
 }
 
+<<<<<<< Updated upstream
+=======
+.cs-close-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--ink-2);
+}
+
+>>>>>>> Stashed changes
 .cs-rename-form {
   display: grid;
   gap: 8px;
@@ -220,7 +343,11 @@
 }
 
 .cs-rename-row .text-input {
+<<<<<<< Updated upstream
   flex: 1 1 220px;
+=======
+  flex: 1 1 200px;
+>>>>>>> Stashed changes
   min-width: 0;
   font-size: 16px;
   font-weight: 600;
@@ -254,15 +381,19 @@
   font-weight: 500;
 }
 
+<<<<<<< Updated upstream
 .pp-meta-stat {
   font-size: 12px;
   color: var(--ink-3);
 }
 
+=======
+>>>>>>> Stashed changes
 .cs-today-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+<<<<<<< Updated upstream
   min-height: 24px;
   padding: 0 10px;
   border-radius: 999px;
@@ -270,6 +401,15 @@
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 12px;
+=======
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+>>>>>>> Stashed changes
   font-weight: 600;
 }
 
@@ -281,7 +421,10 @@
   background: currentColor;
 }
 
+<<<<<<< Updated upstream
 .pp-action-row,
+=======
+>>>>>>> Stashed changes
 .cs-header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -289,6 +432,7 @@
   gap: 8px;
 }
 
+<<<<<<< Updated upstream
 .pp-open-wrap {
   display: inline-flex;
   align-items: center;
@@ -304,6 +448,130 @@
 
 .pp-hold-card.is-paused {
   background: var(--surface);
+=======
+/* ---- Sections ------------------------------------------------------------- */
+
+.cs-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--row-border);
+  min-width: 0;
+}
+
+.cs-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cs-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.cs-muted {
+  color: var(--ink-3);
+}
+
+.cs-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 2. Segmented Column / Status ---------------------------------------- */
+
+.cs-segmented {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.cs-seg-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: calc(var(--radius-sm) - 3px);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 140ms var(--ease-ui), color 140ms var(--ease-ui), border-color 140ms var(--ease-ui);
+}
+
+.cs-seg-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.cs-seg-btn.is-active {
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-weight: 600;
+  border-color: var(--border);
+}
+
+.cs-seg-btn[data-cs="done"].is-active {
+  color: var(--live);
+}
+
+.cs-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cs-text-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: color 140ms var(--ease-ui);
+}
+
+.cs-text-link:hover {
+  color: var(--ink);
+}
+
+.cs-status-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+>>>>>>> Stashed changes
 }
 
 .cs-status-panel-row {
@@ -322,7 +590,11 @@
 
 .cs-status-panel-title {
   margin: 0;
+<<<<<<< Updated upstream
   font-size: 14px;
+=======
+  font-size: 13px;
+>>>>>>> Stashed changes
   font-weight: 600;
   color: var(--ink);
 }
@@ -336,19 +608,31 @@
 
 .cs-hold-form {
   display: grid;
+<<<<<<< Updated upstream
   gap: 12px;
+=======
+  gap: 10px;
+>>>>>>> Stashed changes
 }
 
 .cs-hold-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+<<<<<<< Updated upstream
   gap: 10px;
+=======
+  gap: 8px;
+>>>>>>> Stashed changes
   align-items: end;
 }
 
 .cs-field {
   display: grid;
+<<<<<<< Updated upstream
   gap: 5px;
+=======
+  gap: 4px;
+>>>>>>> Stashed changes
   min-width: 0;
   font-size: 12px;
   font-weight: 500;
@@ -362,6 +646,7 @@
   color: var(--ink);
 }
 
+<<<<<<< Updated upstream
 /* ---- 2. 5-Step Stage Progress Rail --------------------------------------- */
 
 .pp-rail-card {
@@ -682,6 +967,9 @@
 }
 
 /* ---- Next step & Checklist ----------------------------------------------- */
+=======
+/* ---- 3. Next step & Checklist -------------------------------------------- */
+>>>>>>> Stashed changes
 
 .cs-next-card {
   display: flex;
@@ -770,7 +1058,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+<<<<<<< Updated upstream
   margin-top: 2px;
+=======
+  margin-top: 4px;
+>>>>>>> Stashed changes
 }
 
 .cs-todo-list {
@@ -893,6 +1185,7 @@ details[open] > summary .cs-chevron {
   transform: rotate(90deg);
 }
 
+<<<<<<< Updated upstream
 /* ---- Project Notes ------------------------------------------------------- */
 
 .pp-notes-status {
@@ -918,6 +1211,9 @@ details[open] > summary .cs-chevron {
 }
 
 /* ---- Target Date --------------------------------------------------------- */
+=======
+/* ---- 4. Due date ---------------------------------------------------------- */
+>>>>>>> Stashed changes
 
 .cs-due-row {
   display: flex;
@@ -938,7 +1234,10 @@ details[open] > summary .cs-chevron {
   color: var(--danger);
 }
 
+<<<<<<< Updated upstream
 .cs-due-value.is-suggested,
+=======
+>>>>>>> Stashed changes
 .cs-due-value.is-empty {
   color: var(--ink-3);
   font-weight: 400;
@@ -972,6 +1271,7 @@ details[open] > summary .cs-chevron {
   color: var(--ink);
 }
 
+<<<<<<< Updated upstream
 .cs-chip-btn.is-keep {
   background: var(--accent-soft);
   border-color: var(--accent-line);
@@ -979,6 +1279,8 @@ details[open] > summary .cs-chevron {
   font-weight: 600;
 }
 
+=======
+>>>>>>> Stashed changes
 .cs-due-picker-wrap {
   display: inline-flex;
   align-items: center;
@@ -998,18 +1300,33 @@ details[open] > summary .cs-chevron {
   font-variant-numeric: tabular-nums;
 }
 
+<<<<<<< Updated upstream
 /* ---- Disclosures --------------------------------------------------------- */
 
 .pp-disclosures {
   display: grid;
   gap: 12px;
+=======
+/* ---- 5. Disclosures ------------------------------------------------------- */
+
+.cs-disclosures {
+  display: grid;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--row-border);
+>>>>>>> Stashed changes
   min-width: 0;
 }
 
 .cs-disclosure {
   border: 1px solid var(--border);
+<<<<<<< Updated upstream
   border-radius: var(--radius);
   background: var(--bg-card);
+=======
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+>>>>>>> Stashed changes
   min-width: 0;
 }
 
@@ -1019,12 +1336,21 @@ details[open] > summary .cs-chevron {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+<<<<<<< Updated upstream
   padding: 14px 18px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
   border-radius: var(--radius);
+=======
+  padding: 12px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+>>>>>>> Stashed changes
   transition: background-color 140ms var(--ease-ui);
 }
 
@@ -1055,7 +1381,11 @@ details[open] > summary .cs-chevron {
 .cs-disclosure-body {
   display: grid;
   gap: 12px;
+<<<<<<< Updated upstream
   padding: 0 18px 18px;
+=======
+  padding: 0 14px 14px;
+>>>>>>> Stashed changes
   border-top: 1px solid var(--row-border);
   min-width: 0;
 }
@@ -1104,7 +1434,11 @@ details[open] > summary .cs-chevron {
   padding: 1px 6px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
+<<<<<<< Updated upstream
   background: var(--surface);
+=======
+  background: var(--bg-elev);
+>>>>>>> Stashed changes
   color: var(--ink-3);
   font-size: 11px;
   font-weight: 500;
@@ -1121,10 +1455,17 @@ details[open] > summary .cs-chevron {
 .cs-merge-box {
   display: grid;
   gap: 8px;
+<<<<<<< Updated upstream
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+=======
+  padding: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+>>>>>>> Stashed changes
 }
 
 .cs-merge-head {
@@ -1138,7 +1479,11 @@ details[open] > summary .cs-chevron {
   list-style: none;
   margin: 0;
   padding: 0;
+<<<<<<< Updated upstream
   max-height: 220px;
+=======
+  max-height: 210px;
+>>>>>>> Stashed changes
   overflow-y: auto;
   display: grid;
   gap: 2px;
@@ -1180,7 +1525,11 @@ details[open] > summary .cs-chevron {
   color: var(--ink-3);
 }
 
+<<<<<<< Updated upstream
 /* ---- Time & sessions ----------------------------------------------------- */
+=======
+/* ---- Time & sessions ------------------------------------------------------ */
+>>>>>>> Stashed changes
 
 .cs-sessions-summary {
   display: flex;
@@ -1188,15 +1537,24 @@ details[open] > summary .cs-chevron {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+<<<<<<< Updated upstream
   padding-top: 12px;
+=======
+  padding-top: 10px;
+>>>>>>> Stashed changes
   font-size: 13px;
   color: var(--ink-2);
 }
 
 .cs-report-file {
   border: 1px solid var(--border);
+<<<<<<< Updated upstream
   border-radius: var(--radius-sm);
   background: var(--surface);
+=======
+  border-radius: var(--radius-control);
+  background: var(--bg-elev);
+>>>>>>> Stashed changes
   overflow: hidden;
 }
 
@@ -1228,7 +1586,10 @@ details[open] > summary .cs-chevron {
   gap: 10px;
   padding: 10px 12px 12px;
   border-top: 1px solid var(--row-border);
+<<<<<<< Updated upstream
   background: var(--bg-card);
+=======
+>>>>>>> Stashed changes
 }
 
 .cs-report-toolbar {
@@ -1278,6 +1639,7 @@ details[open] > summary .cs-chevron {
   overflow-wrap: anywhere;
 }
 
+<<<<<<< Updated upstream
 /* ---- Release Dialog ------------------------------------------------------ */
 
 .pp-modal-backdrop {
@@ -1367,6 +1729,17 @@ details[open] > summary .cs-chevron {
 }
 
 .pp-state-box p {
+=======
+/* ---- Empty / 404 / Loading states ---------------------------------------- */
+
+.cs-state-box {
+  display: grid;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.cs-state-box p {
+>>>>>>> Stashed changes
   margin: 0;
   font-size: 14px;
   line-height: 1.55;
@@ -1385,6 +1758,7 @@ details[open] > summary .cs-chevron {
   width: 55%;
 }
 
+<<<<<<< Updated upstream
 /* ---- Responsive ---------------------------------------------------------- */
 
 @media (max-width: 899px) {
@@ -1401,19 +1775,45 @@ details[open] > summary .cs-chevron {
   .pp-topbar,
   .pp-card {
     padding: 16px 18px;
+=======
+/* ---- Responsive (760px and below) ---------------------------------------- */
+
+@media (max-width: 760px) {
+  .cs-sheet {
+    width: 100vw;
+    border-left: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .cs-inner {
+    padding: 18px 16px 28px;
+    gap: 18px;
+  }
+
+  .cs-title {
+    font-size: 20px;
+>>>>>>> Stashed changes
   }
 
   .cs-hold-fields {
     grid-template-columns: 1fr;
   }
 
+<<<<<<< Updated upstream
   .pp-page input,
   .pp-page select,
   .pp-page textarea {
+=======
+  .cs-sheet input,
+  .cs-sheet select,
+  .cs-sheet textarea {
+>>>>>>> Stashed changes
     font-size: 16px;
   }
 }
 
+<<<<<<< Updated upstream
 @media (max-width: 540px) {
   .pp-rail-label {
     font-size: 12px;
@@ -1425,10 +1825,16 @@ details[open] > summary .cs-chevron {
 
   .pp-recap-metrics {
     grid-template-columns: 1fr;
+=======
+@media (max-width: 480px) {
+  .cs-segmented {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+>>>>>>> Stashed changes
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+<<<<<<< Updated upstream
   .pp-page,
   .pp-modal-backdrop,
   .pp-modal {
@@ -1438,6 +1844,21 @@ details[open] > summary .cs-chevron {
   .pp-page *,
   .pp-page *::before,
   .pp-page *::after {
+=======
+  .cs-backdrop,
+  .cs-sheet {
+    animation: cs-reduced-fade 120ms ease both;
+  }
+
+  @keyframes cs-reduced-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .cs-sheet *,
+  .cs-sheet *::before,
+  .cs-sheet *::after {
+>>>>>>> Stashed changes
     transition: none !important;
   }
 }

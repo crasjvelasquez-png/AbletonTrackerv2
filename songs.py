@@ -1157,6 +1157,7 @@ def assign_lane(db_path, key: str, lane: str | None, now: float | None = None) -
         _assign_lane_in(conn, key, target_lane, now)
 
 
+<<<<<<< Updated upstream
 def _place_in(conn: sqlite3.Connection, key: str, column: str, now: float) -> None:
     if column in LANE_KEYS:
         existing = conn.execute("SELECT lane FROM song_lanes WHERE song_key = ?", (key,)).fetchone()
@@ -1221,6 +1222,8 @@ def advance_card(db_path, key: str, now: float | None = None) -> dict:
     return _move_card_song(db_path, song, step["column"], now)
 
 
+=======
+>>>>>>> Stashed changes
 def place_card(db_path, key: str, lane: str | None, now: float | None = None) -> None:
     """Atomically place a card in a lane (or remove it) while keeping Today and now_lane synced."""
     now = time.time() if now is None else now
@@ -1230,7 +1233,21 @@ def place_card(db_path, key: str, lane: str | None, now: float | None = None) ->
     target_lane = None if (lane is None or (isinstance(lane, str) and lane.strip() == "")) else _validate_lane(lane)
     _find(load_songs(db_path, now=now), key)
     with _connect(db_path) as conn:
+<<<<<<< Updated upstream
         _place_in(conn, key, target_lane or "idea", now)
+=======
+        _assign_lane_in(conn, key, target_lane, now)
+        if target_lane is None:
+            conn.execute(
+                "UPDATE song_state SET on_deck = 0, on_deck_since = NULL, updated_at = ? "
+                "WHERE song_key = ? AND on_deck = 1",
+                (now, key),
+            )
+        else:
+            row = conn.execute("SELECT on_deck FROM song_state WHERE song_key = ?", (key,)).fetchone()
+            if row and row[0]:
+                _sync_lane_deck_for_on_deck(conn, key, now)
+>>>>>>> Stashed changes
 
 
 def set_lane_deck(db_path, key: str, now: float | None = None) -> None:

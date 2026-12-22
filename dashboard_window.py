@@ -447,8 +447,12 @@ def run_window() -> None:
             log("ERROR: pywebview is not installed. Run: python3 -m pip install --user pywebview")
             raise RuntimeError("pywebview is not installed") from exc
 
+<<<<<<< Updated upstream
         initial_route = consume_window_route() or "board"
         app_url = f"{DASHBOARD_URL}/#{initial_route}"
+=======
+        app_url = f"{DASHBOARD_URL}/#board"
+>>>>>>> Stashed changes
         log("Opening embedded Tracker window")
         configure_macos_app_icon()
         window = webview.create_window(

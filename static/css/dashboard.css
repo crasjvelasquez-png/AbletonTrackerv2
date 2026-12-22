@@ -244,9 +244,14 @@ button,summary,a,input,select,textarea {transition-property:color,background-col
 /* Primary button accent and clean view-mount containers */
 .btn.is-primary {background:var(--accent);border-color:var(--accent);color:var(--accent-contrast)}
 .btn.is-primary:hover:not(:disabled) {background:color-mix(in srgb,var(--accent) 86%,var(--ink));border-color:transparent;color:var(--accent-contrast)}
+<<<<<<< Updated upstream
 #appBoard,#appProject {min-width:0}
 #appBoard[hidden],#appProject[hidden],#appDashboard[hidden],#appSettings[hidden] {display:none}
 html.native-sidebar .page {padding-left:24px;padding-right:24px}
+=======
+#appBoard {min-width:0}
+#appBoard[hidden],#appDashboard[hidden],#appSettings[hidden] {display:none}
+>>>>>>> Stashed changes
 
 /* Browser-mode segmented header nav */
 .header-nav {display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:var(--radius-sm);background:var(--control-bg);border:1px solid var(--border)}

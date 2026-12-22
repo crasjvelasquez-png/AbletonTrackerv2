@@ -14,15 +14,23 @@ import objc
 
 # (view id, label, SF Symbol). Flat list, no section headings.
 ITEMS = [
+<<<<<<< Updated upstream
     ("board", "Projects", "rectangle.split.3x1"),
+=======
+    ("board", "Board", "rectangle.split.3x1"),
+>>>>>>> Stashed changes
     ("dashboard", "Activity", "chart.bar.xaxis"),
     ("settings", "Settings", "gearshape"),
 ]
 DEFAULT_VIEW = "board"
+<<<<<<< Updated upstream
 EXPANDED_WIDTH = 232
 COMPACT_WIDTH = 56
 AUTO_BREAKPOINT = 1100
 SIDEBAR_WIDTH = EXPANDED_WIDTH
+=======
+SIDEBAR_WIDTH = 232
+>>>>>>> Stashed changes
 MARGIN = 10            # gap between the glass panel and the window edges
 TOP_INSET = 52         # rows start below the traffic lights / toolbar
 ROW_HEIGHT = 40
