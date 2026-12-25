@@ -30,6 +30,36 @@ PILL_RADIUS = 11
 CORNER_RADIUS = 18
 ANIM_SECONDS = 0.16
 TOOLBAR_ID = "TrackerMainToolbar"
+THEME_BG = {
+    "dark": (0x20 / 255.0, 0x22 / 255.0, 0x25 / 255.0),
+    "light": (0xF3 / 255.0, 0xF4 / 255.0, 0xF6 / 255.0),
+}
+
+
+def _is_dark_appearance(appearance) -> bool:
+    if appearance is None:
+        return True
+    try:
+        match = appearance.bestMatchFromAppearancesWithNames_(
+            [AK.NSAppearanceNameDarkAqua, AK.NSAppearanceNameAqua]
+        )
+        return match == AK.NSAppearanceNameDarkAqua
+    except Exception:
+        return True
+
+
+def _clear_titlebar_background(window) -> None:
+    """Undo pywebview's opaque NSTitlebarContainerView background so full-size glass shows through."""
+    try:
+        content = window.contentView()
+        frame_view = content.superview() if content is not None else None
+        if frame_view is None:
+            return
+        for sub in frame_view.subviews():
+            if "TitlebarContainer" in type(sub).__name__ and hasattr(sub, "setBackgroundColor_"):
+                sub.setBackgroundColor_(AK.NSColor.clearColor())
+    except Exception:
+        pass
 
 
 class _Row:
@@ -308,7 +338,10 @@ class BorderView(AK.NSView):
         path = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
             FN.NSInsetRect(self.bounds(), 0.5, 0.5), CORNER_RADIUS - 0.5, CORNER_RADIUS - 0.5)
         path.setLineWidth_(1.0)
-        AK.NSColor.colorWithWhite_alpha_(1.0, 0.16).setStroke()
+        if _is_dark_appearance(self.effectiveAppearance()):
+            AK.NSColor.colorWithWhite_alpha_(1.0, 0.16).setStroke()
+        else:
+            AK.NSColor.colorWithWhite_alpha_(0.0, 0.10).setStroke()
         path.stroke()
 
 
@@ -407,6 +440,24 @@ class NativeSidebar:
         dx = self._sidebar_width(compact) + 2 * MARGIN
         return FN.NSMakeRect(dx, 0, max(bounds.size.width - dx, 0), bounds.size.height)
 
+    def _sync_frames(self, compact=None):
+        self.detail_view.setFrame_(self._detail_frame(compact))
+        self.glass.setFrame_(self._panel_frame(compact))
+        self.controller.outline.sizeLastColumnToFit()
+
+    def set_theme(self, theme: str | None = None):
+        """Sync native window appearance and backdrop color with the web theme."""
+        if theme not in THEME_BG:
+            theme = "dark" if _is_dark_appearance(self.window.effectiveAppearance()) else "light"
+        app_name = AK.NSAppearanceNameDarkAqua if theme == "dark" else AK.NSAppearanceNameAqua
+        appearance = AK.NSAppearance.appearanceNamed_(app_name)
+        if appearance is not None:
+            self.window.setAppearance_(appearance)
+        r, g, b = THEME_BG[theme]
+        self.window.setBackgroundColor_(AK.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0))
+        _clear_titlebar_background(self.window)
+        self.border.setNeedsDisplay_(True)
+
     def _handle_window_resize(self):
         win_w = self.window.frame().size.width
         below = win_w < AUTO_BREAKPOINT
@@ -416,13 +467,15 @@ class NativeSidebar:
             self._last_below_breakpoint = below
             self.set_collapsed(below, animate=True)
         else:
-            self.controller.outline.sizeLastColumnToFit()
+            self._sync_frames(self._collapsed)
 
     def install(self, initial=DEFAULT_VIEW, collapsed=None):
         frame = self.window.frame()
         self.window.setStyleMask_(self.window.styleMask() | AK.NSWindowStyleMaskFullSizeContentView)
         self.window.setTitlebarAppearsTransparent_(True)
         self.window.setTitleVisibility_(AK.NSWindowTitleHidden)
+        if hasattr(self.window, "setTitlebarSeparatorStyle_"):
+            self.window.setTitlebarSeparatorStyle_(AK.NSTitlebarSeparatorStyleNone)
         content = self.window.contentRectForFrameRect_(frame)
         self.container.setFrame_(FN.NSMakeRect(0, 0, content.size.width, content.size.height))
         self.container.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
@@ -434,16 +487,8 @@ class NativeSidebar:
         self._collapsed = bool(collapsed)
         self.controller.set_compact(self._collapsed)
 
-        # Detail view sits beside the sidebar so nothing is obscured behind the glass.
-        self.detail_view.setFrame_(self._detail_frame(self._collapsed))
-        self.detail_view.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
-        self.container.addSubview_(self.detail_view)
-
-        self.glass.setFrame_(self._panel_frame(self._collapsed))
-        self.glass.setAlphaValue_(1.0)
-        self.glass.setAutoresizingMask_(AK.NSViewHeightSizable | AK.NSViewMaxXMargin)
-        self.container.addSubview_positioned_relativeTo_(self.glass, AK.NSWindowAbove, self.detail_view)
-
+        # Install container and toolbar before sizing subviews so AppKit's
+        # contentView/toolbar relayout cannot shift glass or detail frames.
         self.window.setContentView_(self.container)
         self.window.setFrame_display_(frame, True)
 
@@ -457,9 +502,21 @@ class NativeSidebar:
         if hasattr(self.window, "setToolbarStyle_"):
             self.window.setToolbarStyle_(AK.NSWindowToolbarStyleUnified)
 
+        self.set_theme()
+
+        # Detail view sits beside the sidebar so nothing is obscured behind the glass.
+        self.detail_view.setFrame_(self._detail_frame(self._collapsed))
+        self.detail_view.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
+        self.container.addSubview_(self.detail_view)
+
+        self.glass.setFrame_(self._panel_frame(self._collapsed))
+        self.glass.setAlphaValue_(1.0)
+        self.glass.setAutoresizingMask_(AK.NSViewHeightSizable | AK.NSViewMaxXMargin)
+        self.container.addSubview_positioned_relativeTo_(self.glass, AK.NSWindowAbove, self.detail_view)
+
         self.controller.outline.reloadData()
         self.controller.select(initial)
-        self.controller.outline.sizeLastColumnToFit()
+        self._sync_frames(self._collapsed)
 
         if self._resize_observer is None:
             self._resize_observer = WindowResizeObserver.alloc().initWithOwner_(self)

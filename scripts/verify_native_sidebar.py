@@ -134,6 +134,23 @@ win2 = AK.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(FN.NSMak
 detail2 = AK.NSView.alloc().initWithFrame_(FN.NSMakeRect(0, 0, 600, 400))
 sb2 = ns.NativeSidebar(win2, detail2, lambda _: None); sb2.install(); pump(0.2)
 r["fresh_install_below_1100_compact"] = sb2.collapsed and abs(sb2.glass.frame().size.width - ns.COMPACT_WIDTH) < 1.0 and detail_matches(sb2, ns.COMPACT_WIDTH)
+r["glass_height_fits_container"] = abs(sb2.glass.frame().size.height - (sb2.container.bounds().size.height - 2 * ns.MARGIN)) < 1.0
+
+# Theme sync updates window background color and appearance (no white strip in dark mode)
+sb2.set_theme("dark"); pump(0.1)
+dark_bg = win2.backgroundColor().colorUsingColorSpace_(AK.NSColorSpace.sRGBColorSpace())
+r["dark_theme_backdrop_matches_app"] = (
+    abs(dark_bg.redComponent() - ns.THEME_BG["dark"][0]) < 0.02
+    and abs(dark_bg.greenComponent() - ns.THEME_BG["dark"][1]) < 0.02
+    and abs(dark_bg.blueComponent() - ns.THEME_BG["dark"][2]) < 0.02
+)
+sb2.set_theme("light"); pump(0.1)
+light_bg = win2.backgroundColor().colorUsingColorSpace_(AK.NSColorSpace.sRGBColorSpace())
+r["light_theme_backdrop_matches_app"] = (
+    abs(light_bg.redComponent() - ns.THEME_BG["light"][0]) < 0.02
+    and abs(light_bg.greenComponent() - ns.THEME_BG["light"][1]) < 0.02
+    and abs(light_bg.blueComponent() - ns.THEME_BG["light"][2]) < 0.02
+)
 
 checks = {k: v for k, v in r.items() if isinstance(v, bool)}
 r["passed"] = all(checks.values())

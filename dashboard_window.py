@@ -341,12 +341,17 @@ def install_native_sidebar(window) -> None:
                 def native_nav_sync(view_id):
                     AppHelper.callAfter(lambda: sidebar.select(view_id))
 
+                def native_theme_sync(theme):
+                    AppHelper.callAfter(lambda: sidebar.set_theme(theme))
+
                 def _web_setup():
-                    window.expose(native_nav_sync)
+                    window.expose(native_nav_sync, native_theme_sync)
                     window.evaluate_js(
                         "document.documentElement.classList.add('native-sidebar');"
                         "window.__nativeNavSync=v=>window.pywebview?.api?.native_nav_sync?.(v);"
+                        "window.__nativeThemeSync=t=>window.pywebview?.api?.native_theme_sync?.(t);"
                         "window.__nativeNavSync(activeView);"
+                        "window.__nativeThemeSync(activeTheme());"
                     )
 
                 threading.Thread(target=_web_setup, daemon=True).start()
@@ -457,6 +462,7 @@ def run_window() -> None:
             width=1280,
             height=860,
             min_size=(900, 650),
+            background_color="#202225",
         )
         window.events.shown += activate_current_app
 
