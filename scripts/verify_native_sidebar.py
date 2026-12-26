@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""E2E: real NSWindow + always-visible docked glass sidebar. Writes report.json + screenshots.
+"""E2E: real NSWindow + collapsible glass sidebar. Writes report.json + screenshots.
 
 Failure modes covered: rows missing or wrong labels or section headings present,
-selection not reaching the callback, sidebar hiding after a pick, programmatic
-select echoing back, detail view overlapping behind the sidebar instead of sitting
-beside it, toolbar toggle not flipping expanded (232px) <-> compact (56px),
-compact cells missing tooltips/accessibility labels or showing clipped text,
-window resize across 1100px not auto-switching or clobbering manual toggle within
-the same side of the breakpoint.
+selection not reaching the callback, sidebar hiding unexpectedly after a pick,
+programmatic select echoing back, detail view overlapping behind the sidebar
+when open or not filling full width when hidden, toolbar toggle not flipping
+shown (232px) <-> hidden, window resize across 1100px not auto-switching or
+clobbering manual toggle within the same side of the breakpoint, and pywebview
+white background / opaque titlebar / glass height overshoot regressions.
 Usage: verify_native_sidebar.py [out_dir]
 """
 import json, sys, time
@@ -36,10 +36,10 @@ def shot(name):
         rep = AK.NSBitmapImageRep.alloc().initWithCGImage_(img)
         (out / name).write_bytes(bytes(rep.representationUsingType_properties_(AK.NSBitmapImageFileTypePNG, {})))
 
-def detail_matches(sidebar, width):
+def detail_matches(sidebar, hidden=False):
     cw = sidebar.container.bounds().size.width
     df = sidebar.detail_view.frame()
-    expected_x = width + 2 * ns.MARGIN
+    expected_x = 0.0 if hidden else (ns.EXPANDED_WIDTH + 2 * ns.MARGIN)
     return abs(df.origin.x - expected_x) < 1.0 and abs(df.size.width - (cw - expected_x)) < 1.0
 
 pump(0.6)
@@ -51,15 +51,26 @@ r["rows_exact_no_headings"] = titles == ["Projects", "Activity", "Settings"]
 r["rows_have_icons"] = all(ov.viewAtColumn_row_makeIfNecessary_(0, i, True).imageView().image() is not None for i in range(3))
 r["pill_rows_custom"] = isinstance(ov.rowViewAtRow_makeIfNecessary_(0, True), ns.PillRowView)
 r["row_height_large"] = ov.rowHeight() >= 38
-r["glass_always_visible_expanded"] = (
+r["starts_closed_by_default"] = (
+    sb.collapsed
+    and sb.glass.isHidden()
+    and sb.glass.alphaValue() == 0.0
+    and detail_matches(sb, hidden=True)
+)
+r["initial_selection_silent"] = picked == [] and ov.itemAtRow_(ov.selectedRow()).view_id == "board"
+shot("initial_closed.png")
+
+# toolbar toggle path: send toggleSidebar: through the responder chain to open the sidebar
+win.makeFirstResponder_(detail)
+r["toggle_reaches_sidebar"] = bool(detail.tryToPerform_with_(b"toggleSidebar:", None)); pump(0.5)
+r["expanded_via_responder_chain"] = (
     not sb.collapsed
-    and sb.glass.superview() is sb.container
+    and not sb.glass.isHidden()
     and sb.glass.alphaValue() == 1.0
     and sb.glass.frame().origin.x == ns.MARGIN
     and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
 )
-r["detail_beside_expanded"] = detail_matches(sb, ns.EXPANDED_WIDTH)
-r["initial_selection_silent"] = picked == [] and ov.itemAtRow_(ov.selectedRow()).view_id == "board"
+r["detail_beside_expanded"] = detail_matches(sb, hidden=False)
 
 for name in ("Settings", "Activity", "Projects"):
     ov.selectRowIndexes_byExtendingSelection_(FN.NSIndexSet.indexSetWithIndex_(titles.index(name)), False); pump(0.1)
@@ -79,61 +90,67 @@ r["programmatic_select_keeps_expanded"] = not sb.collapsed
 sb.select("board"); pump(0.2)
 shot("expanded.png")
 
-# toolbar toggle path: send toggleSidebar: through the responder chain like the toolbar button does
-win.makeFirstResponder_(detail)
-r["toggle_reaches_sidebar"] = bool(detail.tryToPerform_with_(b"toggleSidebar:", None)); pump(0.5)
-r["compact_via_responder_chain"] = (
+sb.toggle(); pump(0.5)
+r["hidden_after_toggle"] = (
     sb.collapsed
-    and sb.glass.frame().origin.x == ns.MARGIN
-    and sb.glass.alphaValue() == 1.0
-    and abs(sb.glass.frame().size.width - ns.COMPACT_WIDTH) < 1.0
+    and sb.glass.isHidden()
+    and sb.glass.alphaValue() == 0.0
 )
-r["detail_beside_compact"] = detail_matches(sb, ns.COMPACT_WIDTH)
-compact_cells = [ov.viewAtColumn_row_makeIfNecessary_(0, i, True) for i in range(3)]
-r["compact_cells_icon_only_accessible"] = all(
-    c.textField().isHidden()
-    and c.toolTip() == titles[i]
-    and c.accessibilityLabel() == titles[i]
-    for i, c in enumerate(compact_cells)
-)
-shot("compact.png")
+r["detail_full_width_when_hidden"] = detail_matches(sb, hidden=True)
+shot("hidden.png")
 
 sb.toggle(); pump(0.5)
 r["expanded_after_toggle"] = (
     not sb.collapsed
+    and not sb.glass.isHidden()
+    and sb.glass.alphaValue() == 1.0
     and sb.glass.frame().origin.x == ns.MARGIN
     and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
 )
-r["detail_restored_beside_expanded"] = detail_matches(sb, ns.EXPANDED_WIDTH)
+r["detail_restored_beside_expanded"] = detail_matches(sb, hidden=False)
 
-# Resize below AUTO_BREAKPOINT (1100px) -> auto-compact
+# Resize below AUTO_BREAKPOINT (1100px) -> auto-hide
 f = win.frame()
 win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 1000, f.size.height), True); pump(0.5)
-r["auto_compact_below_1100"] = (
+r["auto_hide_below_1100"] = (
     sb.collapsed
-    and abs(sb.glass.frame().size.width - ns.COMPACT_WIDTH) < 1.0
-    and detail_matches(sb, ns.COMPACT_WIDTH)
+    and sb.glass.isHidden()
+    and detail_matches(sb, hidden=True)
 )
 # Manual toggle below 1100 stays expanded when resizing within <1100
 sb.toggle(); pump(0.4)
 win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 960, f.size.height), True); pump(0.3)
-r["manual_toggle_preserved_within_side"] = (not sb.collapsed) and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
+r["manual_toggle_preserved_within_side"] = (not sb.collapsed) and (not sb.glass.isHidden()) and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
 
-# Cross above 1100 -> below 1100 -> above 1100 auto-expands
-win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 1200, f.size.height), True); pump(0.4)
-win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 1000, f.size.height), True); pump(0.4)
-win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 1220, f.size.height), True); pump(0.5)
-r["auto_expand_above_1100"] = (
-    not sb.collapsed
-    and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
-    and detail_matches(sb, ns.EXPANDED_WIDTH)
-)
+# Widening above 1100 does not unexpectedly pop a closed sidebar open
+sb.set_collapsed(True, animate=False); pump(0.2)
+win.setFrame_display_(FN.NSMakeRect(f.origin.x, f.origin.y, 1220, f.size.height), True); pump(0.4)
+r["stays_closed_when_widened"] = sb.collapsed and sb.glass.isHidden() and detail_matches(sb, hidden=True)
 
-# Fresh install on a window narrower than 1100 starts compact automatically
+# Fresh install on a window narrower than 1100 starts hidden automatically
 win2 = AK.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(FN.NSMakeRect(160, 160, 1000, 640), mask, AK.NSBackingStoreBuffered, False)
 detail2 = AK.NSView.alloc().initWithFrame_(FN.NSMakeRect(0, 0, 600, 400))
 sb2 = ns.NativeSidebar(win2, detail2, lambda _: None); sb2.install(); pump(0.2)
-r["fresh_install_below_1100_compact"] = sb2.collapsed and abs(sb2.glass.frame().size.width - ns.COMPACT_WIDTH) < 1.0 and detail_matches(sb2, ns.COMPACT_WIDTH)
+r["fresh_install_below_1100_hidden"] = sb2.collapsed and sb2.glass.isHidden() and detail_matches(sb2, hidden=True)
+
+# pywebview-style window (white background + opaque titlebar container + shown before install)
+win3 = AK.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(FN.NSMakeRect(180, 180, 1000, 650), mask, AK.NSBackingStoreBuffered, False)
+win3.setBackgroundColor_(AK.NSColor.whiteColor())
+tb3 = win3.contentView().superview().subviews().lastObject()
+if hasattr(tb3, "setBackgroundColor_"):
+    tb3.setBackgroundColor_(AK.NSColor.windowBackgroundColor())
+win3.makeKeyAndOrderFront_(None); pump(0.2)
+detail3 = AK.NSView.alloc().initWithFrame_(FN.NSMakeRect(0, 0, 600, 400))
+sb3 = ns.NativeSidebar(win3, detail3, lambda _: None); sb3.install(collapsed=False); pump(0.3)
+row0_win = sb3.controller.outline.convertRect_toView_(sb3.controller.outline.rectOfRow_(0), None)
+titlebars3 = [v for v in win3.contentView().superview().subviews() if v is not sb3.container and hasattr(v, "backgroundColor")]
+r["pywebview_window_bg_reset"] = win3.backgroundColor() == AK.NSColor.windowBackgroundColor()
+r["pywebview_titlebar_bg_cleared"] = all(v.backgroundColor() is None for v in titlebars3)
+r["pywebview_glass_fits_container"] = (
+    abs(sb3.glass.frame().origin.y - ns.MARGIN) < 1.0
+    and abs(sb3.glass.frame().size.height - (sb3.container.bounds().size.height - 2 * ns.MARGIN)) < 1.0
+)
+r["pywebview_first_row_below_titlebar"] = (row0_win.origin.y + row0_win.size.height) <= (win3.frame().size.height - ns.TOP_INSET + 1.0)
 
 checks = {k: v for k, v in r.items() if isinstance(v, bool)}
 r["passed"] = all(checks.values())

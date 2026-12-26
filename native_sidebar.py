@@ -1,8 +1,8 @@
-"""Native macOS docked glass sidebar for the Tracker window.
+"""Native macOS collapsible glass sidebar for the Tracker window.
 
-The sidebar is an always-visible rounded glass panel (expanded 232px or compact
-56px) docked on the left, with the detail view sized beside it so content is
-never obscured behind the glass.
+The sidebar is a rounded glass panel (232px) docked on the left when open, with
+the detail view sized beside it. Collapsing hides the sidebar completely so the
+detail view fills the full window width.
 """
 from __future__ import annotations
 
@@ -243,7 +243,7 @@ class GlassContainerView(AK.NSView):
     def validateMenuItem_(self, item):
         owner = getattr(self, "owner", None)
         if item.action() == b"toggleSidebar:" and owner is not None:
-            item.setTitle_("Expand Sidebar" if owner.collapsed else "Compact Sidebar")
+            item.setTitle_("Show Sidebar" if owner.collapsed else "Hide Sidebar")
         return True
 
 
@@ -329,7 +329,7 @@ def _make_glass(frame):
 
 
 class NativeSidebar:
-    """Always-visible glass sidebar (expanded 232px or compact 56px) beside the detail view."""
+    """Collapsible glass sidebar (232px when open, hidden when collapsed) beside the detail view."""
 
     def __init__(self, window, detail_view, on_select: Callable[[str], None]):
         self.window = window
@@ -392,19 +392,20 @@ class NativeSidebar:
         shadow.setShadowColor_(AK.NSColor.colorWithWhite_alpha_(0, 0.28))
         return shadow
 
-    def _sidebar_width(self, compact=None):
-        if compact is None:
-            compact = self._collapsed
-        return COMPACT_WIDTH if compact else EXPANDED_WIDTH
-
-    def _panel_frame(self, compact=None):
+    def _panel_frame(self, collapsed=None):
+        if collapsed is None:
+            collapsed = self._collapsed
         h = self.container.bounds().size.height
-        w = self._sidebar_width(compact)
-        return FN.NSMakeRect(MARGIN, MARGIN, w, max(h - MARGIN * 2, 0))
+        x = -(SIDEBAR_WIDTH + MARGIN * 2) if collapsed else MARGIN
+        return FN.NSMakeRect(x, MARGIN, SIDEBAR_WIDTH, max(h - MARGIN * 2, 0))
 
-    def _detail_frame(self, compact=None):
+    def _detail_frame(self, collapsed=None):
+        if collapsed is None:
+            collapsed = self._collapsed
         bounds = self.container.bounds()
-        dx = self._sidebar_width(compact) + 2 * MARGIN
+        if collapsed:
+            return FN.NSMakeRect(0, 0, bounds.size.width, bounds.size.height)
+        dx = SIDEBAR_WIDTH + 2 * MARGIN
         return FN.NSMakeRect(dx, 0, max(bounds.size.width - dx, 0), bounds.size.height)
 
     def _handle_window_resize(self):
@@ -414,33 +415,33 @@ class NativeSidebar:
             self._last_below_breakpoint = below
         elif below != self._last_below_breakpoint:
             self._last_below_breakpoint = below
-            self.set_collapsed(below, animate=True)
+            if below:
+                self.set_collapsed(True, animate=True)
         else:
             self.controller.outline.sizeLastColumnToFit()
 
-    def install(self, initial=DEFAULT_VIEW, collapsed=None):
+    def install(self, initial=DEFAULT_VIEW, collapsed=True):
         frame = self.window.frame()
         self.window.setStyleMask_(self.window.styleMask() | AK.NSWindowStyleMaskFullSizeContentView)
         self.window.setTitlebarAppearsTransparent_(True)
         self.window.setTitleVisibility_(AK.NSWindowTitleHidden)
+        self.window.setBackgroundColor_(AK.NSColor.windowBackgroundColor())
         content = self.window.contentRectForFrameRect_(frame)
         self.container.setFrame_(FN.NSMakeRect(0, 0, content.size.width, content.size.height))
         self.container.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
 
-        below = frame.size.width < AUTO_BREAKPOINT
-        self._last_below_breakpoint = below
-        if collapsed is None:
-            collapsed = below
+        self._last_below_breakpoint = frame.size.width < AUTO_BREAKPOINT
         self._collapsed = bool(collapsed)
-        self.controller.set_compact(self._collapsed)
+        self.controller.set_compact(False)
 
-        # Detail view sits beside the sidebar so nothing is obscured behind the glass.
+        # Detail view sits beside the sidebar when open, or fills the window when hidden.
         self.detail_view.setFrame_(self._detail_frame(self._collapsed))
         self.detail_view.setAutoresizingMask_(AK.NSViewWidthSizable | AK.NSViewHeightSizable)
         self.container.addSubview_(self.detail_view)
 
         self.glass.setFrame_(self._panel_frame(self._collapsed))
-        self.glass.setAlphaValue_(1.0)
+        self.glass.setAlphaValue_(0.0 if self._collapsed else 1.0)
+        self.glass.setHidden_(self._collapsed)
         self.glass.setAutoresizingMask_(AK.NSViewHeightSizable | AK.NSViewMaxXMargin)
         self.container.addSubview_positioned_relativeTo_(self.glass, AK.NSWindowAbove, self.detail_view)
 
@@ -456,6 +457,16 @@ class NativeSidebar:
         self.window.setToolbar_(toolbar)
         if hasattr(self.window, "setToolbarStyle_"):
             self.window.setToolbarStyle_(AK.NSWindowToolbarStyleUnified)
+
+        # Undo any opaque background pywebview forced onto NSTitlebarContainerView,
+        # and re-sync subview frames after contentView/toolbar transitions settle.
+        theme_frame = self.container.superview()
+        if theme_frame is not None:
+            for subview in theme_frame.subviews():
+                if subview is not self.container and hasattr(subview, "setBackgroundColor_"):
+                    subview.setBackgroundColor_(None)
+        self.detail_view.setFrame_(self._detail_frame(self._collapsed))
+        self.glass.setFrame_(self._panel_frame(self._collapsed))
 
         self.controller.outline.reloadData()
         self.controller.select(initial)
@@ -479,20 +490,27 @@ class NativeSidebar:
         if collapsed == self._collapsed:
             return
         self._collapsed = collapsed
-        self.controller.set_compact(collapsed)
         glass_target = self._panel_frame(collapsed)
         detail_target = self._detail_frame(collapsed)
+        alpha_target = 0.0 if collapsed else 1.0
+        if not collapsed:
+            self.glass.setHidden_(False)
         if animate and not _reduce_motion():
             def _anim(ctx):
                 ctx.setDuration_(ANIM_SECONDS)
                 ctx.setAllowsImplicitAnimation_(True)
                 self.glass.animator().setFrame_(glass_target)
+                self.glass.animator().setAlphaValue_(alpha_target)
                 self.detail_view.animator().setFrame_(detail_target)
             def _done():
+                if self._collapsed:
+                    self.glass.setHidden_(True)
                 self.controller.outline.sizeLastColumnToFit()
             AK.NSAnimationContext.runAnimationGroup_completionHandler_(_anim, _done)
         else:
             self.glass.setFrame_(glass_target)
+            self.glass.setAlphaValue_(alpha_target)
+            self.glass.setHidden_(collapsed)
             self.detail_view.setFrame_(detail_target)
             self.controller.outline.sizeLastColumnToFit()
 
