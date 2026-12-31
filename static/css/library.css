@@ -1,0 +1,51 @@
+body{padding-bottom:var(--deck-height,0px)}
+.studio button.sleeve{display:block;position:relative;padding:0;border:0;flex:none;border-radius:8px}
+.sleeve[data-do=play]::after{content:'▶';position:absolute;inset:0;display:grid;place-items:center;color:white;background:#10132170;border-radius:inherit;opacity:0;transition:opacity .14s;font-size:clamp(14px,2vw,24px)}
+.sleeve:is(:hover,:focus-visible)::after{opacity:1}
+.studio .records{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(172px,100%),1fr));gap:24px 16px;background:none;box-shadow:none;border:none;padding:0}
+.records article{min-width:0;display:flex;flex-direction:column;align-items:start}
+.records .sleeve,.records .sleeve .art{width:100%;height:auto;aspect-ratio:1;border-radius:13px}
+.records .sleeve{box-shadow:0 5px 15px #12183018;margin-bottom:8px;transition:transform .16s}
+.records .sleeve:hover{transform:translateY(-3px)}
+.records button.name{padding-left:0;font-size:15px}
+.studio .hero{background:linear-gradient(108deg,color-mix(in srgb,var(--accent) 7%,var(--bg-card-strong)),var(--bg-card-strong));border-radius:15px;padding:16px}
+[data-library]{overflow-wrap:anywhere}
+[data-library] .bounce{display:block;text-align:left;margin-bottom:10px}
+[data-library] details{margin:10px 0;max-height:190px;overflow:auto}
+[data-library] summary{cursor:pointer}
+#deck{position:fixed;bottom:0;left:0;right:0;z-index:90;margin:0;padding:12px max(16px,calc((100% - 1120px)/2));background:var(--bg-card-strong);border-top:1px solid var(--border);box-shadow:0 -8px 30px #10192c10}
+#deck .transport{display:grid;grid-template-columns:auto minmax(120px,24%) 1fr auto auto;align-items:center;gap:14px}
+#deck b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#deck #versions{display:block;width:100%;padding:0;font-size:12px;border:none;color:var(--ink-3)}
+#deck #toggleMix{border-radius:50%;width:42px;height:42px;color:var(--bg-card-strong);background:var(--ink)}
+#deck .scrub{position:relative;min-width:0;background:linear-gradient(to right,#708ed739 var(--played),transparent var(--played));border-radius:6px}
+#deck canvas{display:block;width:100%;height:44px}
+#deck #seekMix{position:absolute;inset:0;cursor:pointer;width:100%;margin:0;opacity:.05;padding:0}
+#deck #seekMix:focus-visible{opacity:.7}
+#deck #marks button{position:absolute;top:0;z-index:1;height:100%;width:5px;background:#e89936;padding:0;transform:translateX(-50%)}
+#deck output{font-variant-numeric:tabular-nums;font-size:12px}
+#deck form,#cues{display:flex;gap:6px;align-items:center;margin-top:6px}
+#cues{overflow:auto;margin:0}
+#deck button{white-space:nowrap}
+#deck #cues button{flex:none;max-width:none}
+#deck #cueText{width:clamp(120px,25vw,300px)}
+.mixNotice{position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:500;border-radius:24px;background:var(--ink);color:var(--bg-card-strong);padding:12px 22px;box-shadow:0 10px 40px #0002}
+@media(max-width:660px){
+ #deck .transport{grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px}
+ #deck .scrub{grid-row:2;grid-column:1/-1}
+ #deck form{flex-wrap:wrap}
+ #deck #cueText{flex:1}
+ #cues:not(:empty){width:100%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .studio .hero .sleeve,.mixNotice{animation:sleeve-in .17s ease-out}
+ #sessionStatus[data-state=live] .session-status__dot{border-radius:1px;width:3px;height:12px;box-shadow:-5px 3px currentColor,5px -2px currentColor;animation:level .6s ease-in-out infinite alternate}
+ @keyframes level{to{transform:scaleY(.45)}}
+ @keyframes sleeve-in{from{opacity:0;scale:.95}}
+}
+@media(prefers-reduced-motion:reduce){.records .sleeve,.sleeve::after{transition:none}.records .sleeve:hover{transform:none}}
+#studio .hero{position:relative;isolation:isolate;overflow:hidden}
+#studio .hero::before{content:"";position:absolute;inset:-40px;z-index:-1;pointer-events:none;background:var(--artwork) center/cover;filter:blur(36px);opacity:.14;mask-image:linear-gradient(100deg,black,transparent 85%)}
+#studio .hero .art{display:grid}
+#studio .hero .sleeve{border-radius:12px}
+@media(hover:none){.sleeve[data-do=play]::after{opacity:1;background:#0002;text-shadow:0 1px 5px #000}}

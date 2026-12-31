@@ -654,6 +654,8 @@ window.ProjectPage = (() => {
     }
 
     mountEl.innerHTML = `<div class="pp-page">${html}${state.releaseOpen ? renderReleaseDialog() : ''}</div>`;
+    const media = mountEl.querySelector('[data-library]');
+    if(media)window.Library.panel(media,state.detail.project.key);
     restoreFocusSnapshot(snap);
   }
 
@@ -821,7 +823,7 @@ window.ProjectPage = (() => {
         </div>
         <div class="pp-action-row">${actions.join('')}</div>
       </div>
-    </header>`;
+    </header><section class="studio panel" data-library></section>`;
   }
 
   // Songs become release folders once they leave Idea; ideas stay light.

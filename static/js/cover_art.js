@@ -21,7 +21,10 @@ window.CoverArt = (() => {
     let hash = 0;
     for (const ch of String(key ?? '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
     const [from, to] = GRADIENTS[hash % GRADIENTS.length];
-    return `linear-gradient(155deg, ${from}, ${to})`;
+    const x=15+(hash>>>4)%70, y=15+(hash>>>12)%70;
+    return `repeating-radial-gradient(ellipse at ${x}% ${y}%,transparent 0 5%,#ffffff25 5.4%,transparent 6%),
+      radial-gradient(circle at ${100-x}% ${y}%,${from},transparent 60%),
+      linear-gradient(${hash%360}deg,${to},${from} 48%,${to} 75%,#141523)`;
   }
 
   function url(key, info) {

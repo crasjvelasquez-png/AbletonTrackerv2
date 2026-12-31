@@ -15,10 +15,10 @@ import traceback
 import webbrowser
 import threading
 import gzip
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 from projects import (PINNED_FOLDERS_KEY, TEMPLATES_KEY, find_ableton_app, list_templates, normalize_pinned_folders,
                       normalize_templates, open_project, resolve_project_path, resolve_song_path)
@@ -785,6 +785,9 @@ def ensure_indexes(conn: sqlite3.Connection) -> None:
 
 def studio_schema(conn):
     for statement in (
+        "CREATE TABLE IF NOT EXISTS audio_listings(set_name TEXT PRIMARY KEY, listing TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS audio_cues(id INTEGER PRIMARY KEY, version TEXT, position REAL, note TEXT)",
+        "CREATE INDEX IF NOT EXISTS cues_by_version ON audio_cues(version,position)",
         "CREATE TABLE IF NOT EXISTS session_steps(token TEXT PRIMARY KEY, text TEXT, due TEXT, done INTEGER)",
         "CREATE TABLE IF NOT EXISTS set_links(file TEXT PRIMARY KEY, owner TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS link_history(id INTEGER PRIMARY KEY, file TEXT, previous TEXT, anchor TEXT)",
@@ -2892,6 +2895,260 @@ def planner_action(payload: dict, now: float | None = None) -> dict:
     return _planner_project(key, now)
 
 
+DOWNLOADS = Path.home() / "Downloads"
+AUDIO_TYPES = {'.wav':'audio/wav', '.aiff':'audio/aiff', '.aif':'audio/aiff',
+               '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.flac':'audio/flac'}
+STEM_FOLDER = re.compile(r'\bstems?\b', re.I)
+EXPORT_FOLDER = re.compile(r'\b(exports?|bounces?|renders?|mixdowns?|masters?)\b', re.I)
+
+
+def backup_library():
+    """Take a consistent SQLite snapshot including committed WAL changes."""
+    root = DB_PATH.parent/'backups'
+    root.mkdir(mode=0o700, exist_ok=True)
+    target = root/f'tracker-{date.today().isoformat()}.db'
+    if target.exists():
+        return
+    temporary = target.with_suffix('.part')
+    temporary.unlink(missing_ok=True)
+    try:
+        with db_connection() as source, closing(sqlite3.connect(temporary)) as snapshot:
+            source.backup(snapshot, pages=256)
+            snapshot.execute('PRAGMA journal_mode=DELETE')
+            if snapshot.execute('PRAGMA quick_check').fetchone()!=('ok',):
+                raise sqlite3.DatabaseError('Invalid backup')
+        temporary.replace(target)
+        for old in sorted(root.glob('tracker-????-??-??.db'), reverse=True)[7:]:
+            if re.fullmatch(r'tracker-\d{4}-\d{2}-\d{2}\.db',old.name):
+                old.unlink()
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def audio_records(names, background=False):
+    import projects as catalog
+    if not names:
+        return []
+    records = []
+    for pin in catalog.load_pinned_folders(DB_PATH):
+        records.extend(catalog._scan_folder(Path(pin['path']), time.monotonic()+catalog.SCAN_SECONDS)[0])
+    for volume in catalog._external_volume_roots()[0]:
+        records.extend(catalog._spotlight_matches(names, only_in=str(volume)))
+    if not background:
+        records.extend(catalog._spotlight_matches(names))
+    return records
+
+
+def audio_folders(names, records):
+    import projects as catalog
+    folders, missing, warnings = {}, set(), []
+    for name in names:
+        paths = {Path(r['path']).parent.resolve() for r in records
+                 if catalog._match_tier(name,r['name']) == 0 and not Path(r['path']).is_symlink()}
+        if len(paths)==1:
+            folders.setdefault(paths.pop(), []).append(name)
+        elif paths:
+            warnings.append(name+' · multiple folders')
+        else:
+            missing.add(name)
+    return folders, missing, warnings
+
+
+def audio_id(path):
+    stat = path.stat()
+    return hashlib.sha256(f'{path}:{stat.st_mtime_ns}:{stat.st_size}'.encode()).hexdigest()
+
+
+def remember_audio(folders, files):
+    """Store the last observed listing only. Audio stays on the source volume."""
+    rows = []
+    for number, folder in enumerate(sorted(folders),1):
+        listing = [dict(id=token,name=item['label'].split(' · ',1)[1],
+                        modified=item['modified']//1_000_000,stem=item['stem'])
+                   for token,item in files.items() if item['folder']==number]
+        if not listing or not folder.is_dir():
+            continue
+        payload = json.dumps(sorted(listing,key=lambda item:item['modified'],reverse=True))
+        rows.extend((name,payload) for name in folders[folder])
+    if rows:
+        with db_connection() as conn, conn:
+            conn.executemany("""INSERT INTO audio_listings(set_name,listing) VALUES(?,?)
+                ON CONFLICT(set_name) DO UPDATE SET listing=excluded.listing
+                WHERE listing!=excluded.listing""",rows)
+
+
+def sync_library():
+    names = list({f['name'] for p in songs.load_songs(DB_PATH) for f in p['files']})
+    folders, _, _ = audio_folders(names,audio_records(names,background=True))
+    for folder, linked in folders.items():
+        try:
+            group = {folder:linked}
+            remember_audio(group,folder_audio(group))
+        except OSError:
+            # A drive can disconnect between directory enumeration and stat.
+            continue
+
+
+def library_worker():
+    while True:
+        for action in (sync_library,backup_library):
+            try:
+                action()
+            except Exception:
+                traceback.print_exc()
+        time.sleep(90)
+
+
+def project_audio(key):
+    project = next((p for p in studio_model()['projects'] if p['key']==key), None)
+    if not project:
+        raise ValueError('Project unavailable')
+    names = [f['name'] for f in project['files']]
+    folders, missing, warnings = audio_folders(names,audio_records(names))
+    files = folder_audio(folders)
+    remember_audio(folders,files)
+    offline = {}
+    with db_connection() as conn:
+        for name in sorted(missing):
+            row = conn.execute('SELECT listing FROM audio_listings WHERE set_name=?',(name,)).fetchone()
+            if not row:
+                warnings.append(name+' · set offline or missing')
+                continue
+            for item in json.loads(row[0]):
+                token = item['id']
+                if token not in files and token not in offline:
+                    item['cues'] = conn.execute('SELECT position,note FROM audio_cues WHERE version=? ORDER BY position',(token,)).fetchall()
+                    offline[token] = item
+    return project['title'], files, warnings, list(offline.values())
+
+
+def folder_audio(folders):
+    files = {}
+    for n, folder in enumerate(sorted(folders),1):
+        names = folders[folder]
+        # Ignore Live's Samples, Backup, devices, hidden files and unrelated subtrees.
+        dedicated = (folder/'Ableton Project Info').is_dir() or folder.name.lower().endswith(' project')
+        for base, dirs, entries in os.walk(folder):
+            root = Path(base)
+            dirs[:] = [d for d in dirs if not d.startswith('.') and not (root/d).is_symlink()
+                       and d.casefold() not in ('samples','backup','ableton project info','presets')
+                       and (root!=folder or STEM_FOLDER.search(d) or EXPORT_FOLDER.search(d))]
+            stem = any(STEM_FOLDER.search(d) for d in root.relative_to(folder).parts)
+            for entry in entries:
+                path = root/entry
+                if entry.startswith('.') or path.suffix.lower() not in AUDIO_TYPES or path.is_symlink() or not path.is_file():
+                    continue
+                if root==folder and not dedicated and not any(path.stem.casefold().startswith(s.casefold().strip()) for s in names):
+                    continue
+                token = audio_id(path)
+                files[token] = dict(path=path, stem=stem, modified=path.stat().st_mtime_ns,
+                                    label=f'{n} · {folder.name}/{path.relative_to(folder)}', folder=n)
+    return files
+
+
+def library_action(server, data):
+    import zipfile
+    key = data['key']
+    title, files, warnings, offline = project_audio(key)
+    if data.get('action') == 'zip':
+        if offline or warnings:
+            raise ValueError('Reconnect all project folders before saving a ZIP.')
+        if not files or sorted(files)!=sorted(data['ids']):
+            raise ValueError('Files changed. Refresh the project before saving.')
+        name = re.sub(r'[/\\:\x00-\x1f]', '-', title).strip('. ')[:55] or 'Project'
+        DOWNLOADS.mkdir(exist_ok=True)
+        target = DOWNLOADS / f"{name} - {datetime.now():%Y-%m-%d %H.%M.%S}.zip"
+        if target.exists():
+            target = DOWNLOADS / f"{name} - {datetime.now():%Y-%m-%d %H.%M.%S.%f}.zip"
+        with target.open('xb') as stream:
+            try:
+                with zipfile.ZipFile(stream,'w',strict_timestamps=False) as archive:
+                    for item in files.values():
+                        archive.write(item['path'],item['label'])
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
+        return dict(saved=target.name)
+    versions = []
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        for token,item in sorted(files.items(),key=lambda pair:pair[1]['modified'],reverse=True):
+            if item['stem']:
+                continue
+            server.audio_files[token] = item['path']
+            cues = conn.execute('SELECT id,position,note FROM audio_cues WHERE version=? ORDER BY position',(token,)).fetchall()
+            versions.append(dict(id=token,name=item['label'],folder=item['folder'],cues=cues))
+    return dict(title=title,versions=versions,offline=offline,ids=[] if offline or warnings else list(files),warnings=warnings,
+                stems=[v['label'] for v in files.values() if v['stem']])
+
+
+def audio_note(server,data):
+    token = data['id']
+    if token not in server.audio_files:
+        raise ValueError('Refresh the player first')
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        if 'remove' in data:
+            conn.execute('DELETE FROM audio_cues WHERE version=? AND id=?',(token,data['remove']))
+        else:
+            position, note = float(data['position']), data['text'].strip()
+            if not 0 <= position < 86400 or not 0 < len(note) <= 500:
+                raise ValueError('Choose a time and enter a note')
+            conn.execute('INSERT INTO audio_cues(version,position,note) VALUES(?,?,?)',(token,position,note))
+        return conn.execute('SELECT id,position,note FROM audio_cues WHERE version=? ORDER BY position',(token,)).fetchall()
+
+
+def save_rewind(handler):
+    """Save the poster directly in the desktop view, which lacks browser downloads."""
+    month = handler.headers.get('X-Rewind-Month', '')
+    length = int(handler.headers.get('Content-Length', '0'))
+    if not re.fullmatch(r'[0-9]{4}-(?:0[1-9]|1[0-2])', month) or not 0 < length <= 8*1024*1024:
+        raise ValueError('Invalid rewind poster')
+    image = handler.rfile.read(length)
+    if not image.startswith(b'\x89PNG\r\n\x1a\n') or len(image) != length:
+        raise ValueError('Invalid image')
+    DOWNLOADS.mkdir(exist_ok=True)
+    target = DOWNLOADS / f"Studio Rewind {month} - {datetime.now():%H.%M.%S.%f}.png"
+    with target.open('xb') as stream:
+        stream.write(image)
+    return {'saved':target.name}
+
+
+def stream_audio(handler, token):
+    path = getattr(handler.server,'audio_files',{}).get(token)
+    if not path or not path.is_file() or path.resolve()!=path:
+        return handler.send_error(404)
+    with path.open('rb') as source:
+        size = os.fstat(source.fileno()).st_size
+        start, end = 0, size-1
+        match = re.fullmatch(r'bytes=(\d*)-(\d*)',handler.headers.get('Range',''))
+        if match:
+            left,right = match.groups()
+            if left:
+                start,end = int(left), min(end,int(right)) if right else end
+            else:
+                start = max(0,size-int(right or 0))
+            if start>end:
+                return handler.send_error(416)
+        handler.send_response(206 if match else 200)
+        if match:
+            handler.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+        handler.send_header('Cache-Control','no-store')
+        handler.send_header('Accept-Ranges','bytes')
+        handler.send_header('Content-Type',AUDIO_TYPES[path.suffix.lower()])
+        handler.send_header('Content-Length',str(end-start+1))
+        handler.send_header('Cross-Origin-Resource-Policy','same-origin')
+        handler.end_headers()
+        source.seek(start)
+        try:
+            while start<=end:
+                chunk=source.read(min(131072,end-start+1))
+                if not chunk:
+                    break
+                handler.wfile.write(chunk)
+                start+=len(chunk)
+        except (BrokenPipeError,ConnectionResetError):
+            pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # silence access logs
@@ -2960,6 +3217,8 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/partials/"):
             self._serve_static(TEMPLATES_DIR, parsed.path[len("/partials/"):])
             return
+        if parsed.path == "/api/audio":
+            return stream_audio(self, parse_qs(parsed.query).get("id", [""])[0])
         if parsed.path == "/api/history":
             self._json(session_history())
         elif parsed.path == "/api/studio":
@@ -3164,6 +3423,21 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
+        if self.path in ("/api/library", "/api/cue", "/api/rewind-image"):
+            poster = self.path == "/api/rewind-image"
+            mime = 'image/png' if poster else 'application/json'
+            origin = self.headers.get('Origin')
+            if self.headers.get_content_type() != mime or (origin and origin != 'http://'+self.headers.get('Host','')):
+                return self.send_error(403)
+            try:
+                if poster:
+                    return self._json(save_rewind(self))
+                self.server.__dict__.setdefault('audio_files', {})
+                action = library_action if self.path == '/api/library' else audio_note
+                self._json(action(self.server, self._request_json()))
+            except (ValueError, KeyError, TypeError, OSError, RuntimeError, sqlite3.Error) as exc:
+                self._json({"error":str(exc)},status=400)
+            return
         if self.path == "/api/studio":
             try:
                 self._json(studio_action(self._request_json()))
@@ -3410,7 +3684,8 @@ def main():
     with db_connection() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         run_schema_migrations(conn)
-    server = HTTPServer(("127.0.0.1", PORT), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    threading.Thread(target=library_worker, daemon=True, name="offline-library").start()
     url = f"http://localhost:{PORT}"
     print(f"Dashboard running at {url}")
     print("Ctrl+C to stop\n")
