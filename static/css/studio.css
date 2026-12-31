@@ -1,0 +1,55 @@
+.studio {color:var(--ink);font-size:14px;line-height:1.45;margin-bottom:18px;min-width:0}
+.studio [hidden],.studio[hidden],#boardRoot[hidden]{display:none!important}
+.studio :is(h2,h3,p){margin:0}
+.studio h2{font-size:clamp(22px,3vw,32px);letter-spacing:-.04em;overflow-wrap:anywhere}
+.studio h3{font-size:17px;letter-spacing:-.02em;margin-bottom:10px}
+.studio small,.studio .dim{color:var(--ink-3);font-size:13px}
+.studio .line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
+.studio .grow{flex:1;min-width:110px;overflow-wrap:anywhere}
+.studio .panel{background:var(--bg-card-strong);border:1px solid var(--border);border-radius:15px;padding:18px;margin:14px 0;box-shadow:0 2px 7px #00000006}
+.studio :is(input,select,button){font:inherit;color:inherit;max-width:100%;min-width:0}
+.studio :is(input:not([type=checkbox]),select){border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;background:var(--bg-card-strong)}
+.studio button{cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:7px 12px;background:transparent;font-size:13px;font-weight:550}
+.studio button:hover,.studio button.selected,.studio summary:hover{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+.studio button.primary{color:white;background:#175ed2;border-color:#175ed2}
+.studio .tabs button,.studio button.name{border:0}
+.studio button.name{text-align:left;font-weight:650;overflow-wrap:anywhere;padding:4px}
+.studio .studio-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(100px,.52fr);align-items:center;gap:12px;border-top:1px solid var(--border);padding:9px 0;overflow-wrap:anywhere}
+.studio .studio-row:first-child{border:0;padding-top:0}
+.studio .art{width:36px;height:36px;flex:none;object-fit:cover;border-radius:7px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 26%,transparent),var(--border));display:grid;place-items:center;font-weight:650}
+.studio .hero .art{width:106px;height:106px;font-size:30px;border-radius:12px}
+.studio .hero{gap:20px}
+.studio .eyebrow{color:var(--accent);font-size:11px;font-weight:750;letter-spacing:.08em}
+.studio .pair{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.studio .preview{border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 5px 20px #0001;overflow-wrap:anywhere}
+.studio summary{cursor:pointer;padding:12px 6px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.studio details details{margin-left:24px}
+.studio .right{float:right;font-variant-numeric:tabular-nums;margin-left:12px}
+.studio .late{color:var(--danger)}
+.studio .stat{font-size:29px;font-weight:700;letter-spacing:-.04em;margin-right:28px}
+.studio .stat small{display:block;font-weight:400;letter-spacing:0}
+.studio .session{padding:7px 10px 7px 24px;font-size:13px;font-variant-numeric:tabular-nums}
+.studio .error{color:var(--danger);overflow-wrap:anywhere}
+@media(max-width:800px){.studio .pair{display:block}.studio .hero .art{width:66px;height:66px}.studio .panel{padding:12px}.studio .tabs{gap:3px}.studio .studio-row{gap:6px}}
+@media(max-width:540px){.studio .studio-row{grid-template-columns:1fr 1fr}.studio .studio-row>:last-child{grid-column:2}.studio .hero .art{display:none}}
+#studio .studio-row{grid-template-columns:minmax(0,1.3fr) minmax(90px,.62fr) minmax(0,1.2fr) minmax(94px,.45fr);padding:12px 0}
+#studio .workType{display:block;margin-left:4px;font-size:12px}
+#studio .phase{font-size:13px;font-weight:550}
+#studio .fileItem,.setList label{border-top:1px solid var(--border);padding:4px 0}
+#studio .setList{max-height:310px;overflow:auto;margin:12px 0}
+#studio .setList label{cursor:pointer;padding:10px 4px;margin:0}
+#studio :is(#setSearch,textarea){width:100%;box-sizing:border-box}
+#studio textarea{display:block;min-height:120px;background:var(--bg-card-strong);color:inherit;font:inherit;border:1px solid var(--border);padding:12px;border-radius:8px;margin-bottom:12px}
+#studio button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#studio .hero .art{width:72px;height:72px}
+#studio .line h3{margin:0}
+#studio .line>*{max-width:100%;overflow-wrap:anywhere}
+#studio .manage select{flex:1;min-width:160px}
+#studio .hero>.grow{min-width:min(220px,100%)}
+@media(max-width:680px){
+ #studio .studio-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+ #studio .studio-row.dim{display:none}
+ #studio .studio-row .phase{text-align:right}
+ #studio .studio-row>:last-child{text-align:right}
+ #studio .studio-row>:nth-child(3){font-size:13px;color:var(--ink-3)}
+}

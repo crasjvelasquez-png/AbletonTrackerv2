@@ -773,7 +773,7 @@ window.ProjectPage = (() => {
     }
 
     const actions = [];
-    if (!isHeld && !isDone && p.forward && p.forward.label) {
+    if (!isHeld && !isDone && !p.work_type && p.forward && p.forward.label) {
       actions.push(`<button type="button" class="btn small is-primary" data-pp="forward">${esc(p.forward.label)}</button>`);
     }
     if (isHeld) {
@@ -826,6 +826,7 @@ window.ProjectPage = (() => {
 
   // Songs become release folders once they leave Idea; ideas stay light.
   function isReleaseFolder(p, { isReleased }) {
+    if (p.work_type && !p.work_type.includes("Song")) return false;
     return isReleased || (p.column || 'idea') !== 'idea';
   }
 
@@ -931,11 +932,15 @@ window.ProjectPage = (() => {
   // 2. 5-Step Stage Progress Rail
   function renderStageRail(p, { isHeld, isReleased, isSetAside }) {
     const activeCol = isReleased ? 'released' : (p.column || 'idea');
-    const currentIdx = Math.max(0, RAIL_STEPS.findIndex(s => s.key === activeCol));
+    const roles = p.work_type?.split(' + ');
+    const steps = RAIL_STEPS.filter(step => !roles || roles.includes(
+      {idea:'Song', produce:'Song', mix:'Mix', master:'Master', released:'Song'}[step.key]));
+    if (steps.length < 2) return '';
+    const currentIdx = Math.max(0, steps.findIndex(s => s.key === activeCol));
     const hours = p.stage_hours || {};
     const untracked = Number(hours.untracked || 0);
 
-    const stepNodes = RAIL_STEPS.map((step, idx) => {
+    const stepNodes = steps.map((step, idx) => {
       const isCurrent = !isHeld && !isSetAside && idx === currentIdx;
       const isDoneStep = !isHeld && !isSetAside && idx < currentIdx;
       const cls = [
@@ -947,7 +952,7 @@ window.ProjectPage = (() => {
       const stepSecs = Number(hours[step.key] || 0);
       const stepHoursText = fmtDur(stepSecs);
 
-      const lineHtml = idx < RAIL_STEPS.length - 1
+      const lineHtml = idx < steps.length - 1
         ? `<span class="pp-rail-line${(!isHeld && !isSetAside && idx < currentIdx) ? ' is-filled' : ''}" aria-hidden="true"></span>`
         : '';
 
@@ -1990,6 +1995,13 @@ window.ProjectPage = (() => {
       }
 
       case 'merge-open':
+        if (window.Studio?.openProject) {
+          const key = state.key;
+          close();
+          window.setActiveView?.('board');
+          window.Studio.openProject(key, true);
+          break;
+        }
         state.mergeOpen = true;
         state.mergeQuery = '';
         if (state.mergeProjects) {

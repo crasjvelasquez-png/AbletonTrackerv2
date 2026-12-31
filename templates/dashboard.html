@@ -2520,6 +2520,7 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 <link rel="stylesheet" href="/static/css/board.css?v=folders-1">
 <link rel="stylesheet" href="/static/css/card_sheet.css?v=folders-1">
 <link rel="stylesheet" href="/static/css/guide.css?v=projects-1">
+<link rel="stylesheet" href="/static/css/studio.css">
 </head>
 <body>
 <div class="page-bg" aria-hidden="true"></div>
@@ -2574,9 +2575,9 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
     </div>
   </div>
   <div id="app">
-    <div id="appBoard"><div id="boardRoot"></div></div>
+    <div id="appBoard"><div id="studio" class="studio"></div><div id="boardRoot" hidden></div><div id="sessionTools"></div></div>
     <section id="appProject" hidden></section>
-    <div id="appDashboard" hidden><div class="empty"><p>Loading data…</p><small>one moment</small></div></div>
+    <div id="historyView" class="studio" hidden></div><div id="appDashboard" hidden><div class="empty"><p>Loading data…</p><small>one moment</small></div></div>
     <div id="appSettings" hidden></div>
   </div>
   <div class="mark">
@@ -2946,13 +2947,15 @@ async function setActiveView(view = 'board', opts = {}) {
   document.getElementById('appBoard').hidden = normalized !== 'board';
   const projectEl = document.getElementById('appProject');
   if (projectEl) projectEl.hidden = normalized !== 'project';
+  document.getElementById('historyView').hidden = normalized !== 'dashboard';
+  if (normalized === 'dashboard') window.Studio?.history();
   document.getElementById('appDashboard').hidden = normalized !== 'dashboard';
   if (normalized !== 'project' && location.hash.startsWith('#project/')) {
     const fallbackHash = normalized === 'dashboard' ? '#dashboard' : normalized === 'settings' ? '#settings' : '#board';
     history.replaceState(null, '', fallbackHash);
   }
   if (normalized === 'board') {
-    window.Board?.show?.();
+    window.Studio?.show();
   } else if (normalized === 'dashboard' && prevView !== 'dashboard' && latestDashboardData) {
     load();
   }
@@ -3043,10 +3046,10 @@ applyLocationView();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     if (location.hash.startsWith('#project/')) applyLocationView();
-    else if (activeView === 'board') window.Board?.show?.();
+    else if (activeView === 'board') window.Studio?.show();
   }, { once: true });
 } else if (activeView === 'board') {
-  window.Board?.show?.();
+  window.Studio?.show();
 }
 
 const fmt = {
@@ -4726,7 +4729,7 @@ function render(data) {
       : '';
     return `<div class="campaign-row${project.is_live_project ? ' is-live' : ''}" data-campaign-project="${encodeURIComponent(project.project_name || '')}">
       <div class="campaign-rank">${project.month_rank || index + 1}</div>
-      <div class="campaign-project"><div class="campaign-project-name">${project.is_live_project ? '<i class="campaign-live-dot" aria-hidden="true"></i><span class="sr-only">Live project</span>' : ''}<button type="button" class="project-link" data-open-project="${encodeURIComponent(project.project_name)}" title="${escapeHtml(project.project_name)}">${escapeHtml(projectDisplayName(project))}</button></div>${categoryLabel}<div class="campaign-bar" aria-hidden="true" style="--project-share:${clamp(Number(project.month_share_percent || 0),0,100)}%"><i></i></div></div>
+      <div class="campaign-project"><div class="campaign-project-name">${project.is_live_project ? '<i class="campaign-live-dot" aria-hidden="true"></i><span class="sr-only">Live project</span>' : ''}<span title="${escapeHtml(project.project_name)}">${escapeHtml(projectDisplayName(project))}</span></div>${categoryLabel}<div class="campaign-bar" aria-hidden="true" style="--project-share:${clamp(Number(project.month_share_percent || 0),0,100)}%"><i></i></div></div>
       <div class="campaign-values"><div class="campaign-time">${fmt.dur(project.month_seconds)}</div><div class="campaign-share">${Number(project.month_share_percent || 0).toFixed(1).replace(/\.0$/, '')}% of month</div></div>
     </div>`;
   };
@@ -4760,9 +4763,22 @@ function render(data) {
           <details class="overview-disclosure" id="projectRankingDetails" ${rankingOpen ? 'open' : ''}><summary>View full project ranking <span>${campaignRows.length} project${campaignRows.length === 1 ? '' : 's'}</span></summary><div class="campaign-list">${campaignRows.map(campaignRowHtml).join('')}</div></details>`}
     </div>
 
-    <div class="table-card history-card">
+    <div class="detail-modal-backdrop" id="detailModal" aria-hidden="true">
+      <div class="modal detail-modal" id="detailModalPanel" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+        <div class="detail-modal-head">
+          <div>
+            <h3 class="detail-modal-title" id="detailModalTitle"></h3>
+            <div class="detail-modal-subtitle" id="detailModalSubtitle"></div>
+          </div>
+          <button class="detail-modal-close" id="detailModalClose" type="button" aria-label="Close detail view">×</button>
+        </div>
+        <div class="detail-modal-body" id="detailModalBody"></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('sessionTools').innerHTML = `    <div class="table-card history-card">
       <details class="overview-disclosure" ${historyOpen ? 'open' : ''}>
-        <summary>Recent sessions <span>${recent.length ? `Last session ${fmt.datetime(recent[0].start_time)}` : 'No sessions yet'}</span></summary>
+        <summary>Session notes &amp; edits <span>${recent.length ? `Last session ${fmt.datetime(recent[0].start_time)}` : 'No sessions yet'}</span></summary>
         <div class="history-content">
           <label class="short-session-toggle"><input id="showShortSessions" type="checkbox" ${showShortSessions ? 'checked' : ''}> Show entries under 1 minute</label>
           <div class="section-head"><span class="recent-stats-inline">${fmt.dur(summary.today_average_session_seconds || 0)} average · ${todayProjectCount} project${todayProjectCount !== 1 ? 's' : ''} today</span></div>
@@ -4827,19 +4843,7 @@ function render(data) {
       </details>
     </div>
 
-    <div class="detail-modal-backdrop" id="detailModal" aria-hidden="true">
-      <div class="modal detail-modal" id="detailModalPanel" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
-        <div class="detail-modal-head">
-          <div>
-            <h3 class="detail-modal-title" id="detailModalTitle"></h3>
-            <div class="detail-modal-subtitle" id="detailModalSubtitle"></div>
-          </div>
-          <button class="detail-modal-close" id="detailModalClose" type="button" aria-label="Close detail view">×</button>
-        </div>
-        <div class="detail-modal-body" id="detailModalBody"></div>
-      </div>
-    </div>
-  `;
+`;
   document.getElementById('showShortSessions')?.addEventListener('change', event => { showShortSessions = event.target.checked; render(latestDashboardData); });
   const bo = document.getElementById('btnLoadOlderRecent');
   if (bo) bo.addEventListener('click', loadOlderRecent);
@@ -5623,5 +5627,6 @@ const dashboardRefreshTimer = setInterval(() => {
 <script src="/static/js/cover_art.js?v=folders-1"></script>
 <script src="/static/js/card_sheet.js?v=folders-1"></script>
 <script src="/static/js/board.js?v=folders-1"></script>
+<script src="/static/js/studio.js"></script>
 </body>
 </html>

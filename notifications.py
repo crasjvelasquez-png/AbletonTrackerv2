@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -75,6 +76,7 @@ class NotificationCoordinator:
         pause_token: str | None = None,
         ableton_running: bool = False,
         tracker_status: TrackerStatus | None = None,
+        open_project=None,
         **_retired,
     ) -> list[NotificationMessage]:
         """Deliver eligible, unsent notifications and return what was delivered.
@@ -84,7 +86,7 @@ class NotificationCoordinator:
         """
         if not self.enabled:
             return []
-        self._ingest_actions()
+        self._ingest_actions(open_project)
 
         day = now.date().isoformat()
         active = tracker_status is not None and tracker_status.state == STATE_TRACKING
@@ -100,6 +102,8 @@ class NotificationCoordinator:
             if key not in self._sent:
                 candidates.append(NotificationMessage(
                     (key,), "Daily target reached", "", f"{_format_gap(today_seconds)} in Ableton today."))
+        if not active and not pause_token and INVITE_HOUR <= now.hour < INVITE_CUTOFF_HOUR:
+            candidates.extend(self._project_reminders(now, day))
         invite = self._invite_candidate(now, day, active, goal_met, today_seconds, goal_seconds)
         if invite:
             candidates.append(invite)
@@ -119,6 +123,21 @@ class NotificationCoordinator:
             delivered.append(candidate)
             break  # One banner per check; remaining events are deferred.
         return delivered
+
+    def _project_reminders(self, now, day):
+        if not self.db_path.is_file():
+            return []
+        try:
+            with sqlite3.connect(self.db_path.as_uri() + "?mode=ro", uri=True, timeout=.2) as conn:
+                rows = conn.execute("""SELECT owner,title,message,remind,snooze FROM studio_projects
+                    WHERE remind!='' AND remind<=? AND snooze<=?
+                    AND shelf NOT IN ('Finished','Archived','Hidden') ORDER BY remind""",
+                    (day, now.timestamp())).fetchall()
+        except sqlite3.Error:
+            return []  # Older dashboards have no reminder table.
+        return [NotificationMessage((f"project:{key}:{due}:{snooze}",), title, "Follow up", message,
+                                    "project", json.dumps([key,due,snooze]))
+                for key,title,message,due,snooze in rows]
 
     def _invite_candidate(self, now, day, active, goal_met, today_seconds, goal_seconds):
         if not INVITE_HOUR <= now.hour < INVITE_CUTOFF_HOUR or f"ended:{day}" in self._sent:
@@ -146,7 +165,7 @@ class NotificationCoordinator:
         return NotificationMessage((key,), INVITE_TITLE, subtitle, INVITE_MESSAGE,
                                    category="invite", day=day)
 
-    def _ingest_actions(self) -> None:
+    def _ingest_actions(self, open_project=None) -> None:
         processing = self.actions_path.with_name(f".{self.actions_path.name}.{os.getpid()}.processing")
         try:
             os.replace(self.actions_path, processing)
@@ -167,6 +186,20 @@ class NotificationCoordinator:
                 entry = json.loads(line)
                 action, day, at = str(entry["action"]), str(entry["day"]), float(entry["at"])
             except (ValueError, TypeError, KeyError):
+                continue
+            if action in ("project-open", "project-snooze"):
+                try:
+                    key, due, snooze = json.loads(day)
+                    with sqlite3.connect(self.db_path) as conn:
+                        if action == "project-snooze":
+                            conn.execute("""UPDATE studio_projects SET snooze=?
+                                WHERE owner=? AND remind=? AND snooze=?""",
+                                (at + SNOOZE_SECONDS, key, due, snooze))
+                        elif open_project and conn.execute(
+                                "SELECT 1 FROM studio_projects WHERE owner=?", (key,)).fetchone():
+                            open_project(key)
+                except (ValueError, TypeError, sqlite3.Error):
+                    pass
                 continue
             if action == "later":
                 self._snooze = {"day": day, "until": at + SNOOZE_SECONDS}

@@ -783,6 +783,259 @@ def ensure_indexes(conn: sqlite3.Connection) -> None:
 
 
 
+def studio_schema(conn):
+    for statement in (
+        "CREATE TABLE IF NOT EXISTS session_steps(token TEXT PRIMARY KEY, text TEXT, due TEXT, done INTEGER)",
+        "CREATE TABLE IF NOT EXISTS set_links(file TEXT PRIMARY KEY, owner TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS link_history(id INTEGER PRIMARY KEY, file TEXT, previous TEXT, anchor TEXT)",
+        """CREATE TABLE IF NOT EXISTS studio_projects(
+            owner TEXT PRIMARY KEY, shelf TEXT DEFAULT '', kind TEXT DEFAULT '',
+            remind TEXT DEFAULT '', snooze REAL DEFAULT 0, message TEXT DEFAULT '', title TEXT DEFAULT '')""",
+    ):
+        conn.execute(statement)
+
+
+def session_history():
+    # Deliberately separate from the planner. Include even noise and dismissed sets.
+    owners = {f["name"]: (s["key"], songs.song_title(s))
+              for s in songs.load_songs(DB_PATH) for f in s["files"]}
+    with sqlite3.connect(DB_PATH) as conn:
+        return [dict(id=i, file=name, key=key, title=title, start=start, end=end, seconds=seconds or 0)
+                for i, name, start, end, seconds in conn.execute(
+                    "SELECT id, project_name, start_time, end_time, active_seconds FROM sessions ORDER BY start_time DESC,id DESC")
+                for key, title in [owners.get(name, ('raw:'+str(name), name or 'Untitled'))]]
+
+
+def studio_model():
+    now = time.time()
+    today, ctx, groups, projects, _ = planner._build(DB_PATH, now)
+    live_mode = get_app_setting("new_live_sets_mode","tray")
+    by_key = {s['key']: s for s in groups}
+    owners = {f['name']: s['key'] for s in groups for f in s['files']}
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        prefs = {r['owner']: dict(r) for r in conn.execute('SELECT * FROM studio_projects')}
+        undo = conn.execute('SELECT file FROM link_history ORDER BY id DESC LIMIT 1').fetchone()
+        legacy = songs._optional_rows(conn, """SELECT id, project_name, title, due_date, created_at
+            FROM project_tasks WHERE status='open' ORDER BY created_at,id""")
+        session_steps = {r['token']:r for r in conn.execute('SELECT * FROM session_steps')}
+        captures = conn.execute("""SELECT id,project_name,todos_json,todo_notes,start_time FROM sessions
+            WHERE todos_json != '[]' OR todo_notes != '' ORDER BY start_time DESC""").fetchall()
+        old_steps = dict(conn.execute("SELECT song_key,next_task FROM song_state WHERE next_task != ''"))
+        counts = dict(conn.execute('SELECT project_name,count(*) FROM sessions GROUP BY project_name'))
+        last = conn.execute('SELECT project_name,end_time FROM sessions ORDER BY start_time DESC LIMIT 1').fetchone()
+    tasks = {}
+    for source, rows in [('song',ctx['open']), ('legacy',legacy)]:
+        for i, name, text, due, created in rows:
+            key = name if source == 'song' else owners.get(name, songs.song_key(name))
+            tasks.setdefault(key, []).append(dict(source=source,id=i,text=text,date=due or '',created=created))
+    # Session notes are historical snapshots. Keep completion and edits separate.
+    seen = set()
+    for sid, name, raw, notes, started in captures:
+        key = owners.get(name)
+        items = _parse_todos_json(raw) or [{'text':v.strip(),'done':False} for v in (notes or '').split('|') if v.strip()]
+        for item in items:
+            identity = (key,item['text'])
+            if identity in seen:
+                continue
+            seen.add(identity)
+            token = str(sid)+'-'+hashlib.sha256(item['text'].encode()).hexdigest()
+            saved = session_steps.get(token)
+            if item['done'] or (saved and saved['done']):
+                continue
+            text = saved['text'] if saved else item['text']
+            if not any(t['text']==text for t in tasks.get(key,[])):
+                tasks.setdefault(key,[]).append(dict(source='session',id=token,text=text,
+                    date=saved['due'] if saved else '',created=started))
+    for p in projects:
+        key = p['key']
+        s = by_key[key]
+        pref = prefs.get(key, {})
+        steps = tasks.get(key, [])
+        old = old_steps.get(key)
+        if old and not any(t['text']==old for t in steps):
+            steps.append(dict(source='step',id=0,text=old,date='',created=0))
+        steps.sort(key=lambda t: (t['date'] or '9999', t['created']))
+        shelf = pref.get('shelf')
+        if p['stage']=='released' and not shelf:
+            shelf = 'Finished'
+        if shelf == 'Waiting' and p['status'] != 'on_hold':
+            shelf = 'Active'
+        if shelf == 'Active' and p['status']=='on_hold':
+            shelf = 'Waiting'
+        if not shelf:
+            if p['status']=='on_hold':
+                shelf = 'Waiting'
+            elif p['stage']=='released' or s.get('legacy_status')=='finished':
+                shelf = 'Finished'
+            elif p['group']=='archive':
+                shelf = 'Archived'
+            elif _is_board_project(p,s) or steps or p['due_value']:
+                shelf = 'Active'
+            elif p['group']=='dormant':
+                shelf = 'Archived'
+            else:
+                shelf = 'New from Live'
+        if shelf=='New from Live' and live_mode=='auto' and _is_new_from_live(p,s,now-songs.NEW_FROM_LIVE_DAYS*86400):
+            shelf = 'Active'
+        p.update(notes=ctx['plans'].get(key,{}).get('notes',''),files=s['files'],seconds=s['seconds'],steps=steps,shelf=shelf,
+                 open_name=(next((f['name'] for f in s['files'] if f['stage']==s['stage']), s['open_name'])
+                            if pref.get('kind') != 'Sample pack' else (s['files'][0]['name'] if s['files'] else '')),
+                 allowed_stages=songs.work_stages(pref.get('kind')),
+                 kind=pref.get('kind',''),remind=pref.get('remind',''),snooze=pref.get('snooze',0),
+                 repeats=sum(counts.get(f['name'],0) for f in s['files']),
+                 recent_end=bool(last and last[1] and last[1]>now-86400 and owners.get(last[0])==key))
+    return dict(projects=projects,today=today.isoformat(),undo=undo[0] if undo else '')
+
+
+def studio_action(data):
+    import uuid
+    import projects as catalog
+    if not isinstance(data,dict):
+        raise ValueError('Invalid request')
+    action = data.get('action')
+    key = planner._key(data.get('key',''))
+    now = time.time()
+    if action == 'create':
+        return {'key':planner.create_planned(DB_PATH,data.get('title'))}
+    if action == 'undo':
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute('SELECT id,file,previous,anchor FROM link_history ORDER BY id DESC LIMIT 1').fetchone()
+            if not row:
+                raise ValueError('Nothing to undo')
+            i,file,previous,anchor = row
+            # Undo only the link. Preserve work added to a split project since then.
+            current = conn.execute('SELECT owner FROM set_links WHERE file=?',(file,)).fetchone()
+            if current and current[0].startswith('set-') and any(
+                    conn.execute(f'SELECT 1 FROM {table} WHERE {column}=?',(current[0],)).fetchone()
+                    for table,column in (('studio_projects','owner'),('song_tasks','song_key'),
+                                         ('song_names','song_key'),('project_plan','song_key'),
+                                         ('song_state','song_key'),('project_release','song_key'))):
+                conn.execute('INSERT OR IGNORE INTO planned_projects VALUES(?,?,?)',(current[0],file,now))
+            conn.execute('DELETE FROM set_links WHERE file=?',(file,))
+            if previous:
+                conn.execute('INSERT INTO set_links VALUES(?,?)',(file,previous))
+            if anchor:
+                conn.execute('DELETE FROM planned_projects WHERE song_key=?',(anchor,))
+            conn.execute('DELETE FROM link_history WHERE id=?',(i,))
+        return {}
+    model = studio_model()
+    p = next((p for p in model['projects'] if p['key']==key),None)
+    if not p:
+        raise ValueError('Project unavailable')
+    file = data.get('file')
+    if action in ('move','split'):
+        source = next((s for s in model['projects'] if any(f['name']==file for f in s['files'])),None)
+        if not source or (action=='move' and source['key']==key):
+            raise ValueError('Choose a different project')
+        if data.get('fromKey',source['key']) != source['key']:
+            raise ValueError('This file has moved. Reload Projects.')
+        if action=='split':
+            if len(source['files']) < 2 or source['key'] != key:
+                raise ValueError('Choose a linked set to split')
+            key = 'set-'+uuid.uuid4().hex
+        with sqlite3.connect(DB_PATH) as conn:
+            if action == 'move':
+                # Keep the destination title when a newer or differently named set arrives.
+                conn.execute('INSERT OR IGNORE INTO studio_projects(owner,title) VALUES(?,?)',(key,p['title']))
+                conn.execute("UPDATE studio_projects SET title=? WHERE owner=? AND title=''",(p['title'],key))
+            previous = conn.execute('SELECT owner FROM set_links WHERE file=?',(file,)).fetchone()
+            anchor = ''
+            if len(source['files'])==1 and (source['shelf']!='New from Live' or source['notes'] or source['renamed'] or source['kind']):
+                if conn.execute('INSERT OR IGNORE INTO planned_projects VALUES(?,?,?)',
+                                (source['key'],source['title'],now)).rowcount:
+                    anchor = source['key']
+            conn.execute('INSERT INTO link_history(file,previous,anchor) VALUES(?,?,?)',
+                         (file,previous[0] if previous else None,anchor))
+            conn.execute('INSERT OR REPLACE INTO set_links VALUES(?,?)',(file,key))
+        return {'key':key}
+    if action=='open':
+        if not any(f['name']==file for f in p['files']):
+            raise ValueError('Choose a linked set')
+        candidates = catalog._spotlight_matches([file])
+        for pin in catalog.load_pinned_folders(DB_PATH):
+            candidates.extend(catalog._scan_folder(Path(pin['path']),time.monotonic()+catalog.SCAN_SECONDS)[0])
+        for volume in catalog._external_volume_roots()[0]:
+            candidates.extend(catalog._spotlight_matches([file],only_in=str(volume)))
+        matches = [(catalog._match_tier(file,r['name']),r['path']) for r in candidates]
+        best = min((tier for tier,_ in matches if tier is not None),default=-1)
+        paths = sorted({path for tier,path in matches if tier==best})
+        if not paths:
+            raise ValueError('Exact set unavailable. Check the drive or pinned folders.')
+        if data.get('path') and data['path'] not in paths:
+            raise ValueError('That set is no longer available. Choose again.')
+        if data.get('path') not in paths and (len(paths)>1 or best != 0):
+            return {'paths':paths}
+        open_project(data.get('path') if data.get('path') in paths else paths[0],find_ableton_app())
+    elif action=='stage' and data.get('value') in p['allowed_stages']:
+        songs.set_stage(DB_PATH,key,data['value'])
+    elif action=='notes':
+        planner.set_notes(DB_PATH,key,data.get('text'))
+    elif action=='focus':
+        songs.put_on_deck(DB_PATH,key,keep_stage=True)
+        if p['shelf'] != 'Active':
+            studio_action(dict(action='shelf',key=key,value='Active'))
+    elif action=='followup':
+        with sqlite3.connect(DB_PATH) as conn:
+            planner._set_plan(conn,key,now,hold_until=planner._date(data.get('date')))
+    elif action=='date':
+        planner.set_due(DB_PATH,key,planner._date(data.get('date')))
+    elif action in ('complete','reschedule','edit'):
+        step = next((t for t in p['steps'] if t['id']==data.get('id') and t['source']==data.get('source')),None)
+        if not step or (data.get('original') is not None and data['original']!=step['text']):
+            raise ValueError('Step changed. Reload Projects.')
+        done = action=='complete'
+        due = planner._date(data.get('date',step['date']))
+        text = songs._normalize_task_text(data.get('text')) if action=='edit' else step['text']
+        with sqlite3.connect(DB_PATH) as conn:
+            if step['source']=='session':
+                conn.execute('INSERT OR REPLACE INTO session_steps VALUES(?,?,?,?)',(step['id'],text,due,done))
+            elif step['source']=='legacy':
+                conn.execute('UPDATE project_tasks SET title=?,due_date=?,status=?,completed_at=?,updated_at=? WHERE id=?',
+                             (text,due,'done' if done else 'open',int(now) if done else None,int(now),step['id']))
+            elif step['source']=='song':
+                conn.execute('UPDATE song_tasks SET text=?,due_date=?,done_at=?,updated_at=? WHERE id=? AND song_key=?',
+                             (text,due,now if done else None,now,step['id'],key))
+            elif not done:
+                conn.execute('INSERT INTO song_tasks(song_key,text,due_date,created_at,updated_at) VALUES(?,?,?,?,?)',
+                             (key,text,due,now,now))
+            conn.execute("UPDATE song_state SET next_task='' WHERE song_key=? AND next_task=?",(key,step['text']))
+            if done:
+                conn.execute("UPDATE studio_projects SET remind='' WHERE owner=? AND message=?",(key,step['text']))
+            else:
+                conn.execute("UPDATE studio_projects SET message=?,remind=? WHERE owner=? AND message=? AND remind!=''",
+                             (text,due,key,step['text']))
+    elif action=='add':
+        planner.add_todo(DB_PATH,key,data.get('text'),data.get('date',''))
+    elif action in ('shelf','kind','remind','snooze'):
+        value = data.get('value','')
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute('INSERT OR IGNORE INTO studio_projects(owner) VALUES(?)',(key,))
+            if action=='shelf' and value in ('Potential','Active','Waiting','Finished','Archived','Hidden'):
+                conn.execute('UPDATE studio_projects SET shelf=? WHERE owner=?',(value,key))
+                if value == 'Waiting' and p['status'] != 'on_hold':
+                    planner._set_plan(conn,key,now,status='on_hold',hold_since=now)
+                elif value == 'Active':
+                    planner._set_plan(conn,key,now,status='active',hold_until='',list_override='active')
+                elif value in ('Hidden','Archived','Finished'):
+                    planner._set_plan(conn,key,now,list_override='archive')
+                if value != 'Active':
+                    conn.execute('UPDATE song_state SET on_deck=0,on_deck_since=NULL WHERE song_key=?',(key,))
+            elif action=='kind' and value in songs.WORK_TYPES:
+                conn.execute('UPDATE studio_projects SET kind=? WHERE owner=?',(value,key))
+            elif action=='remind':
+                conn.execute('UPDATE studio_projects SET remind=?,message=?,title=?,snooze=0 WHERE owner=?',
+                             (planner._date(value),str(data.get('text',''))[:300],p['title'],key))
+            elif action=='snooze':
+                conn.execute('UPDATE studio_projects SET snooze=? WHERE owner=?',(now+3600,key))
+            else:
+                raise ValueError('Invalid choice')
+    else:
+        raise ValueError('Unknown project action')
+    return {}
+
+
 def run_schema_migrations(conn: sqlite3.Connection) -> None:
     ensure_category_definitions_table(conn)
     ensure_project_category_table(conn)
@@ -794,6 +1047,7 @@ def run_schema_migrations(conn: sqlite3.Connection) -> None:
     ensure_indexes(conn)
     ensure_song_schema(conn)
     planner.ensure_planner_schema(conn)
+    studio_schema(conn)
     purge_legacy_categories(conn)
 
 
@@ -2232,6 +2486,8 @@ def get_board(now: float | None = None) -> dict:
         is_today = (k == today_key)
         is_deck = (p["group"] == "active" and k in lane_deck_keys and col == p["in_lane"])
         cards_by_key[k] = _board_card(p, song, is_today, is_deck)
+        if song.get("work_type"):
+            cards_by_key[k]["work_type"] = song["work_type"]
 
     lanes_by_key = {l["key"]: l for l in lanes["lanes"]}
     columns = []
@@ -2250,7 +2506,7 @@ def get_board(now: float | None = None) -> dict:
                     and proj
                     and song
                     and card["group"] == "active"
-                    and card["column"] == col_key
+                    and card.get("work_type") != "Sample pack" and card["column"] == col_key
                     and _is_board_project(proj, song)
                 ):
                     cards.append(card)
@@ -2262,7 +2518,7 @@ def get_board(now: float | None = None) -> dict:
                 continue
             card = cards_by_key[k]
             song = songs_by_key[k]
-            if card["group"] == "active" and card["column"] == col_key and _is_board_project(p, song):
+            if card["group"] == "active" and card.get("work_type") != "Sample pack" and card["column"] == col_key and _is_board_project(p, song):
                 no_lane_cards.append(((-p["priority"], -song["last_seen"], card["title"].casefold()), card))
         no_lane_cards.sort(key=lambda pair: pair[0])
         for _, card in no_lane_cards:
@@ -2704,7 +2960,11 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/partials/"):
             self._serve_static(TEMPLATES_DIR, parsed.path[len("/partials/"):])
             return
-        if parsed.path == "/api/data":
+        if parsed.path == "/api/history":
+            self._json(session_history())
+        elif parsed.path == "/api/studio":
+            self._json(studio_model())
+        elif parsed.path == "/api/data":
             query = parse_qs(parsed.query)
             month_value = query.get("month", [""])[0]
             recent_before_value = query.get("recent_before", [""])[0]
@@ -2904,7 +3164,12 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
-        if self.path == "/api/clear-recent":
+        if self.path == "/api/studio":
+            try:
+                self._json(studio_action(self._request_json()))
+            except (ValueError, TypeError, OSError, RuntimeError, sqlite3.Error) as exc:
+                self._json({"error": str(exc)}, status=400)
+        elif self.path == "/api/clear-recent":
             self._json(clear_all_sessions())
         elif self.path == "/api/clear-unsaved":
             self._json(clear_unsaved_projects())

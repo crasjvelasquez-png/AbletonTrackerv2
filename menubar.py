@@ -636,6 +636,7 @@ class AbletonTrackerApp(rumps.App):
                 tracker_status=status,
                 streak_days=streak,
                 deliver=self._deliver_notification,
+                open_project=lambda key: self._open_route("project/" + urllib.parse.quote(key, safe="")),
             )
         except Exception as exc:
             print(f"[notifications] check error: {exc}", file=sys.stderr)

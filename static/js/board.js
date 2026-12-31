@@ -305,9 +305,16 @@ window.Board = (() => {
     }
   }
 
+  function availableColumns(card) {
+    if (!card?.work_type) return COLUMN_KEYS;
+    const roles = card.work_type.split(' + ');
+    return COLUMN_KEYS.filter(col => roles.includes({idea:'Song', produce:'Song', mix:'Mix', master:'Master'}[col]));
+  }
+
   function openProjectPage(key, opts = {}) {
     if (!key) return;
     const card = findCard(key);
+    if (card?.work_type && !opts.openRelease) return window.Studio.openProject(key);
     const fallbackName = opts.fallbackName || card?.title || '';
     if (window.ProjectPage?.open) {
       window.ProjectPage.open(key, {
@@ -394,7 +401,7 @@ window.Board = (() => {
     root = target;
     root.innerHTML = `
       <div class="bd" id="boardContainer">
-        <header class="bd-topbar">
+        <header class="bd-topbar"><button class="btn small" type="button" id="compactProjects">‹ Projects</button>
           <button class="btn small subtle bd-guide-btn" type="button" data-board="guide" aria-label="How it works">
             <span class="bd-guide-q" aria-hidden="true">?</span>
             <span>How it works</span>
@@ -406,6 +413,7 @@ window.Board = (() => {
       </div>
     `;
 
+    root.querySelector('#compactProjects').onclick = () => window.Studio.show();
     guideSlotEl = root.querySelector('#boardGuideSlot');
     mainEl = root.querySelector('#boardMain');
     popoverLayerEl = root.querySelector('#boardPopoverLayer');
@@ -438,7 +446,7 @@ window.Board = (() => {
   }
 
   async function refresh({ force = false } = {}) {
-    if (!mount()) return;
+    if (!mount() || root.hidden) return;
     if (!force && isBusy()) return;
     const seq = ++fetchSeq;
     try {
@@ -599,6 +607,10 @@ window.Board = (() => {
   async function moveCard(key, targetCol, { fromCol = '', clearArchive = false, toastMessage = '' } = {}) {
     if (!key || !COLUMN_KEYS.includes(targetCol) || state.busy) return false;
     const existing = findCard(key);
+    if (!availableColumns(existing).includes(targetCol)) {
+      notify('Choose a stage included in this project’s type.');
+      return false;
+    }
     const prevCol = fromCol || existing?.column || '';
     if (prevCol === targetCol && !clearArchive) return false;
 
@@ -1328,13 +1340,13 @@ window.Board = (() => {
     const isHighlighted = state.highlightedKey && state.highlightedKey === key;
     const isPlannedNoFiles = Boolean(card?.planned) && (Number(card?.file_count) || 0) === 0;
     const isLive = Boolean(key) && key === liveSongKey();
-    const fwd = card?.forward && card.forward.label ? card.forward : FORWARD_MAP[laneKey] || null;
+    const fwd = card?.work_type ? null : card?.forward && card.forward.label ? card.forward : FORWARD_MAP[laneKey] || null;
     // The artwork only has room for the destination; "Move to" stays for screen readers.
     const fwdMatch = /^(Move to )(.+)$/.exec(fwd?.label || '');
     const fwdHtml = fwdMatch ? `<span class="sr-only">${esc(fwdMatch[1])}</span>${esc(fwdMatch[2])}` : esc(fwd?.label);
     // Named so it is not mistaken for the release date above it.
     const dueLabel = formatDueLabel(card).replace(/^Suggested: /, 'Suggested finish: ').replace(/^Due /, 'Finish by ');
-    const releaseText = info.release_date ? formatShortDate(info.release_date) : 'No release date';
+    const releaseText = card?.work_type || (info.release_date ? formatShortDate(info.release_date) : 'No release date');
 
     return `<article class="bd-card bd-release${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${isHighlighted ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(laneKey)}" draggable="true">
       <div class="bd-cover">
@@ -1407,7 +1419,7 @@ window.Board = (() => {
     const key = String(card?.key ?? '');
     const nextTask = String(card?.next_task ?? '').trim();
     const menuOpen = state.popover?.type === 'card-move' && state.popover?.key === key;
-    const fwd = card?.forward && card.forward.label ? card.forward : FORWARD_MAP[colKey] || null;
+    const fwd = card?.work_type ? null : card?.forward && card.forward.label ? card.forward : FORWARD_MAP[colKey] || null;
     return `<article class="bd-card bd-list-row${card?.is_today ? ' is-today' : ''}${menuOpen ? ' is-menu-open' : ''}${state.highlightedKey === key ? ' is-new-highlight' : ''}" data-key="${esc(key)}" data-column="${esc(colKey)}"${draggable ? ' draggable="true"' : ''}>
       <div class="bd-list-row-main">
         <div class="bd-list-row-titleline">
@@ -1687,7 +1699,7 @@ window.Board = (() => {
     }
 
     if (p.type === 'card-move') {
-      const cols = COLUMN_KEYS.filter(c => c !== p.lane);
+      const cols = availableColumns(findCard(p.key)).filter(c => c !== p.lane);
       popoverLayerEl.innerHTML = `<div class="bd-popover" role="menu" aria-label="Move project">
         <div class="bd-pop-label">Move to</div>
         <div class="bd-pop-list">
@@ -1705,7 +1717,7 @@ window.Board = (() => {
       popoverLayerEl.innerHTML = `<div class="bd-popover" role="menu" aria-label="Add to board">
         <div class="bd-pop-label">Add to column</div>
         <div class="bd-pop-list">
-          ${COLUMN_KEYS.map(col => `<button type="button" role="menuitem" class="bd-pop-item" data-board="pop-move" data-key="${esc(p.key)}" data-column="${esc(col)}"><span>${esc(laneLabel(col))}</span></button>`).join('')}
+          ${availableColumns(findCard(p.key)).map(col => `<button type="button" role="menuitem" class="bd-pop-item" data-board="pop-move" data-key="${esc(p.key)}" data-column="${esc(col)}"><span>${esc(laneLabel(col))}</span></button>`).join('')}
         </div>
       </div>`;
       positionPopover();

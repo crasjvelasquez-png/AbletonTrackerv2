@@ -54,6 +54,16 @@ class Delegate: NSObject, UNUserNotificationCenterDelegate {
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let day = response.notification.request.content.userInfo["day"] as? String ?? ""
+        if response.notification.request.content.categoryIdentifier == "project" {
+            switch response.actionIdentifier {
+            case "project-snooze": record("project-snooze", day: day)
+            case "project-open", UNNotificationDefaultActionIdentifier: record("project-open", day: day)
+            default: break
+            }
+            completionHandler()
+            finish(0)
+            return
+        }
         switch response.actionIdentifier {
         case "later": record("later", day: day)
         case "skip": record("skip", day: day)
@@ -86,7 +96,12 @@ center.setNotificationCategories([UNNotificationCategory(
         UNNotificationAction(identifier: "skip", title: "Skip today", options: []),
     ],
     intentIdentifiers: [],
-    options: [.customDismissAction])])
+    options: [.customDismissAction]), UNNotificationCategory(
+    identifier: "project",
+    actions: [
+        UNNotificationAction(identifier: "project-open", title: "Open project", options: [.foreground]),
+        UNNotificationAction(identifier: "project-snooze", title: "Snooze 1 hour", options: []),
+    ], intentIdentifiers: [], options: [])])
 app.finishLaunching()
 
 var deadline = Date().addingTimeInterval(12)

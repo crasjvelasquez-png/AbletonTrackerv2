@@ -103,7 +103,7 @@ window.DashboardExtras = (() => {
       { name: 'Settings', type: 'Page', run: () => setActiveView('settings') },
       { name: 'How it works', type: 'Action', run: () => window.Guide?.open?.() },
       { name: 'Year activity', type: 'View', run: () => reveal('yearActivity') },
-      { name: 'Recent sessions', type: 'View', run: async () => { await setActiveView('dashboard'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
+      { name: 'Session notes & edits', type: 'View', run: async () => { await setActiveView('board'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
       { name: 'Switch theme', type: 'Action', run: toggleTheme },
     ];
     return [

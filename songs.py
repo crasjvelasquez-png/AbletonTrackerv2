@@ -220,6 +220,27 @@ def _compute_due_kind(key: str, due: str, legacy_due: str, due_events: dict) -> 
     return "set"
 
 
+WORK_TYPES = ('', 'Song', 'Mix', 'Master', 'Song + Mix', 'Song + Master', 'Mix + Master', 'Song + Mix + Master', 'Sample pack')
+
+
+def work_stages(kind):
+    if not kind:
+        return STAGES[:-1]
+    roles = kind.split(' + ')
+    return tuple(stage for stage, role in zip(STAGES, ('Song','Song','Song','Mix','Master')) if role in roles)
+
+
+def work_stage(kind, manual, inferred):
+    allowed = work_stages(kind)
+    if manual == 'released' or not allowed:
+        return manual or inferred
+    if manual in allowed:
+        return manual
+    if inferred in allowed:
+        return inferred
+    return allowed[0]
+
+
 def load_songs(db_path, now: float | None = None) -> list[dict]:
     now = time.time() if now is None else now
     path = Path(db_path)
@@ -235,6 +256,9 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
                    MAX(COALESCE(last_seen_time, end_time, start_time)),
                    COALESCE(SUM(CASE WHEN start_time >= ? THEN active_seconds END), 0)
             FROM sessions GROUP BY project_name""", (now - PACE_WINDOW_DAYS * 86400,))
+        kinds = dict(_optional_rows(conn, "SELECT owner,kind FROM studio_projects"))
+        linked_titles = dict(_optional_rows(conn, "SELECT owner,title FROM studio_projects WHERE title!=''"))
+        links = dict(_optional_rows(conn, "SELECT file,owner FROM set_links"))
         aliases = dict(_optional_rows(conn, "SELECT alias_name, canonical_name FROM project_aliases"))
         legacy = {name: (status or "", due or "") for name, status, due in
                   _optional_rows(conn, "SELECT project_name, status, due_date FROM project_metadata")}
@@ -273,7 +297,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
         if is_noise(name):
             continue
         aliased_to = aliases.get(name)
-        key = song_key(aliased_to or name)
+        key = links.get(name) or song_key(aliased_to or name)
         if not key:
             continue
         song = grouped.setdefault(key, {"key": key, "files": []})
@@ -292,7 +316,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
                     else "idea" if seconds < 3600 else "production")
         _, manual, on_deck, since, snoozed, due, task = states.get(key, (key, "", 0, None, "", "", ""))
         manual = manual if manual in STAGE_RANK else ""
-        stage = manual if manual else inferred
+        stage = work_stage(kinds.get(key), manual, inferred)
         stage_type = stage if stage in ("mixing", "mastering") else None
         stage_files = [f for f in files if f["stage"] == stage_type] or files
         open_file = files[0] if files[0]["last_seen"] > stage_files[0]["last_seen"] else stage_files[0]
@@ -307,7 +331,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
         planned_entry = planned_map.get(key)
         song.update(
             title=(song_files or files)[0]["name"],
-            custom_title=names.get(key) or "",
+            custom_title=names.get(key) or (linked_titles.get(key, "") if key in links.values() else ""),
             seconds=seconds,
             recent_seconds=sum(f["recent_seconds"] for f in files),
             last_seen=files[0]["last_seen"],
@@ -335,6 +359,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
             planned=False,
             planned_at=planned_entry[1] if planned_entry else None,
         )
+        song["work_type"] = kinds.get(key, "")
         song["column"] = column_of(song)
         result.append(song)
 
@@ -343,7 +368,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
             continue
         _, manual, on_deck, since, snoozed, due, task = states.get(key, (key, "", 0, None, "", "", ""))
         manual = manual if manual in STAGE_RANK else ""
-        stage = manual if manual else "idea"
+        stage = work_stage(kinds.get(key), manual, "idea")
         plan_status, hold_until, priority = plans.get(key, ("active", "", 0))
         lane_name, lane_pos, lane_deck = lane_rows.get(key, ("", 0, False))
         top_task_id, top_task_text = top_tasks.get(key, (None, ""))
@@ -380,6 +405,7 @@ def load_songs(db_path, now: float | None = None) -> list[dict]:
             "planned": True,
             "planned_at": created_at,
         }
+        song["work_type"] = kinds.get(key, "")
         song["column"] = column_of(song)
         result.append(song)
     return sorted(result, key=lambda s: (-s["last_seen"], s["title"].casefold()))
@@ -527,7 +553,7 @@ def _sync_lane_deck_for_on_deck(
     )
 
 
-def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: int | None = None) -> str:
+def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: int | None = None, *, keep_stage=False) -> str:
     """Make one song On Deck (snoozing the previous one if asked); returns its existing due date."""
     now = time.time() if now is None else now
     today = _local_date(now)
@@ -549,7 +575,7 @@ def put_on_deck(db_path, key, now: float | None = None, snooze_previous_days: in
         if not row or row[0] != key:
             _upsert(conn, key, now, on_deck=1, on_deck_since=now, snoozed_until="")
             _event(conn, key, "on_deck", song["stage"], now)
-        if col == "idea":
+        if col == "idea" and not keep_stage:
             _upsert(conn, key, now, stage="production", released_at=None)
             _event(conn, key, "stage", "production", now)
         _sync_lane_deck_for_on_deck(conn, key, now, preferred_lane=preferred_lane)

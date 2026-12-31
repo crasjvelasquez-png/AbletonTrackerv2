@@ -357,6 +357,8 @@ def get_project(db_path, key: str, now: float | None = None) -> dict:
     if project is None:
         raise LookupError("That song is no longer in the tracker")
     song = next(s for s in all_songs if s["key"] == key)
+    if song.get("work_type"):
+        project["work_type"] = song["work_type"]
     plan = ctx["plans"].get(key) or {}
     own_due = songs._parse_date(song["due_date"])
     linked = sorted((ctx["contacts"][cid] for cid, k in ctx["links"] if k == key and cid in ctx["contacts"]),
