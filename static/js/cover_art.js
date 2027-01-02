@@ -1,30 +1,42 @@
 /* Release artwork shared by the Projects board and the project page.
-   A project without uploaded art gets a gradient picked from its key, so it always looks the same. */
+   A project without uploaded art gets a sleeve picked from its key, so it always looks the same. */
 window.CoverArt = (() => {
   'use strict';
-
-  const GRADIENTS = [
-    ['#83d6ea', '#5a1fd6'],
-    ['#fff6c9', '#bdb585'],
-    ['#ffe03a', '#ff2a12'],
-    ['#2fe59a', '#0b8f86'],
-    ['#ffb7cf', '#c2255c'],
-    ['#c7d2e0', '#3f4d63'],
-    ['#ffc48a', '#7a3b1e'],
-    ['#a5f0c5', '#2456c7'],
-  ];
 
   const MAX_SIDE = 1000;
   const MAX_BASE64 = 900000;
 
-  function gradient(key) {
+  const palettes = [
+    ['#78efc3','#259c7e'], ['#fce7b8','#ee80ae'], ['#96eafa','#6145de'],
+    ['#b4abc9','#e2dbf0'], ['#fff0c5','#cabb97'], ['#ffbad9','#df66de'],
+    ['#aabdfd','#605aca'], ['#ffd3ad','#f67e92'], ['#86e3e1','#60a5ef'],
+    ['#dec4ff','#ee9abc'], ['#e1f3b2','#79b1a0'], ['#ecbca0','#ad86be']
+  ];
+  function colors(key) {
     let hash = 0;
-    for (const ch of String(key ?? '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-    const [from, to] = GRADIENTS[hash % GRADIENTS.length];
-    const x=15+(hash>>>4)%70, y=15+(hash>>>12)%70;
-    return `repeating-radial-gradient(ellipse at ${x}% ${y}%,transparent 0 5%,#ffffff25 5.4%,transparent 6%),
-      radial-gradient(circle at ${100-x}% ${y}%,${from},transparent 60%),
-      linear-gradient(${hash%360}deg,${to},${from} 48%,${to} 75%,#141523)`;
+    for (const ch of String(key)) hash = (Math.imul(hash,31)+ch.codePointAt(0)) >>> 0;
+    // Spread similar set names across the palette, keeping the choice stable across shelves.
+    const hue = (Math.imul(hash,0x9e3779b1) >>> 0) / 2**32;
+    const [a,b] = palettes[Math.floor(hue * palettes.length)];
+    // Slight per-channel variation differentiates projects sharing a palette.
+    const tint=(color,bits)=>'#'+[1,3,5].map((offset,i)=>{
+      const channel=parseInt(color.slice(offset,offset+2),16);
+      const shift=((bits >>> (i*4)) & 15)-8;
+      return Math.max(0,Math.min(255,channel+shift)).toString(16).padStart(2,'0');
+    }).join('');
+    return [tint(a,hash),tint(b,hash>>>12),120 + (hash >>> 8) % 100];
+  }
+  const gradient = ([a,b,angle]) => `linear-gradient(${angle}deg,${a},${b})`;
+  // Store a chosen gradient through the same project artwork API as an upload.
+  function swatch([a,b,angle]) {
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=MAX_SIDE;
+    const ctx=canvas.getContext('2d'), r=angle*Math.PI/180;
+    const x=Math.sin(r),y=-Math.cos(r), mid=MAX_SIDE/2, span=mid*(Math.abs(x)+Math.abs(y));
+    const g=ctx.createLinearGradient(mid-x*span,mid-y*span,mid+x*span,mid+y*span);
+    g.addColorStop(0,a);g.addColorStop(1,b);
+    ctx.fillStyle=g;ctx.fillRect(0,0,MAX_SIDE,MAX_SIDE);
+    return canvas.toDataURL('image/jpeg',.94).split(',')[1];
   }
 
   function url(key, info) {
@@ -34,7 +46,7 @@ window.CoverArt = (() => {
   /* Inner markup for a square cover. Every value placed in it is URL-encoded or from the list above. */
   function html(key, info) {
     const src = url(key, info);
-    return `<span class="cover-art" style="background:${gradient(key)}" aria-hidden="true">${
+    return `<span class="cover-art" style="background:${src ? 'var(--surface)' : gradient(colors(key))}" aria-hidden="true">${
       src ? `<img src="${src.replace(/&/g, '&amp;').replace(/'/g, '&#39;')}" alt="" draggable="false">` : ''
     }</span>`;
   }
@@ -70,5 +82,5 @@ window.CoverArt = (() => {
     }
   }
 
-  return { html, url, fromFile };
+  return { html, url, fromFile, colors, gradient, swatch, palettes };
 })();

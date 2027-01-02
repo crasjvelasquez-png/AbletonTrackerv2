@@ -8,8 +8,10 @@
 (() => {
   try {
     const theme = localStorage.getItem('ableton_tracker_theme');
-    if (theme === 'dark' || theme === 'light') {
-      document.documentElement.dataset.theme = theme;
+    if (theme === 'light') {
+      document.documentElement.dataset.theme = 'light';
+    } else if (theme !== 'system') {
+      document.documentElement.dataset.theme = 'dark';
     }
     const scale = Number(localStorage.getItem('ableton_tracker_ui_scale'));
     if (Number.isFinite(scale) && scale >= 85 && scale <= 120) {
@@ -2547,6 +2549,16 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
     <button class="header-nav-tab" type="button" data-view-target="dashboard">Activity</button>
     <button class="header-nav-tab" type="button" data-view-target="settings">Settings</button>
   </nav>
+      <div class="sub" id="pageSubtitle">
+        <span class="session-status" id="sessionStatus" data-state="unavailable">
+          <span class="session-status__text" id="sessionStatusText">Loading tracking status…</span>
+          <span class="session-status__indicator session-status__indicator--live" id="sessionStatusIndicator" aria-hidden="true">
+            <span class="session-status__dot"></span>
+          </span>
+          <span class="session-timer" id="sessionTimer" hidden></span>
+        </span>
+        <span aria-hidden="true">·</span> <span id="introDate"></span> · <span id="introTime"></span>
+      </div>
   <div class="header-right">
     <button class="btn small command-trigger" id="commandTrigger" type="button" aria-label="Search projects and actions" title="Search projects and actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme">
@@ -2562,21 +2574,7 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 </header>
 
 <div class="page">
-  <div class="intro">
-    <div>
-      <h2 id="pageTitle" class="sr-only">Projects</h2>
-      <div class="sub" id="pageSubtitle">
-        <span class="session-status" id="sessionStatus" data-state="unavailable">
-          <span class="session-status__text" id="sessionStatusText">Loading tracking status…</span>
-          <span class="session-status__indicator session-status__indicator--live" id="sessionStatusIndicator" aria-hidden="true">
-            <span class="session-status__dot"></span>
-          </span>
-          <span class="session-timer" id="sessionTimer" hidden></span>
-        </span>
-        <span aria-hidden="true">·</span> <span id="introDate"></span> · <span id="introTime"></span>
-      </div>
-    </div>
-  </div>
+  <h2 id="pageTitle" class="sr-only">Projects</h2>
   <div id="app">
     <div id="appBoard"><div id="studio" class="studio"></div><div id="boardRoot" hidden></div><div id="sessionTools"></div></div>
     <section id="appProject" hidden></section>
@@ -2710,7 +2708,8 @@ function debounce(fn, wait = 120) {
 function activeTheme() {
   const stored = localStorage.getItem(window.THEME_STORAGE_KEY);
   if (stored === 'light' || stored === 'dark') return stored;
-  return systemTheme.matches ? 'dark' : 'light';
+  if (stored === 'system') return systemTheme.matches ? 'dark' : 'light';
+  return 'dark';
 }
 
 function updateThemeToggle() {
@@ -2724,10 +2723,12 @@ function updateThemeToggle() {
 
 function applyStoredTheme() {
   const stored = localStorage.getItem(window.THEME_STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark') {
-    document.documentElement.dataset.theme = stored;
-  } else {
+  if (stored === 'light') {
+    document.documentElement.dataset.theme = 'light';
+  } else if (stored === 'system') {
     delete document.documentElement.dataset.theme;
+  } else {
+    document.documentElement.dataset.theme = 'dark';
   }
   updateThemeToggle();
 }
@@ -2999,7 +3000,7 @@ document.getElementById('headerNav')?.addEventListener('keydown', event => {
   if (next) setActiveView(next.dataset.viewTarget);
 });
 systemTheme.addEventListener('change', () => {
-  if (!localStorage.getItem(window.THEME_STORAGE_KEY)) updateThemeToggle();
+  if (localStorage.getItem(window.THEME_STORAGE_KEY) === 'system') updateThemeToggle();
 });
 applyStoredTheme();
 hydrateUiScaleSetting();
@@ -4738,7 +4739,7 @@ function render(data) {
   };
 
   const historyOpen = !!document.querySelector('.history-card details[open]');
-  const rankingOpen = !!document.querySelector('#projectRankingDetails[open], .monthly-campaign details[open]');
+  const rankingOpen = !!document.querySelector('#projectRankingDetails[open]');
   const visibleRecent = recent.filter(row => showShortSessions || !row.end_time || row.active_seconds >= 60 || Object.keys(row.session_notes || {}).length || Object.keys(row.session_todos || {}).length);
   document.getElementById('appDashboard').innerHTML = `
     <section class="chart-card chart-card-wide weekly-quest" aria-label="Weekly pace">
@@ -4755,16 +4756,12 @@ function render(data) {
 
     </section>
 
-    <div class="table-card monthly-campaign">
-      <div class="section-head campaign-head">
-        <h3 class="section-title">Projects <em>this month</em></h3>
-        <div class="campaign-head-actions"><div class="campaign-summary">${fmt.dur(summary.month_seconds || 0)} · ${monthlyProjectCount} project${monthlyProjectCount === 1 ? '' : 's'}</div></div>
-      </div>
+    <details class="optional-section monthly-campaign" id="projectRankingDetails" ${rankingOpen ? 'open' : ''}>
+      <summary>Projects ${escapeHtml(monthSub)} <small>${fmt.dur(summary.month_seconds || 0)} · ${monthlyProjectCount} project${monthlyProjectCount === 1 ? '' : 's'}</small></summary>
       ${campaignRows.length === 0
         ? `<div class="empty"><p>No project activity</p><small>Recorded time in ${escapeHtml(monthName)} will appear here.</small></div>`
-        : `<div class="campaign-list">${campaignRows.slice(0, 3).map(campaignRowHtml).join('')}</div>
-          <details class="overview-disclosure" id="projectRankingDetails" ${rankingOpen ? 'open' : ''}><summary>View full project ranking <span>${campaignRows.length} project${campaignRows.length === 1 ? '' : 's'}</span></summary><div class="campaign-list">${campaignRows.map(campaignRowHtml).join('')}</div></details>`}
-    </div>
+        : `<div class="campaign-list">${campaignRows.map(campaignRowHtml).join('')}</div>`}
+    </details>
 
     <div class="detail-modal-backdrop" id="detailModal" aria-hidden="true">
       <div class="modal detail-modal" id="detailModalPanel" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">

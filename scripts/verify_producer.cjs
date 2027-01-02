@@ -13,9 +13,11 @@ for(const [type,stages] of [['Mix',0],['Master',0],['Song',3],['Song + Mix',4],[
  const saved=p.waitForResponse(r=>r.url().endsWith('/api/studio')&&r.request().method()==='GET');
  await p.selectOption('#kind',type);
  await saved;
- await p.waitForFunction(n=>document.querySelectorAll('#stage option').length===n,stages);
+ await p.waitForFunction(n=>document.querySelectorAll('[data-do=setStage]').length===n,stages);
 }
-await p.selectOption('#stage','mixing');
+await p.click('[data-do=setStage][data-key=mixing]');
+await p.waitForSelector('[data-key=mixing][aria-current=step]');
+assert.equal(await p.locator('.stage-track .lit').count(),4);
 await p.waitForFunction(()=>document.querySelectorAll('#setRows .fileItem')[1].textContent.includes('Opens by default'));
 
 await click('back');await p.locator('#studioList button',{hasText:'Analog Drums'}).click();await click('pick');

@@ -30,6 +30,7 @@
   let inited = false;
   let lastData = null;
   let mountedAt = 0;
+  let themeObserver = null;
 
   // ── helpers ─────────────────────────────────────────────────────────
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -644,8 +645,8 @@
   // ── appearance ─────────────────────────────────────────────────────
   function currentThemeChoice() {
     const stored = localStorage.getItem(window.THEME_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') return stored;
-    return 'system';
+    if (stored === 'light' || stored === 'system') return stored;
+    return 'dark';
   }
 
   function syncThemePicker() {
@@ -662,10 +663,10 @@
   }
 
   function applyTheme(choice) {
-    if (choice === 'light' || choice === 'dark') {
+    if (choice === 'light' || choice === 'dark' || choice === 'system') {
       localStorage.setItem(window.THEME_STORAGE_KEY, choice);
     } else {
-      localStorage.removeItem(window.THEME_STORAGE_KEY);
+      localStorage.setItem(window.THEME_STORAGE_KEY, 'dark');
     }
     if (typeof window.applyStoredTheme === 'function') window.applyStoredTheme();
     syncThemePicker();
@@ -1112,6 +1113,13 @@
     bindCategoryDelegation(root);
     bindScaleControl(root);
     syncThemePicker();
+    if (!themeObserver && typeof MutationObserver === 'function') {
+      themeObserver = new MutationObserver(() => syncThemePicker());
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+    }
     loadUiScale(appSettingsPromise);
     refreshGoals();
     loadWeekStartDay(appSettingsPromise);

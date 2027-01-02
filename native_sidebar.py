@@ -31,7 +31,7 @@ CORNER_RADIUS = 18
 ANIM_SECONDS = 0.16
 TOOLBAR_ID = "TrackerMainToolbar"
 THEME_BG = {
-    "dark": (0x20 / 255.0, 0x22 / 255.0, 0x25 / 255.0),
+    "dark": (0x18 / 255.0, 0x18 / 255.0, 0x1A / 255.0),
     "light": (0xF3 / 255.0, 0xF4 / 255.0, 0xF6 / 255.0),
 }
 
@@ -81,7 +81,7 @@ def _reduce_motion():
 
 
 class PillRowView(AK.NSTableRowView):
-    """Selection pill: larger, rounded, with a clear accent border."""
+    """Selection pill: rounded, with a subtle accent border."""
 
     def drawSelectionInRect_(self, dirty):
         if self.selectionHighlightStyle() == AK.NSTableViewSelectionHighlightStyleNone:
@@ -89,10 +89,10 @@ class PillRowView(AK.NSTableRowView):
         rect = FN.NSInsetRect(self.bounds(), 8, 2)
         path = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(rect, PILL_RADIUS, PILL_RADIUS)
         accent = AK.NSColor.controlAccentColor()
-        accent.colorWithAlphaComponent_(0.24).setFill()
+        accent.colorWithAlphaComponent_(0.16).setFill()
         path.fill()
-        accent.colorWithAlphaComponent_(0.85).setStroke()
-        path.setLineWidth_(1.5)
+        accent.colorWithAlphaComponent_(0.32).setStroke()
+        path.setLineWidth_(1.0)
         path.stroke()
 
     def isEmphasized(self):
@@ -235,7 +235,7 @@ class SidebarController(AK.NSObject):
         if self._selection_changed:
             self._selection_changed = False
             return
-        row = self.outline.clickedRow() if self.outline is not None else -1
+        row = sender.clickedRow()
         if row < 0:
             return
         item = self.outline.itemAtRow_(row)
@@ -369,6 +369,7 @@ class NativeSidebar:
         self.detail_view = detail_view
         def _picked(view_id):
             on_select(view_id)
+            self.set_collapsed(True)
 
         self.controller = SidebarController.alloc().initWithSelect_(_picked)
         self._collapsed = False
@@ -540,6 +541,8 @@ class NativeSidebar:
         detail_target = self._detail_frame(collapsed)
         alpha_target = 0.0 if collapsed else 1.0
         if not collapsed:
+            # Keyboard selections may close the panel without a paired click.
+            self.controller._selection_changed = False
             self.glass.setHidden_(False)
         if animate and not _reduce_motion():
             def _anim(ctx):

@@ -462,7 +462,7 @@ def run_window() -> None:
             width=1280,
             height=860,
             min_size=(900, 650),
-            background_color="#202225",
+            background_color="#18181a",
         )
         window.events.shown += activate_current_app
 

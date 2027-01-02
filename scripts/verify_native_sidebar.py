@@ -2,7 +2,7 @@
 """E2E: real NSWindow + collapsible glass sidebar. Writes report.json + screenshots.
 
 Failure modes covered: rows missing or wrong labels or section headings present,
-selection not reaching the callback, sidebar hiding unexpectedly after a pick,
+selection not reaching the callback, sidebar remaining open after a pick,
 programmatic select echoing back, detail view overlapping behind the sidebar
 when open or not filling full width when hidden, toolbar toggle not flipping
 shown (232px) <-> hidden, window resize across 1100px not auto-switching or
@@ -73,16 +73,24 @@ r["expanded_via_responder_chain"] = (
 r["detail_beside_expanded"] = detail_matches(sb, hidden=False)
 
 for name in ("Settings", "Activity", "Projects"):
-    ov.selectRowIndexes_byExtendingSelection_(FN.NSIndexSet.indexSetWithIndex_(titles.index(name)), False); pump(0.1)
+    ov.selectRowIndexes_byExtendingSelection_(FN.NSIndexSet.indexSetWithIndex_(titles.index(name)), False)
+    pump()
+    r["closed_after_" + name] = sb.collapsed and sb.glass.isHidden() and detail_matches(sb, hidden=True)
+    sb.toggle()
+    pump()
 r["callback_sequence_ok"] = picked == ["settings", "dashboard", "board"]
-pump(0.4)
-r["never_hides_after_pick"] = (
-    not sb.collapsed
-    and sb.glass.frame().origin.x == ns.MARGIN
-    and sb.glass.alphaValue() == 1.0
-    and abs(sb.glass.frame().size.width - ns.EXPANDED_WIDTH) < 1.0
-)
+
+# Exercise the action sent when clicking the already highlighted row.
+class RepeatClick:
+    def clickedRow(self):
+        return ov.selectedRow()
+
+sb.controller.outlineClicked_(RepeatClick())
+pump()
+r["reselect_closes_once"] = picked == ["settings", "dashboard", "board", "board"] and sb.glass.isHidden()
 shot("after_pick.png")
+sb.toggle()
+pump()
 
 n = len(picked); sb.select("settings"); pump(0.1)
 r["programmatic_select_silent"] = len(picked) == n

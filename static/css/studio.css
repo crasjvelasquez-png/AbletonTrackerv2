@@ -53,3 +53,72 @@
  #studio .studio-row>:last-child{text-align:right}
  #studio .studio-row>:nth-child(3){font-size:13px;color:var(--ink-3)}
 }
+
+/* Activity */
+.activity-tools h2{margin-right:auto}
+#historySearch{width:min(310px,45%)}
+#historyView #range{height:39px}
+#historyView #dates{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+#historyView .activity-overview{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+  gap:clamp(24px,6vw,90px);padding:24px 28px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 7%,var(--bg-card-strong)),var(--bg-card-strong) 65%);
+}
+.activity-total{font-size:clamp(34px,4vw,48px);font-weight:650;letter-spacing:-.055em;line-height:1.25}
+.activity-counts,.trend-axis,.trend-caption{display:flex;gap:16px;color:var(--ink-3);font-size:13px}
+.activity-counts{margin-top:10px;flex-wrap:wrap;gap:4px 16px}
+.activity-counts b,.trend-caption b{color:var(--ink)}
+.trend-axis,.trend-caption{justify-content:space-between;gap:6px;font-size:12px}
+.time-bars{display:flex;height:92px;margin:9px 0 6px;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 33.33%)}
+.time-bars span{flex:1;display:flex;align-items:end;justify-content:center;cursor:crosshair}
+.time-bars i{width:80%;max-width:40px;height:var(--level);min-height:2px;border-radius:4px 4px 1px 1px;background:linear-gradient(hsl(var(--tone) 88% 63%),hsl(var(--tone) 80% 54% / .6));pointer-events:none}
+.time-bars span:is(:hover,:focus-visible){background:var(--accent-soft)}
+.time-bars span:is(:hover,:focus-visible) i{background:var(--accent)}
+.time-projects h3 small{margin-left:5px;font-weight:500}
+.time-project>summary{display:grid;grid-template-columns:10px minmax(0,1.4fr) minmax(0,1fr) 82px;align-items:center;gap:12px}
+.time-project>summary::-webkit-details-marker{display:none}
+.time-project>summary::before{content:'';width:6px;height:6px;border:solid var(--ink-3);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.time-project[open]>summary::before{transform:rotate(45deg)}
+.time-project>summary strong{text-align:right;font-variant-numeric:tabular-nums}
+.time-meter{height:7px;border-radius:5px;background:var(--bar-bg)}
+.time-meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#368bfc,#8764ed)}
+.studio .more-projects>.time-project{margin-left:0}
+.more-projects>summary{color:var(--accent);font-weight:550;text-align:center;padding-bottom:0}
+#historyView .session{overflow-wrap:anywhere;display:flow-root}
+@media(max-width:700px){
+  #historyView .activity-overview{grid-template-columns:1fr;gap:18px;padding:18px}
+  #historySearch{order:3;width:100%}
+  .time-project>summary{grid-template-columns:10px minmax(0,1fr) auto;gap:7px}
+  .time-meter{grid-row:2;grid-column:2/-1;height:4px}
+  .time-bars{height:68px}
+}
+
+/* Project library and Activity share the same card edges and controls. */
+.studio .panel:not(.records){border-radius:var(--radius);box-shadow:var(--panel-depth)}
+.studio :is(button,input,select){transition:background-color .14s,border-color .14s,box-shadow .14s}
+.studio button:not(.sleeve,.name,.primary,.tabs button),.studio :is(input[type=search],select){
+  background-color:var(--bg-elev);border-color:var(--border);box-shadow:0 1px 2px #1018310a
+}
+.studio button:not(.sleeve,.name,.primary):hover{background-color:var(--accent-soft);border-color:var(--accent-line)}
+.studio button.primary{
+  color:white;background:linear-gradient(#3875ee,#2259ce);border:1px solid #2457c4;
+  box-shadow:inset 0 1px #ffffff35,0 2px 4px #174bb22b
+}
+.studio button.primary:hover{background:#194dbb}
+#studio .tabs{gap:3px;margin:20px 0 12px}
+#studio .tabs button.selected{background:var(--bg-elev);box-shadow:var(--selection-depth);color:var(--ink);font-weight:650}
+#studio .studio-row.dim{font-size:12px;padding:0 0 10px}
+#studio .studio-row.dim b{font-weight:550}
+#studio .studio-row:not(.dim){border-color:var(--row-border)}
+#studio .studio-row:last-child{padding-bottom:0}
+#studio .studio-row .art{width:44px;height:44px;border-radius:9px}
+#studio .studio-row .name{font-size:14px;line-height:1.25}
+#studio .studio-row .phase{color:var(--ink-2)}
+#studio .studio-row>:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#historyView .activity-total{font-variant-numeric:tabular-nums}
+#historyView .time-project>summary{padding-block:15px}
+#historyView .time-meter i{background:linear-gradient(90deg,#326bea,#779cfe)}
+@media(max-width:680px){
+  #studio .tabs button{padding:7px 8px}
+  #studio .studio-row .grow{min-width:0}
+}

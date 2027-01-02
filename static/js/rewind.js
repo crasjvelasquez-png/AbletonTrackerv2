@@ -7,17 +7,6 @@
     'message manager_popup', 'input config', 'save synplant patch', 'bounce...',
   ]);
 
-  const GRADIENTS = [
-    ['#83d6ea', '#5a1fd6'],
-    ['#fff6c9', '#bdb585'],
-    ['#ffe03a', '#ff2a12'],
-    ['#2fe59a', '#0b8f86'],
-    ['#ffb7cf', '#c2255c'],
-    ['#c7d2e0', '#3f4d63'],
-    ['#ffc48a', '#7a3b1e'],
-    ['#a5f0c5', '#2456c7'],
-  ];
-
   const state = {
     dialog: null,
     history: [],
@@ -281,12 +270,6 @@
     };
   }
 
-  function coverGradientColors(key) {
-    let hash = 0;
-    for (const ch of String(key ?? '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-    return GRADIENTS[hash % GRADIENTS.length];
-  }
-
   function loadCoverImage(song) {
     const coverVer = song?.project?.release_info?.cover;
     if (!song?.key || !coverVer) return Promise.resolve(null);
@@ -432,7 +415,7 @@
       const sy = (coverImg.naturalHeight - side) / 2;
       ctx.drawImage(coverImg, sx, sy, side, side, artX, artY, artSize, artSize);
     } else {
-      const [c1, c2] = coverGradientColors(data.topSong?.key || data.monthKey);
+      const [c1, c2] = CoverArt.colors(data.topSong?.key || data.monthKey);
       const grad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
       grad.addColorStop(0, c1);
       grad.addColorStop(1, c2);

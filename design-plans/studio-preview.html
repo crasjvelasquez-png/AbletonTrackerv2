@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tracker · Project preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0}#studio{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;color:#f6f6f7;background:#18181a;min-height:640px;--sub:#b5b5bc;--line:#363639;--panel:#232325;--mint:#65e8bb;container-type:inline-size}
+#studio :is(h1,h2,p){margin:0}#studio h1{font-size:32px;line-height:1.15;letter-spacing:-.035em;font-weight:600}#studio h2{font-size:18px;letter-spacing:-.02em;font-weight:600}
+button,input,select{font:inherit;color:inherit}button,select,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:8px;background:#303033;padding:8px 12px;white-space:nowrap;cursor:pointer;transition:background-color .14s,scale .14s}button:hover,select:hover{background-color:#414145}button:active{scale:.96}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+svg{width:16px;height:16px;flex:none;vertical-align:middle}.row,header,.tools,.split,.meta,.caption,.item{display:flex;align-items:center;gap:12px}.split,.caption{justify-content:space-between}.tools{gap:8px;flex-wrap:wrap}.meta,small,.muted{font-size:13px;color:var(--sub)}.meta{gap:8px;flex-wrap:wrap}header{height:48px;padding:0 24px;border-bottom:1px solid #ffffff0f;background:#1e1e20}header b{font-size:15px}header small{display:flex;align-items:center;gap:8px;margin-left:auto}.dot{height:8px;width:8px;border-radius:50%;background:#63cd84}.lights{width:12px;height:12px;border-radius:50%;background:#ff605c;box-shadow:20px 0 #ffbd44,40px 0 #00ca4e;margin-right:52px}
+main{max-width:1440px;margin:auto;padding:20px 32px 32px}.ghost{background:transparent;color:var(--sub);padding:6px 8px}.back{margin-left:-8px}.primary{background:#f2f2f4;color:#19191b;font-weight:500}.primary:hover{background:#dcdce1}.art{background:var(--art);border-radius:16px;aspect-ratio:1;box-shadow:inset 0 0 0 1px #ffffff1a;flex:none;position:relative}
+.identity{display:flex;align-items:center;gap:24px;margin:20px 0 28px}.identity .art{width:144px}.identity .art button,.play{position:absolute;right:8px;bottom:8px;background:#16161aae;color:white;padding:8px;border-radius:10px}.identity .art button:hover,.play:hover{background:#18181a}.grow{flex:1;min-width:0}.identity .meta{margin:8px 0 16px}.stageLine{display:flex;gap:4px;margin-top:12px}.stageLine i{flex:1;height:10px;background:#414146;border-radius:3px}.stageLine i:first-child{border-radius:6px 3px 3px 6px}.stageLine i:last-child{border-radius:3px 6px 6px 3px}.stageLine .lit{background:var(--ink)}.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:8px 0 24px}.stages button{padding:4px 0;justify-content:flex-start;background:none;color:var(--sub);font-size:13px}.stages button:hover,.stages .current{color:var(--ink);text-decoration:underline;text-underline-offset:4px}.stages .current{text-decoration:none;font-weight:600}
+.player,.priority{background:var(--panel);border:1px solid #ffffff0d;border-radius:16px;padding:20px 24px}.player select{background:transparent;padding:4px 0;color:var(--sub);max-width:55%}.wave{width:100%;height:68px;display:block}.transport{margin:16px 0 8px;gap:16px}.transport button{height:44px;width:44px;border-radius:50%;flex:none}.transport button svg,.play svg{width:20px;height:20px}.cue{display:flex;gap:12px;align-items:center;color:#d6d6da;margin:12px 0 0 60px;font-size:13px}.cue time{color:var(--ink)}.cue button{margin-left:auto}
+.cols{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;margin-top:24px}.item{min-height:48px;border-bottom:1px solid var(--line);gap:8px;padding:8px 0}.item small{margin-left:auto;white-space:nowrap}.check{height:18px;width:18px;position:relative;border:1.5px solid #ababaf;padding:0;border-radius:50%;background:none;flex:none}.check:after{content:"";position:absolute;inset:-6px}.check.done{background:var(--ink);color:#18181a;border:0}.done+span{text-decoration:line-through;color:var(--sub)}.notes{color:#d0d0d5;padding:12px 0;line-height:1.6}.link{margin-top:16px}.side{padding-top:4px}.side .item{color:#d0d0d5}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:32px 24px}.grid .art{display:block;width:100%;cursor:pointer}.tile{position:relative;min-width:0}.play{bottom:0;right:0;padding:12px;border-radius:12px}.caption{gap:4px;margin:12px 0 0}.title{font-size:17px;letter-spacing:-.02em;font-weight:600;background:none;padding:0;white-space:normal;text-align:left}.title:hover{background:none;text-decoration:underline}article .ghost{padding:4px}article .row{gap:8px;margin:12px 0 4px;font-size:13px}article .stageLine{margin:12px 0 16px}article .stageLine i{height:10px}article .meta{justify-content:space-between}.search{display:flex;align-items:center;gap:8px;background:#242427;border:1px solid #39393e;border-radius:8px;padding:8px 12px;flex:1;color:var(--sub)}input{min-width:0;width:100%;background:none;border:0}.priority{margin:24px 0 16px;gap:16px;padding:16px 20px}.priority .art{width:72px;border-radius:10px}.tabs{margin-bottom:20px;flex-wrap:wrap}.tabs .tools{gap:4px}.tabs .ghost{padding:6px 10px}.tabs .selected{background:#39393d;color:white}.badge{font-size:12px;letter-spacing:0}.intro{gap:24px}.hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#fafafa;color:#19191b;padding:8px 16px;border-radius:8px;z-index:5;max-width:90%}
+@container(max-width:1050px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 16px}.identity{gap:16px}.identity .art{width:120px}.cols{gap:24px}main{padding:16px 24px 24px}}
+@container(max-width:840px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.identity{flex-wrap:wrap}.identity .tools{width:100%}.cols{grid-template-columns:1fr 1fr}.priority{flex-wrap:wrap}.priority .tools{width:100%}.intro{gap:12px}.player{padding:16px}.item{flex-wrap:wrap}.cue{margin-left:0}article .row{align-items:flex-start}}
+@container(max-width:580px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:0 12px;gap:8px}.lights{display:none}main{padding:12px 16px}.intro{flex-wrap:wrap}.search{order:3;flex-basis:100%}.intro h1{flex:1}.identity .art{width:88px}.identity .meta{margin:4px 0}.identity{gap:12px;margin:16px 0}.cols{grid-template-columns:1fr}.stages button{font-size:11px}.tools button{font-size:13px;padding:8px}.cue{flex-wrap:wrap}.transport{gap:8px}.player{padding:12px}article .meta{font-size:12px}.title{font-size:15px}.tabs .tools{flex-wrap:wrap}#studio h1{font-size:24px}.stageLine{gap:3px}.priority{padding:12px;gap:8px}.priority .art{width:56px}.item small{font-size:12px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{scale:1}}
+</style>
+<div id="studio"><header><span class="lights"></span><span id="mark"></span><b>Tracker</b><small><i class="dot"></i>Ableton connected</small></header><main></main><div class="hint" hidden role="status"></div></div>
+<script>
+const main=document.querySelector('main'),stages=['Idea','Production','Recording','Mixing','Mastering'];
+const paths={wave:'M2 10v4m4-8v12m4-16v20m4-17v14m4-11v8m4-6v4',back:'m15 5-7 7 7 7',play:'M6 4l13 8-13 8Z',more:'M5 12h.1M12 12h.1M19 12h.1',edit:'m4 16 12-12 4 4-12 12H4Zm10-10 4 4',file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 15h6m-3-3v6',plus:'M12 4v16M4 12h16',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',calendar:'M4 6h16v15H4Zm4-3v5m8-5v5M4 11h16',check:'m5 12 5 5 9-10',grid:'M4 4h6v6H4Zm10 0h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z',list:'M4 6h16M4 12h16M4 18h16'};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(k==='play'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='more'?4:1.7)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
+document.querySelector('#mark').innerHTML=icon('wave');
+const data=[
+['Night Drive',4,'4h 12m','Tighten the second verse','Today','#66edbb','#289d7c','Check the vocal delay','Print the instrumental','Let the bass breathe before the second verse. Try the shorter delay on the last word.','Bring the vocal up here','3:48'],
+['4pack - JT',1,'52m','Finish the hook','Tomorrow','#d2ee9f','#ed86b7','Record a scratch vocal','Try a slower tempo','Keep the first melody. Leave two bars open before the hook.','Try the alternate melody','2:39'],
+['Eastside Lover',2,'2h 08m','Layer the drums','Jan 5','#8ce6ef','#7147e9','Shape the bass','Record the bridge','Try a dry snare against the wide synths. Keep the kick from take two.','Drop the hats for one bar','3:24'],
+['After Hours',4,'3h 24m','Check vocal levels','Jan 8','#aea4c8','#e0dcf3','Check the mono mix','Send the rough mix','Keep the breaths in the intro. Compare the outro on headphones.','Listen for the double','4:01'],
+['Soft Focus',5,'5h 10m','Export final master','Jan 10','#fff0c3','#cfc19b','Check the fade','Archive stems','Keep the soft attack on the piano. Confirm the tail survives the final export.','Check the limiter','3:52']];
+let index=0,timer;const completed=new Set();
+function theme(p){return '--ink:'+p[5]+';--art:linear-gradient(145deg,'+p[5]+','+p[6]+')'}
+function meter(p){return '<div class="stageLine" role="img" aria-label="Stage '+p[1]+' of 5">'+stages.map((s,i)=>'<i class="'+(i<p[1]?'lit':'')+'"></i>').join('')+'</div>'}
+const more='<button class="ghost" aria-label="More options">'+icon('more')+'</button>';
+const actions='<div class="tools"><button>Focus mode</button><button class="primary">Open in Ableton</button></div>';
+function check(t){const done=completed.has(t);return '<button class="check'+(done?' done':'')+'" data-task="'+t+'" aria-label="Complete '+t+'" aria-pressed="'+done+'">'+(done?icon('check'):'')+'</button>'}
+function task(t,d){return '<div class="item">'+check(t)+'<span>'+t+'</span><small>'+d+'</small></div>'}
+function waveform(){
+let bars='';
+for(let i=0;i<260;i++){let v=Math.abs(Math.sin(i*537.72+index))*0.65+.35,h=3+v*(16+35*Math.abs(Math.sin(i*.043+index)))*(i<12||i>246?.4:1);bars+='<rect x="'+i*4+'" y="'+(32-h/2)+'" width="2.6" height="'+h+'" rx="1" fill="'+(i<96?'var(--ink)':'#79797f')+'"/>'}
+return '<svg class="wave" viewBox="0 0 1040 64" preserveAspectRatio="none">'+bars+'<path d="M384 0V64" stroke="white" stroke-width="2"/></svg>'}
+function detail(i){
+ index=i;const p=data[i];main.style.cssText=theme(p);
+ main.innerHTML=`
+ <div class="split"><button class="ghost back" data-gallery>${icon('back')}All projects</button><div class="tools"><span class="muted">Active</span>${more}</div></div>
+ <div class="identity"><div class="art"><button aria-label="Change cover">${icon('edit')}</button></div>
+ <div class="grow"><h1>${p[0]}</h1><div class="meta">Song · ${p[2]} tracked</div><div class="row"><b>${stages[p[1]-1]}</b><small>Stage ${p[1]} of 5</small></div></div>${actions}</div>
+ ${meter(p)}<div class="stages">${stages.map((s,j)=>'<button data-stage="'+(j+1)+'" class="'+(p[1]===j+1?'current':'')+'">'+s+'</button>').join('')}</div>
+ <section class="player"><div class="split"><h2>Latest bounce</h2><select aria-label="Bounce version"><option>${p[0]} v3.wav</option><option>${p[0]} v2.wav</option></select></div>
+ <div class="row transport"><button class="primary" aria-label="Preview audio">${icon('play')}</button><div class="grow">${waveform()}</div><small>1:24 / ${p[11]}</small></div>
+ <div class="cue"><time>1:24</time>${p[10]}<button class="ghost">${icon('plus')}Add note</button></div></section>
+ <div class="cols"><section><div class="split"><h2>Next steps</h2><button class="ghost">${icon('plus')}Add step</button></div>
+ ${task(p[3],p[4])}${task(p[7],'')}${task(p[8],'')}
+ <div class="item">${icon('calendar')}Project deadline<small>Jan 15</small></div>
+ <button class="ghost link">Reminders ${icon('more')}</button></section>
+ <section class="side"><div class="split"><h2>Notes</h2><button class="ghost" aria-label="Edit notes">${icon('edit')}</button></div><p class="notes">${p[9]}</p>
+ <div class="split link"><h2>Linked Ableton sets</h2><button class="ghost" aria-label="Add sets">${icon('plus')}</button></div>
+ <div class="item">${icon('file')}${p[0]} v3.als<small>${p[2]}</small>${more}</div></section></div>`;
+}
+function gallery(){
+ main.style.cssText=theme(data[0]);
+ main.innerHTML=`<div class="row intro"><h1>Projects</h1><label class="search">${icon('search')}<input type="search" placeholder="Search projects and sets" aria-label="Search projects"></label><button>${icon('plus')}New project</button></div>
+ <div class="row priority"><button class="art" data-open="0" aria-label="Open Night Drive"></button><div class="grow"><small>Up next</small><h2>Night Drive</h2><div class="meta">Tighten the second verse · Due today</div></div>${actions}</div>
+ <div class="split tabs"><div class="tools">${['Active','Potential','Waiting','Finished','Archived'].map((s,i)=>'<button class="ghost '+(i?'':'selected')+'">'+s+'</button>').join('')}</div><div class="tools"><button aria-label="Gallery">${icon('grid')}</button><button class="ghost" aria-label="List">${icon('list')}</button>${more}</div></div>
+ <div class="grid">${data.map((p,j)=>`<article style="${theme(p)}"><div class="tile"><button class="art" data-open="${j}" aria-label="Open ${p[0]}"></button><button class="play" aria-label="Preview audio">${icon('play')}</button></div>
+ <div class="caption"><button class="title" data-open="${j}">${p[0]}</button>${more}</div><div class="meta"><span>${stages[p[1]-1]} · ${p[2]}</span><span>${p[1]}/5</span></div>${meter(p)}
+ <div class="row">${check(p[3])}<span>${p[3]}</span></div><div class="meta">${icon('calendar')}${p[4]}</div></article>`).join('')}</div>`;
+ main.querySelector('input').oninput=e=>main.querySelectorAll('article').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+}
+main.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-gallery'))gallery();
+ else if(b.hasAttribute('data-open'))detail(+b.dataset.open);
+ else if(b.dataset.stage){data[index][1]=+b.dataset.stage;detail(index);return}
+ else if(b.classList.contains('check')){const done=b.classList.toggle('done');if(done)completed.add(b.dataset.task);else completed.delete(b.dataset.task);b.innerHTML=done?icon('check'):'';b.setAttribute('aria-pressed',done);return}
+ else{const t=document.querySelector('.hint');t.hidden=false;t.textContent='Design preview only';clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,1400);return}
+ window.scrollTo(0,0);
+};
+location.hash==='#gallery'?gallery():detail(0);
+</script></html>
