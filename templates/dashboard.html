@@ -2526,11 +2526,14 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 <link rel="stylesheet" href="/static/css/library.css">
 <link rel="stylesheet" href="/static/css/focus.css">
 <link rel="stylesheet" href="/static/css/rewind.css">
+<link rel="stylesheet" href="/static/css/collection.css">
+<link rel="stylesheet" href="/static/css/appearance.css">
 </head>
 <body>
 <div class="page-bg" aria-hidden="true"></div>
 <header>
   <div class="logo">
+    <button class="brand-tools" type="button" popovertarget="trackerTools" aria-label="Tracker search and theme" title="Search and theme"></button>
     <div class="logo-icon">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
         <rect x="1"  y="8" width="2" height="4"  rx="1"/>
@@ -2559,7 +2562,7 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
         </span>
         <span aria-hidden="true">·</span> <span id="introDate"></span> · <span id="introTime"></span>
       </div>
-  <div class="header-right">
+  <div class="header-right" id="trackerTools" popover>
     <button class="btn small command-trigger" id="commandTrigger" type="button" aria-label="Search projects and actions" title="Search projects and actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme">
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">

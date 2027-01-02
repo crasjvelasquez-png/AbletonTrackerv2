@@ -43,7 +43,7 @@ SOURCE_DIRS = ("templates", "static")
 APPS = {
     "Tracker": {
         "bundle_id": "com.abletontracker.tracker",
-        "accent": "#3B82F6",
+        "accent": "#D6603E",
         "ui_element": True,
         "entry": "dashboard_window.py",
     },
@@ -368,28 +368,18 @@ int main(int argc, char **argv) {{
 
 
 def build_icon(app_name: str, accent: str) -> Path:
-    """Create a restrained generic icon as a PNG-backed ICNS file."""
+    """Flat three-bar waveform on warm white."""
     icns = DIST_DIR / f"{app_name}.icns"
-
-    image = Image.new("RGBA", (MASTER_SIZE, MASTER_SIZE), (0, 0, 0, 0))
+    image = Image.new("RGBA", (MASTER_SIZE, MASTER_SIZE))
     draw = ImageDraw.Draw(image)
-    inset = ICON_INSET
-    draw.rounded_rectangle(
-        (inset, inset, MASTER_SIZE - inset, MASTER_SIZE - inset),
-        radius=210,
-        fill=accent,
-    )
-    white = (255, 255, 255, 245)
-    if app_name == "Tracker":
-        widths = 54
-        heights = (150, 280, 430, 280, 150)
-        gap = 54
-        total = len(heights) * widths + (len(heights) - 1) * gap
-        x = (MASTER_SIZE - total) // 2
-        for height in heights:
-            y = (MASTER_SIZE - height) // 2
-            draw.rounded_rectangle((x, y, x + widths, y + height), radius=27, fill=white)
-            x += widths + gap
+    edge = MASTER_SIZE - ICON_INSET - 1
+    draw.rounded_rectangle((ICON_INSET, ICON_INSET, edge, edge), 190, "#F8F5EE")
+
+    center = MASTER_SIZE // 2
+    for offset, height in ((-154, 226), (0, 464), (154, 226)):
+        x = center + offset
+        top = center - height // 2
+        draw.rounded_rectangle((x - 52, top, x + 51, top + height - 1), 52, accent)
 
     # ICNS supports PNG payloads directly. Building the chunks here avoids
     # iconutil, which rejects valid icon sets on some current macOS releases.

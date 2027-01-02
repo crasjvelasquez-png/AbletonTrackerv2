@@ -1,6 +1,7 @@
 <div class="settings-shell" data-settings-root>
+  <h1 class="settings-heading">Settings</h1>
   <div class="settings-layout">
-    <nav class="settings-sidebar" data-settings-sidebar role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+    <nav class="settings-sidebar" data-settings-sidebar role="tablist" aria-label="Settings sections" aria-orientation="horizontal">
       <button class="settings-nav-tab is-active" type="button" tabindex="0" role="tab" aria-selected="true" id="settingsTabGeneral" aria-controls="settingsPaneGeneral" data-tab-target="general">General</button>
       <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabAppearance" aria-controls="settingsPaneAppearance" data-tab-target="appearance">Appearance</button>
       <button class="settings-nav-tab" type="button" tabindex="-1" role="tab" aria-selected="false" id="settingsTabProjects" aria-controls="settingsPaneProjects" data-tab-target="projects">Projects &amp; Categories</button>
@@ -108,34 +109,54 @@
 
       <!-- ───────────────────────────  APPEARANCE TAB  ────────────────────────── -->
       <div class="settings-pane" data-tab-pane="appearance" role="tabpanel" id="settingsPaneAppearance" aria-labelledby="settingsTabAppearance">
-        <section class="chart-card settings-card" data-settings-section="appearance">
+        <section class="chart-card settings-card appearance-theme-card" data-settings-section="appearance">
           <div class="section-head">
-            <h3 class="section-title">Theme</h3>
-            <span class="section-meta" data-theme-meta>system</span>
+            <h2 class="section-title appearance-section-title">Theme</h2>
+            <span class="section-meta sr-only" data-theme-meta>system</span>
           </div>
-          <p class="settings-copy">
-            <strong>System</strong> follows your macOS appearance.
+          <p class="settings-copy appearance-copy">
+            System follows your macOS appearance.
           </p>
           <div class="theme-picker" role="radiogroup" aria-label="Theme">
-            <button class="theme-option" type="button" role="radio" data-theme-option="light">
-              <span class="theme-option-swatch theme-option-swatch--light" aria-hidden="true"></span>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-option="light">
+              <span class="theme-preview-frame" aria-hidden="true">
+                <span class="theme-preview-window theme-preview-window--light">
+                  <span class="theme-preview-dots"></span>
+                  <span class="theme-preview-art">
+                    <span></span><span></span><span></span>
+                  </span>
+                </span>
+              </span>
               <span class="theme-option-label">Light</span>
             </button>
-            <button class="theme-option" type="button" role="radio" data-theme-option="dark">
-              <span class="theme-option-swatch theme-option-swatch--dark" aria-hidden="true"></span>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-option="dark">
+              <span class="theme-preview-frame" aria-hidden="true">
+                <span class="theme-preview-window theme-preview-window--dark">
+                  <span class="theme-preview-dots"></span>
+                  <span class="theme-preview-art">
+                    <span></span><span></span><span></span>
+                  </span>
+                </span>
+              </span>
               <span class="theme-option-label">Dark</span>
             </button>
-            <button class="theme-option" type="button" role="radio" data-theme-option="system">
-              <span class="theme-option-swatch theme-option-swatch--system" aria-hidden="true"></span>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-option="system">
+              <span class="theme-preview-frame" aria-hidden="true">
+                <span class="theme-preview-window theme-preview-window--system">
+                  <span class="theme-preview-dots"></span>
+                  <span class="theme-preview-art">
+                    <span></span><span></span><span></span>
+                  </span>
+                </span>
+              </span>
               <span class="theme-option-label">System</span>
             </button>
           </div>
 
-
           <div class="scale-control" data-scale-control>
-            <div>
-              <label class="field-label" for="ui-scale-input">Zoom / Scale</label>
-              <p class="settings-copy scale-copy">Adjusts dashboard type size, card spacing, and layout density.</p>
+            <div class="scale-control-text">
+              <h3 class="appearance-sub-title"><label for="ui-scale-input">Zoom / Scale</label></h3>
+              <p class="settings-copy appearance-copy">Adjust text size, spacing and layout density.</p>
             </div>
             <div class="scale-control-panel">
               <span class="scale-endpoint">Compact</span>
@@ -146,21 +167,25 @@
           </div>
         </section>
 
-        <section class="chart-card settings-card" data-settings-section="menubar-time">
-          <div class="section-head">
-            <h3 class="section-title">Menu bar time</h3>
-            <span class="section-meta" data-menubar-time-meta>plain</span>
-          </div>
-          <p class="settings-copy">
-            Choose how tracked time appears in the macOS menu bar.
-          </p>
-          <div class="weekday-picker" role="radiogroup" aria-label="Menu bar time" data-menubar-time-format>
-            <button class="weekday-option is-active" type="button" role="radio" data-menubar-time-option="plain" data-value="plain" aria-checked="true">
-              <span class="weekday-option-day">Plain time (1h 45m)</span>
-            </button>
-            <button class="weekday-option" type="button" role="radio" data-menubar-time-option="quarter" data-value="quarter" aria-checked="false">
-              <span class="weekday-option-day">Quarter hours (1¾)</span>
-            </button>
+        <section class="chart-card settings-card appearance-menubar-card" data-settings-section="menubar-time">
+          <div class="appearance-menubar-row">
+            <div class="appearance-menubar-text">
+              <div class="section-head">
+                <h3 class="section-title appearance-sub-title">Menu bar time</h3>
+                <span class="section-meta sr-only" data-menubar-time-meta>plain</span>
+              </div>
+              <p class="settings-copy appearance-copy">
+                Choose how tracked time appears in the menu bar.
+              </p>
+            </div>
+            <div class="weekday-picker appearance-segmented" role="radiogroup" aria-label="Menu bar time" data-menubar-time-format>
+              <button class="weekday-option is-active" type="button" role="radio" data-menubar-time-option="plain" data-value="plain" aria-checked="true">
+                <span class="weekday-option-day">Plain time (1h 45m)</span>
+              </button>
+              <button class="weekday-option" type="button" role="radio" data-menubar-time-option="quarter" data-value="quarter" aria-checked="false">
+                <span class="weekday-option-day">Quarter hours (1¾)</span>
+              </button>
+            </div>
           </div>
           <div class="goal-form-feedback" data-menubar-time-feedback role="status" aria-live="polite" hidden style="margin-top: 12px;"></div>
         </section>

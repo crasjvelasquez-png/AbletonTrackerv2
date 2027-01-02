@@ -29,7 +29,6 @@ ROW_HEIGHT = 40
 PILL_RADIUS = 11
 CORNER_RADIUS = 18
 ANIM_SECONDS = 0.16
-TOOLBAR_ID = "TrackerMainToolbar"
 THEME_BG = {
     "dark": (0x18 / 255.0, 0x18 / 255.0, 0x1A / 255.0),
     "light": (0xF3 / 255.0, 0xF4 / 255.0, 0xF6 / 255.0),
@@ -261,7 +260,7 @@ class SidebarController(AK.NSObject):
 class GlassContainerView(AK.NSView):
     """Window content: detail view underneath, glass sidebar on top.
 
-    Sits in the responder chain above the web view, so the toolbar's system
+    Sits in the responder chain above the web view, so the window's
     "Toggle Sidebar" button and View > Show/Hide Sidebar reach toggleSidebar_.
     """
 
@@ -295,22 +294,6 @@ class WindowResizeObserver(AK.NSObject):
     def windowWillClose_(self, note):
         FN.NSNotificationCenter.defaultCenter().removeObserver_(self)
         self.owner = None
-
-
-class ToolbarDelegate(AK.NSObject):
-    """Toolbar holding only the system sidebar toggle."""
-
-    def _ids(self):
-        return [AK.NSToolbarToggleSidebarItemIdentifier, AK.NSToolbarFlexibleSpaceItemIdentifier]
-
-    def toolbarDefaultItemIdentifiers_(self, toolbar):
-        return self._ids()
-
-    def toolbarAllowedItemIdentifiers_(self, toolbar):
-        return self._ids()
-
-    def toolbar_itemForItemIdentifier_willBeInsertedIntoToolbar_(self, toolbar, ident, flag):
-        return None  # system items only
 
 
 def _rounded_mask(radius):
@@ -487,21 +470,10 @@ class NativeSidebar:
         self._collapsed = bool(collapsed)
         self.controller.set_compact(False)
 
-        # Install container and toolbar before sizing subviews so AppKit's
-        # contentView/toolbar relayout cannot shift glass or detail frames.
+        # Keep the web navigation clickable across the transparent title bar.
+        # A full-width NSToolbar consumes clicks even in its flexible space.
         self.window.setContentView_(self.container)
         self.window.setFrame_display_(frame, True)
-
-        self.toolbar_delegate = ToolbarDelegate.alloc().init()
-        toolbar = AK.NSToolbar.alloc().initWithIdentifier_(TOOLBAR_ID)
-        toolbar.setDelegate_(self.toolbar_delegate)
-        toolbar.setDisplayMode_(AK.NSToolbarDisplayModeIconOnly)
-        toolbar.setAllowsUserCustomization_(False)
-        toolbar.setShowsBaselineSeparator_(False) if hasattr(toolbar, "setShowsBaselineSeparator_") else None
-        self.window.setToolbar_(toolbar)
-        if hasattr(self.window, "setToolbarStyle_"):
-            self.window.setToolbarStyle_(AK.NSWindowToolbarStyleUnified)
-
         self.set_theme()
 
         # Detail view sits beside the sidebar so nothing is obscured behind the glass.
@@ -514,6 +486,15 @@ class NativeSidebar:
         self.glass.setHidden_(self._collapsed)
         self.glass.setAutoresizingMask_(AK.NSViewHeightSizable | AK.NSViewMaxXMargin)
         self.container.addSubview_positioned_relativeTo_(self.glass, AK.NSWindowAbove, self.detail_view)
+
+        icon = AK.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
+            "sidebar.left", "Toggle sidebar")
+        toggle = AK.NSButton.buttonWithImage_target_action_(icon, self.container, "toggleSidebar:")
+        toggle.setBordered_(False)
+        toggle.setToolTip_("Toggle sidebar")
+        toggle.setFrame_(FN.NSMakeRect(88, self.container.bounds().size.height - 47, 36, 32))
+        toggle.setAutoresizingMask_(AK.NSViewMinYMargin | AK.NSViewMaxXMargin)
+        self.container.addSubview_(toggle)
 
         self.controller.outline.reloadData()
         self.controller.select(initial)

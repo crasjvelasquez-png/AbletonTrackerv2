@@ -689,7 +689,11 @@
     const scale = Math.round(Number(value || currentUiScale()));
     const input = $('[data-ui-scale-input]', root);
     const output = $('[data-ui-scale-output]', root);
-    if (input) input.value = String(scale);
+    if (input) {
+      input.value = String(scale);
+      const ratio = (Number(input.value) - input.min) / (input.max - input.min);
+      input.style.setProperty('--scale-fill', (100 * ratio) + '%');
+    }
     if (output) output.textContent = `${scale}%`;
   }
 

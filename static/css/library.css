@@ -232,15 +232,6 @@ html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .page{pa
  #studio .inline-player #deck canvas{height:48px}
  #studio .project-identity .stage-track button{font-size:11px}
 }
-/* The native title bar is transparent. Reserve the left edge for macOS. */
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity){padding-top:0}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity)>header{
-  top:0;min-height:52px;height:52px;padding:0 32px 0 144px;flex-wrap:nowrap
-}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity)>header :is(.header-right,#pageSubtitle>span:not(.session-status)){display:none}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) #pageSubtitle{font-size:0;gap:0}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .logo-icon{background:none;box-shadow:none;border:none}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .logo-icon svg rect{fill:var(--ink)}
 #studio:has(.project-identity)+#boardRoot[hidden]+#sessionTools:not(:has(details[open])),
 .page:has(#appBoard:not([hidden]) .project-identity)>.mark{display:none}
 #studio .project-columns .step-row .tool.circle{align-self:center}

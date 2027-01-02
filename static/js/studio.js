@@ -4,14 +4,14 @@ window.Studio = (() => {
   const esc = value => escapeHtml(String(value ?? '')).replaceAll('"','&quot;');
   const shelves = ['Active','Potential','Waiting','Finished','Archived'];
   let model, selected='', tab='Active', query='', editing=false, sequence=0;
-  const button=(action,label,key='',style='')=>`<button type="button" data-do="${action}" data-key="${esc(key)}" class="${style}">${esc(label)}</button>`;
+  const button=(action,label,key='',style='')=>`<button type="button" data-do="${action}" data-key="${esc(key)}" class="${style}"${action==='tab'?` aria-pressed="${style==='selected'}"`:''}>${action==='immersive'?icon('immersive'):''}${esc(label)}</button>`;
   const options=(choices,current)=>choices.map(v=>`<option ${v===current?'selected':''} value="${esc(v)}">${esc(v||'Type (optional)')}</option>`).join('');
   const duration=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:m?m+'m':Math.round(s)+'s'};
   const sum=rows=>rows.reduce((n,r)=>n+r.seconds,0);
   const lookup=k=>model.projects.find(p=>p.key===k);
   let gallery=localStorage.getItem('studio.gallery')!=='0';
   const icons={
-    back:'m15 5-7 7 7 7',plus:'M4 12h16M12 4v16',file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 15h6m-3-3v6',
+    immersive:'M3 9V4h5M16 4h5v5M3 15v5h5M16 20h5v-5',back:'m15 5-7 7 7 7',plus:'M4 12h16M12 4v16',file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 15h6m-3-3v6',
     grid:'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z',
     list:'M3 5h18M3 12h18M3 19h18',calendar:'M4 6h16v15H4Zm4-3v5m8-5v5M4 11h16',
     play:'M6 4l13 8-13 8Z',more:'M5 12h.1M12 12h.1M19 12h.1',
@@ -42,8 +42,8 @@ window.Studio = (() => {
       <div class="caption">${button('detail',p.title,p.key,'name')}${tool('options','more','Options for '+p.title,p.key,'aria-haspopup="dialog"')}</div>
       <div class="caption"><small>${esc(stageText(p))} · ${duration(p.seconds)}</small>${position&&p.allowed_stages.length>1?`<small>${position}/${p.allowed_stages.length}</small>`:''}</div>
       ${stageMeter(p)}
-      <div class="next-line">${p.steps.length?tool('complete','circle','Complete '+next(p),p.key):''}${button('detail',next(p),p.key,'task-text')}</div>
-      ${due(p)?`<small class="due-line">${icon('calendar')}${dateText(p)}</small>`:''}
+      <div class="next-line">${p.steps.length?tool('complete','circle','Complete '+next(p),p.key):''}${button('detail',next(p),p.key,'task-text')}
+        ${due(p)?`<small class="due-line">${dateText(p)}</small>`:''}</div>
     </article>`;
   }
   function optionsDialog(p,gradient=false){
@@ -446,13 +446,13 @@ window.Studio = (() => {
       timeZone:'UTC',month:'short',day:'numeric',year:span>365?'numeric':undefined
     });
     const caption=step===1?'Daily time':step===7?'Weekly time':`Time per ${step/7} weeks`;
-    return `<div class="activity-trend">
+    return `<div class="activity-trend${span===7?' week':''}">
       <div class="trend-caption"><b>${caption}</b><span id="barReadout"></span></div>
       <div class="time-bars" role="group" aria-label="${caption}">
         ${bins.map((seconds,i)=>{
           const first=start+i*step,last=Math.min(end,first+step-1);
           const period=label(first)+(first===last?'':' – '+label(last));
-          return `<span tabindex="${i===0?0:-1}" role="img" aria-label="${period} · ${duration(seconds)}" style="--level:${100*seconds/peak}%;--tone:${212+50*i/bins.length}"><i ${seconds?'':'hidden'}></i></span>`;
+          return `<span tabindex="${i===0?0:-1}" role="img" aria-label="${period} · ${duration(seconds)}" style="--level:${100*seconds/peak}%;--tone:${212+50*i/bins.length}"><i ${seconds||span===7?'':'hidden'}></i>${span===7?`<small>${seconds?duration(seconds):'0m'}</small><small>${new Date(first*dayMs).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})}</small>`:''}</span>`;
         }).join('')}
       </div>
       <div class="trend-axis"><span>${label(start)}</span>${span>1?`<span>${label(end)}</span>`:''}</div>
@@ -488,7 +488,7 @@ window.Studio = (() => {
     sessions=sessions.map(r=>({...r,day:localDay(new Date(r.start*1000))}));
     past.innerHTML=`<div class="line activity-tools">
       <h2>Activity</h2>
-      <input type="search" id="historySearch" aria-label="Search projects, files or sessions" placeholder="Search projects, files or sessions">
+      <label class="search-box">${icon('search')}<input type="search" id="historySearch" aria-label="Search projects, files or sessions" placeholder="Search projects and sessions"></label>
       <select id="range" aria-label="Date range"><option>All time</option><option>This month</option><option>Last 7 days</option><option>Custom</option></select>
     </div>
     <div id="dates" hidden><label>From <input type="date" id="fromDay"></label><label>To <input type="date" id="toDay"></label></div>
@@ -510,7 +510,7 @@ window.Studio = (() => {
       const longest=projects.length?sum(projects[0]):0;
       const activeDays=new Set(rows.filter(r=>r.seconds>0).map(r=>r.day)).size;
       const projectRow=g=>`<details class="time-project">
-        <summary><b>${esc(g[0].title)}</b><span class="time-meter" aria-hidden="true"><i style="width:${100*sum(g)/(longest||1)}%"></i></span><strong>${duration(sum(g))}</strong></summary>
+        <summary tabindex="0">${CoverArt.html(g[0].key,model && lookup(g[0].key)?.release_info)}<b>${esc(g[0].title)}</b><span class="time-meter" aria-hidden="true"><i style="width:${100*sum(g)/(longest||1)}%"></i></span><strong>${duration(sum(g))}</strong></summary>
         ${group(g,'file').map(files=>`<details><summary>${esc(files[0].file||'Untitled')} <span class="right">${duration(sum(files))}</span></summary>
           ${files.map(r=>`<div class="session">#${r.id} · ${stamp(r.start)} – ${r.end?stamp(r.end):'In progress'} <b class="right">${duration(r.seconds)}</b></div>`).join('')}</details>`).join('')}
       </details>`;
@@ -521,7 +521,7 @@ window.Studio = (() => {
           </div>
           ${timeline(rows,from,to || (range==='Custom'?'':localDay(now)))}
         </section>
-        <section class="panel time-projects"><h3>Time by project <small>${projects.length}</small></h3>
+        <section class="panel time-projects"><h3>Time by project <small>${projects.length} project${projects.length===1?'':'s'}</small></h3>
           ${projects.slice(0,5).map(projectRow).join('')}
           ${projects.length>5?`<details class="more-projects"><summary>${projects.length-5} more project${projects.length===6?'':'s'}</summary>${projects.slice(5).map(projectRow).join('')}</details>`:''}
         </section>`:`<div class="panel" role="status">${term?'No matching sessions.':'No recorded sessions in this range.'}</div>`;
