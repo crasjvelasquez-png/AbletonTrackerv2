@@ -33,6 +33,15 @@ THEME_BG = {
     "dark": (0x18 / 255.0, 0x18 / 255.0, 0x1A / 255.0),
     "light": (0xF3 / 255.0, 0xF4 / 255.0, 0xF6 / 255.0),
 }
+THEME_ACCENT = {
+    "dark": (0x65 / 255.0, 0xE8 / 255.0, 0xBB / 255.0),
+    "light": (0x25 / 255.0, 0x63 / 255.0, 0xB8 / 255.0),
+}
+
+
+def _theme_accent(appearance):
+    r, g, b = THEME_ACCENT["dark" if _is_dark_appearance(appearance) else "light"]
+    return AK.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0)
 
 
 def _is_dark_appearance(appearance) -> bool:
@@ -80,17 +89,18 @@ def _reduce_motion():
 
 
 class PillRowView(AK.NSTableRowView):
-    """Selection pill: rounded, with a subtle accent border."""
+    """Selection pill: rounded, with Tracker's theme accent fill and border."""
 
     def drawSelectionInRect_(self, dirty):
         if self.selectionHighlightStyle() == AK.NSTableViewSelectionHighlightStyleNone:
             return
         rect = FN.NSInsetRect(self.bounds(), 8, 2)
         path = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(rect, PILL_RADIUS, PILL_RADIUS)
-        accent = AK.NSColor.controlAccentColor()
-        accent.colorWithAlphaComponent_(0.16).setFill()
+        dark = _is_dark_appearance(self.effectiveAppearance())
+        accent = _theme_accent(self.effectiveAppearance())
+        accent.colorWithAlphaComponent_(0.16 if dark else 0.12).setFill()
         path.fill()
-        accent.colorWithAlphaComponent_(0.32).setStroke()
+        accent.colorWithAlphaComponent_(0.36 if dark else 0.30).setStroke()
         path.setLineWidth_(1.0)
         path.stroke()
 
@@ -153,6 +163,16 @@ class SidebarCellView(AK.NSTableCellView):
                 c.setActive_(True)
             self.textField().setHidden_(False)
 
+    @objc.python_method
+    def apply_selected(self, selected: bool, appearance=None):
+        weight = AK.NSFontWeightSemibold if selected else AK.NSFontWeightMedium
+        self.textField().setFont_(AK.NSFont.systemFontOfSize_weight_(14, weight))
+        self.textField().setTextColor_(
+            AK.NSColor.labelColor() if selected else AK.NSColor.secondaryLabelColor()
+        )
+        tint = _theme_accent(appearance or self.effectiveAppearance()) if selected else AK.NSColor.secondaryLabelColor()
+        self.imageView().setContentTintColor_(tint)
+
 
 class SidebarController(AK.NSObject):
     """Outline-view data source + delegate. Calls on_select(view_id) on user selection."""
@@ -166,6 +186,7 @@ class SidebarController(AK.NSObject):
         self.outline = None
         self._silent = False
         self._selection_changed = False
+        self._selected_view_id = None
         self.compact = False
         return self
 
@@ -202,9 +223,23 @@ class SidebarController(AK.NSObject):
                 16, AK.NSFontWeightMedium, AK.NSImageSymbolScaleMedium)
             img = img.imageWithSymbolConfiguration_(cfg)
         cell.imageView().setImage_(img)
-        cell.imageView().setContentTintColor_(AK.NSColor.controlAccentColor())
         cell.apply_mode(self.compact, item.title)
+        cell.apply_selected(item.view_id == self._selected_view_id, ov.effectiveAppearance())
         return cell
+
+    @objc.python_method
+    def refresh_row_styles(self):
+        if self.outline is None:
+            return
+        appearance = self.outline.effectiveAppearance()
+        for row_idx, item in enumerate(self.rows):
+            cell = self.outline.viewAtColumn_row_makeIfNecessary_(0, row_idx, False)
+            if cell is not None and hasattr(cell, "apply_selected"):
+                cell.apply_selected(item.view_id == self._selected_view_id, appearance)
+            row_view = self.outline.rowViewAtRow_makeIfNecessary_(row_idx, False)
+            if row_view is not None:
+                row_view.setNeedsDisplay_(True)
+        self.outline.setNeedsDisplay_(True)
 
     @objc.python_method
     def set_compact(self, compact: bool):
@@ -225,6 +260,8 @@ class SidebarController(AK.NSObject):
             return
         item = self.outline.itemAtRow_(row)
         if item is not None:
+            self._selected_view_id = item.view_id
+            self.refresh_row_styles()
             self._selection_changed = True
             self.on_select(item.view_id)
 
@@ -248,9 +285,11 @@ class SidebarController(AK.NSObject):
         try:
             for item in self.rows:
                 if item.view_id == view_id:
+                    self._selected_view_id = view_id
                     row = self.outline.rowForItem_(item)
                     self.outline.selectRowIndexes_byExtendingSelection_(
                         FN.NSIndexSet.indexSetWithIndex_(row), False)
+                    self.refresh_row_styles()
                     return True
             return False
         finally:
@@ -347,9 +386,17 @@ def _make_glass(frame):
 class NativeSidebar:
     """Collapsible glass sidebar (232px when open, hidden when collapsed) beside the detail view."""
 
-    def __init__(self, window, detail_view, on_select: Callable[[str], None]):
+    def __init__(
+        self,
+        window,
+        detail_view,
+        on_select: Callable[[str], None],
+        on_collapse_change: Callable[[bool], None] | None = None,
+    ):
         self.window = window
         self.detail_view = detail_view
+        self._on_collapse_change = on_collapse_change
+        self.toggle_button = None
         def _picked(view_id):
             on_select(view_id)
             self.set_collapsed(True)
@@ -441,6 +488,7 @@ class NativeSidebar:
         r, g, b = THEME_BG[theme]
         self.window.setBackgroundColor_(AK.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0))
         _clear_titlebar_background(self.window)
+        self.controller.refresh_row_styles()
         self.border.setNeedsDisplay_(True)
 
     def _handle_window_resize(self):
@@ -491,10 +539,12 @@ class NativeSidebar:
             "sidebar.left", "Toggle sidebar")
         toggle = AK.NSButton.buttonWithImage_target_action_(icon, self.container, "toggleSidebar:")
         toggle.setBordered_(False)
-        toggle.setToolTip_("Toggle sidebar")
+        toggle.setContentTintColor_(AK.NSColor.secondaryLabelColor())
         toggle.setFrame_(FN.NSMakeRect(88, self.container.bounds().size.height - 47, 36, 32))
         toggle.setAutoresizingMask_(AK.NSViewMinYMargin | AK.NSViewMaxXMargin)
         self.container.addSubview_(toggle)
+        self.toggle_button = toggle
+        self._update_toggle_accessibility()
 
         self.controller.outline.reloadData()
         self.controller.select(initial)
@@ -510,6 +560,21 @@ class NativeSidebar:
                 self._resize_observer, "windowWillClose:", AK.NSWindowWillCloseNotification, self.window
             )
 
+    def _update_toggle_accessibility(self):
+        if self.toggle_button is None:
+            return
+        label = "Show sidebar" if self._collapsed else "Hide sidebar"
+        self.toggle_button.setToolTip_(label)
+        self.toggle_button.setAccessibilityLabel_(label)
+
+    def _notify_collapse_change(self):
+        self._update_toggle_accessibility()
+        if callable(self._on_collapse_change):
+            try:
+                self._on_collapse_change(self._collapsed)
+            except Exception:
+                pass
+
     def select(self, view_id):
         return self.controller.select(view_id)
 
@@ -518,6 +583,7 @@ class NativeSidebar:
         if collapsed == self._collapsed:
             return
         self._collapsed = collapsed
+        self._notify_collapse_change()
         glass_target = self._panel_frame(collapsed)
         detail_target = self._detail_frame(collapsed)
         alpha_target = 0.0 if collapsed else 1.0

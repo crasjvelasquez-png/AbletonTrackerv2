@@ -11,16 +11,51 @@ from Foundation import NSMakeRect, NSMakeSize, NSPoint
 _STAGES = ('idea', 'production', 'recording', 'mixing', 'mastering', 'released')
 
 
-def _dynamic(role):
-    """Use the same semantic colors as the surrounding macOS interface."""
+_THEME_ACCENT = {
+    'dark': (0x65 / 255.0, 0xE8 / 255.0, 0xBB / 255.0),
+    'light': (0x25 / 255.0, 0x63 / 255.0, 0xB8 / 255.0),
+}
+_THEME_ACCENT_CONTRAST = {
+    'dark': (0x18 / 255.0, 0x18 / 255.0, 0x1A / 255.0),
+    'light': (1.0, 1.0, 1.0),
+}
+
+
+def _is_dark(view=None):
+    try:
+        appearance = view.effectiveAppearance() if view is not None else AK.NSAppearance.currentAppearance()
+        if appearance is None:
+            app = AK.NSApplication.sharedApplication()
+            appearance = app.effectiveAppearance() if app is not None else None
+        if appearance is None:
+            return True
+        match = appearance.bestMatchFromAppearancesWithNames_(
+            [AK.NSAppearanceNameDarkAqua, AK.NSAppearanceNameAqua]
+        )
+        return match == AK.NSAppearanceNameDarkAqua
+    except Exception:
+        return True
+
+
+def _srgb(rgb):
+    r, g, b = rgb
+    return AK.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0)
+
+
+def _dynamic(role, view=None):
+    """Use macOS semantic colors paired with Tracker's light/dark accent palette."""
+    if role == 'accent':
+        return _srgb(_THEME_ACCENT['dark' if _is_dark(view) else 'light'])
+    if role == 'accent_contrast':
+        return _srgb(_THEME_ACCENT_CONTRAST['dark' if _is_dark(view) else 'light'])
+    if role == 'focus':
+        return _srgb(_THEME_ACCENT['dark' if _is_dark(view) else 'light'])
     return {
         'background': AK.NSColor.windowBackgroundColor,
         'text': AK.NSColor.labelColor,
         'secondary': AK.NSColor.secondaryLabelColor,
         'line': AK.NSColor.separatorColor,
-        'accent': AK.NSColor.controlAccentColor,
         'hover': AK.NSColor.quaternaryLabelColor,
-        'focus': AK.NSColor.keyboardFocusIndicatorColor,
         'warning': AK.NSColor.systemOrangeColor,
     }[role]()
 
@@ -48,21 +83,29 @@ class PanelRoot(AK.NSView):
     def drawRect_(self, rect):
         card = getattr(self, 'deck_card', None)
         if card is not None:
-            _rounded(card, 10, _dynamic('text').colorWithAlphaComponent_(0.045), _dynamic('line'))
+            _rounded(card, 10, _dynamic('text', self).colorWithAlphaComponent_(0.045), _dynamic('line', self))
+        card_divider_y = getattr(self, 'card_divider_y', None)
+        if card_divider_y is not None and card is not None:
+            _dynamic('line', self).setStroke()
+            div = AK.NSBezierPath.bezierPath()
+            div.moveToPoint_((card.origin.x + 12, card_divider_y))
+            div.lineToPoint_((card.origin.x + card.size.width - 12, card_divider_y))
+            div.setLineWidth_(0.5)
+            div.stroke()
         lane_track = getattr(self, 'lane_track', None)
         if lane_track is not None:
-            _rounded(lane_track, 8, _dynamic('text').colorWithAlphaComponent_(0.045), _dynamic('line'))
+            _rounded(lane_track, 8, _dynamic('text', self).colorWithAlphaComponent_(0.045), _dynamic('line', self))
         editing = getattr(self, 'edit_rect', None)
         if editing is not None:
             box = AK.NSInsetRect(editing, 1, 1)
-            _rounded(box, 6, _dynamic('background'))
+            _rounded(box, 6, _dynamic('background', self))
             ring = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(AK.NSInsetRect(box, 1, 1), 5, 5)
-            _dynamic('focus').setStroke()
+            _dynamic('focus', self).setStroke()
             ring.setLineWidth_(1.5)
             ring.stroke()
         if not hasattr(self, 'separator_ys'):
             return
-        _dynamic('line').setStroke()
+        _dynamic('line', self).setStroke()
         path = AK.NSBezierPath.bezierPath()
         for y in self.separator_ys:
             path.moveToPoint_((16, y))
@@ -170,13 +213,13 @@ class PanelButton(AK.NSButton):
         self.draw_content()
         if self.shows_keyboard_focus and self.window() and self.window().firstResponder() == self:
             path = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(AK.NSInsetRect(box, 1, 1), 5, 5)
-            _dynamic('focus').setStroke()
+            _dynamic('focus', self).setStroke()
             path.setLineWidth_(1.5)
             path.stroke()
 
 
 class SegmentButton(PanelButton):
-    """Segmented lane button; the focused Now lane draws as primary."""
+    """Segmented lane button; the focused Now lane is distinct with and without color."""
 
     @objc.python_method
     def paints_hover(self):
@@ -187,35 +230,46 @@ class SegmentButton(PanelButton):
         style = AK.NSMutableParagraphStyle.alloc().init()
         style.setAlignment_(AK.NSTextAlignmentCenter)
         style.setLineBreakMode_(AK.NSLineBreakByTruncatingTail)
-        weight = AK.NSFontWeightSemibold if self.primary else AK.NSFontWeightMedium
+        weight = AK.NSFontWeightBold if self.primary else AK.NSFontWeightRegular
         if self.primary:
-            foreground = AK.NSColor.alternateSelectedControlTextColor()
+            foreground = _dynamic('accent_contrast', self)
         elif self.hovered or self.isHighlighted():
-            foreground = _dynamic('text')
+            foreground = _dynamic('text', self)
         else:
-            foreground = _dynamic('secondary')
+            foreground = _dynamic('secondary', self)
         title = AK.NSAttributedString.alloc().initWithString_attributes_(self.title(), {
             AK.NSFontAttributeName: _font(12, weight),
             AK.NSForegroundColorAttributeName: foreground,
             AK.NSParagraphStyleAttributeName: style,
         })
         height = title.size().height
-        title.drawInRect_(NSMakeRect(6, (self.bounds().size.height - height) / 2,
+        y_offset = -1.5 if self.primary else 0.0
+        title.drawInRect_(NSMakeRect(6, (self.bounds().size.height - height) / 2 + y_offset,
                                      max(0, self.bounds().size.width - 12), height))
+        if self.primary:
+            bar_w = 16.0
+            bar_rect = NSMakeRect(
+                (self.bounds().size.width - bar_w) / 2.0,
+                self.bounds().size.height - 4.5,
+                bar_w,
+                2.0,
+            )
+            _rounded(bar_rect, 1.0, foreground.colorWithAlphaComponent_(0.72))
 
     def drawRect_(self, rect):
         box = AK.NSInsetRect(self.bounds(), 0.5, 0.5)
         if self.primary:
-            _rounded(box, 6, _dynamic('accent'))
+            border = _dynamic('accent_contrast', self).colorWithAlphaComponent_(0.22)
+            _rounded(box, 6, _dynamic('accent', self), border)
         elif self.hovered or self.isHighlighted():
-            background = _dynamic('hover')
+            background = _dynamic('hover', self)
             if self.isHighlighted():
-                background = background.blendedColorWithFraction_ofColor_(0.08, _dynamic('text'))
+                background = background.blendedColorWithFraction_ofColor_(0.08, _dynamic('text', self))
             _rounded(box, 6, background)
         self.draw_content()
         if self.shows_keyboard_focus and self.window() and self.window().firstResponder() == self:
             path = AK.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(AK.NSInsetRect(box, 1, 1), 5, 5)
-            _dynamic('focus').setStroke()
+            _dynamic('focus', self).setStroke()
             path.setLineWidth_(1.5)
             path.stroke()
 
@@ -230,7 +284,7 @@ class CheckButton(PanelButton):
         active = self.hovered or self.isHighlighted()
         circle = AK.NSBezierPath.bezierPathWithOvalInRect_(AK.NSInsetRect(rect, 0.75, 0.75))
         circle.setLineWidth_(1.5)
-        _dynamic('accent' if active else 'secondary').setStroke()
+        _dynamic('accent' if active else 'secondary', self).setStroke()
         circle.stroke()
         if active:
             mark = AK.NSBezierPath.bezierPath()
@@ -241,7 +295,7 @@ class CheckButton(PanelButton):
             mark.setLineWidth_(1.6)
             mark.setLineCapStyle_(AK.NSLineCapStyleRound)
             mark.setLineJoinStyle_(AK.NSLineJoinStyleRound)
-            _dynamic('accent').setStroke()
+            _dynamic('accent', self).setStroke()
             mark.stroke()
 
     @objc.python_method
@@ -301,7 +355,7 @@ class MenuBarPanel(AK.NSObject):
         self.root.display_state = 'idle'
 
         self.deck_caption = self._label('', 12, AK.NSFontWeightSemibold, secondary=True)
-        self.deck_title_button = self._button('', 'deckOpen:', 'Open \u203a', primary=True)
+        self.deck_title_button = self._button('', 'deckOpen:', 'Open in Ableton \u203a', primary=True)
         self.deck_title_button.title_font = _font(14, AK.NSFontWeightSemibold)
         self.deck_empty_button = self._button('', 'openTracker:', tone='secondary')
         self.deck_empty_button.multiline = True
@@ -321,7 +375,18 @@ class MenuBarPanel(AK.NSObject):
         self.live_status_label.cell().setUsesSingleLineMode_(True)
         self.accessibility_button = self._button('Open Accessibility Settings', 'openAccessibility:', tone='warning')
         self.accessibility_button.title_font = _font(12, AK.NSFontWeightMedium)
+        self.accessibility_button.setToolTip_(
+            'Allow Tracker in System Settings > Privacy & Security > Accessibility to detect Live sets'
+        )
         self.accessibility_button.setHidden_(True)
+        self.retry_button = self._button('Retry tracking check', 'retryTracking:', tone='warning')
+        self.retry_button.title_font = _font(12, AK.NSFontWeightMedium)
+        self.retry_button.setToolTip_('Re-check Ableton Live and refresh tracker status')
+        self.retry_button.setHidden_(True)
+        self.active_edit_caption = self._label('', 11, AK.NSFontWeightMedium, secondary=True)
+        self.active_edit_caption.setLineBreakMode_(AK.NSLineBreakByTruncatingTail)
+        self.active_edit_caption.cell().setUsesSingleLineMode_(True)
+        self.active_edit_caption.setHidden_(True)
         self.active_note_button = self._button('', 'activeNote:', tone='secondary')
         self.active_note_button.title_font = _font(12)
         self.active_note_button.setHidden_(True)
@@ -429,6 +494,7 @@ class MenuBarPanel(AK.NSObject):
         deck=None,
         detection_mode='',
         active_project=None,
+        error_kind='',
     ):
         self._update_args = dict(
             status=status,
@@ -440,10 +506,11 @@ class MenuBarPanel(AK.NSObject):
             deck=deck,
             detection_mode=detection_mode,
             active_project=active_project,
+            error_kind=error_kind,
         )
         display = (
             status, today, week, run, show_open_ableton, state,
-            repr(deck), detection_mode, repr(active_project), self._editing, self._edit_target,
+            repr(deck), detection_mode, repr(active_project), error_kind, self._editing, self._edit_target,
         )
         if display == self._display:
             return
@@ -456,7 +523,7 @@ class MenuBarPanel(AK.NSObject):
 
         deck_buttons, y = self._layout_deck(deck, 14)
         lane_buttons, y = self._layout_lanes(deck, y)
-        status_buttons, y = self._layout_status(status, state, detection_mode, y)
+        status_buttons, y = self._layout_status(status, state, detection_mode, error_kind, y)
         active_buttons, y = self._layout_active_note(active_project, y)
 
         today_val = today.removeprefix('Today: ')
@@ -496,30 +563,37 @@ class MenuBarPanel(AK.NSObject):
         self.root.setNeedsDisplay_(True)
 
     @objc.python_method
-    def _layout_status(self, status, state, detection_mode, y):
+    def _layout_status(self, status, state, detection_mode, error_kind, y):
         self.accessibility_button.setHidden_(True)
+        self.retry_button.setHidden_(True)
         status_text = (status or '').strip()
         if detection_mode and state != 'error':
             status_text = f'{status_text} \u00b7 {detection_mode}' if status_text else detection_mode
         self.live_status_label.setStringValue_(status_text)
         self.live_status_label.setAccessibilityLabel_(status_text or 'Status')
         self.live_status_label.setToolTip_(status_text)
-        self.live_status_label.setTextColor_(_dynamic('warning' if state == 'error' else 'secondary'))
+        self.live_status_label.setTextColor_(_dynamic('warning' if state == 'error' else 'secondary', self.root))
         self.live_status_label.setFrame_(NSMakeRect(16, y, 288, 16))
         self.live_status_label.setHidden_(False)
         y += 20
         buttons = []
         if state == 'error':
-            self.accessibility_button.setFrame_(NSMakeRect(12, y, 296, 26))
-            self.accessibility_button.setHidden_(False)
-            self.accessibility_button.setNeedsDisplay_(True)
-            buttons.append(self.accessibility_button)
+            is_accessibility = (
+                error_kind == 'accessibility'
+                or (not error_kind and 'accessibility' in status_text.casefold())
+            )
+            action_btn = self.accessibility_button if is_accessibility else self.retry_button
+            action_btn.setFrame_(NSMakeRect(12, y, 296, 26))
+            action_btn.setHidden_(False)
+            action_btn.setNeedsDisplay_(True)
+            buttons.append(action_btn)
             y += 30
         return buttons, y
 
     @objc.python_method
     def _layout_active_note(self, active_project, y):
         self.active_note_button.setHidden_(True)
+        self.active_edit_caption.setHidden_(True)
         lane_deck = self._current_lane_deck()
         deck_key = lane_deck.get('key') if lane_deck else None
         if not active_project or not active_project.get('key') or active_project.get('key') == deck_key:
@@ -532,13 +606,21 @@ class MenuBarPanel(AK.NSObject):
         self.active_note_button.shortcut = '' if task else '+'
         self.active_note_button.setToolTip_(label)
         self.active_note_button.setAccessibilityLabel_(label)
-        row = NSMakeRect(12, y, 296, 28)
         if self._editing and self._edit_target == 'active':
+            caption = f'Next step for {title}'
+            self.active_edit_caption.setStringValue_(caption)
+            self.active_edit_caption.setAccessibilityLabel_(caption)
+            self.active_edit_caption.setFrame_(NSMakeRect(16, y, 288, 14))
+            self.active_edit_caption.setHidden_(False)
+            y += 16
+            row = NSMakeRect(12, y, 296, 28)
             self.root.edit_rect = row
             self.deck_next_field.setPlaceholderString_(f'Next step for {title}\u2026')
+            self.deck_next_field.setAccessibilityLabel_(caption)
             self.deck_next_field.setFrame_(NSMakeRect(row.origin.x + 6, y + 5, row.size.width - 14, 18))
             self.deck_next_field.setHidden_(False)
             return [], y + 32
+        row = NSMakeRect(12, y, 296, 28)
         self.active_note_button.setFrame_(row)
         self.active_note_button.setHidden_(False)
         self.active_note_button.setNeedsDisplay_(True)
@@ -553,6 +635,7 @@ class MenuBarPanel(AK.NSObject):
         ):
             view.setHidden_(True)
         self.root.deck_card = None
+        self.root.card_divider_y = None
         self.root.edit_rect = None
         lane_deck = self._current_lane_deck()
         active_project = self._active_project
@@ -589,30 +672,32 @@ class MenuBarPanel(AK.NSObject):
         if lane_deck is not None:
             title = lane_deck.get('display_title') or lane_deck.get('title', '')
             full = lane_deck.get('title', title)
+            planned = bool(lane_deck.get('planned'))
             self.deck_title_button.setTitle_(title)
-            self.deck_title_button.setToolTip_(full)
-            self.deck_title_button.setAccessibilityLabel_(
-                f'Open {full}' if lane_deck.get('planned') else f'Open {full} in Live'
-            )
+            self.deck_title_button.shortcut = 'View plan \u203a' if planned else 'Open in Ableton \u203a'
+            destination = f'View plan for {full} in Tracker' if planned else f'Open {full} in Ableton Live'
+            self.deck_title_button.setToolTip_(destination)
+            self.deck_title_button.setAccessibilityLabel_(destination)
             show(self.deck_title_button, NSMakeRect(12, y + 4, 296, 34))
             y += 40
 
             task = lane_deck.get('next_task') or lane_deck.get('task') or ''
             if task:
                 self.deck_check_button.setTitle_('')
-                self.deck_check_button.setToolTip_('Mark done')
-                self.deck_check_button.setAccessibilityLabel_(f'Mark done: {task}')
+                self.deck_check_button.setToolTip_(f'Mark done for {full}')
+                self.deck_check_button.setAccessibilityLabel_(f'Mark done for {full}: {task}')
                 show(self.deck_check_button, NSMakeRect(12, y, 30, 32))
             nxt = self.deck_next_button
             nxt.setTitle_(task or 'Add the next task\u2026')
             nxt.tone = 'text' if task else 'secondary'
             nxt.shortcut = '' if task else '+'
-            nxt.setToolTip_(task or 'Add the next task')
-            nxt.setAccessibilityLabel_(f'Edit next task: {task}' if task else 'Add the next task')
+            nxt.setToolTip_(f'Edit next step for {full}: {task}' if task else f'Add next step for {full}')
+            nxt.setAccessibilityLabel_(f'Edit next step for {full}: {task}' if task else f'Add next step for {full}')
             row = NSMakeRect(42, y, 266, 32) if task else NSMakeRect(12, y, 296, 32)
             if editing_deck:
                 self.root.edit_rect = row
-                self.deck_next_field.setPlaceholderString_('The one next thing\u2026')
+                self.deck_next_field.setPlaceholderString_(f'Next step for {title}\u2026' if title else 'Next step\u2026')
+                self.deck_next_field.setAccessibilityLabel_(f'Next step for {full}' if full else 'Next step')
                 self.deck_next_field.setFrame_(NSMakeRect(row.origin.x + 6, y + 7, row.size.width - 14, 18))
                 self.deck_next_field.setHidden_(False)
             else:
@@ -621,8 +706,16 @@ class MenuBarPanel(AK.NSObject):
 
             forward_label = lane_deck.get('forward_label') or ''
             if forward_label and 'deck_forward' in self.actions:
+                self.root.card_divider_y = y + 2
+                y += 6
                 self.deck_forward_button.setTitle_(forward_label)
-                self.deck_forward_button.setToolTip_(forward_label)
+                is_master = lane_deck.get('column') == 'master'
+                forward_hint = (
+                    f'Open release details for {full} in Tracker'
+                    if is_master
+                    else f'Change stage for {full}: {forward_label} (does not launch Ableton)'
+                )
+                self.deck_forward_button.setToolTip_(forward_hint)
                 self.deck_forward_button.setAccessibilityLabel_(forward_label)
                 show(self.deck_forward_button, NSMakeRect(12, y, 296, 26))
                 y += 30
@@ -739,19 +832,28 @@ class MenuBarPanel(AK.NSObject):
                 ))
         suggestions = ((self._deck or {}).get('suggestions') or [])[:3]
         if suggestions and 'deck_pick' in self.actions:
-            entries.append((
-                'Put On Deck',
-                [
-                    (
-                        f"{s.get('title', '')} ({s.get('stage_label') or s.get('stage', '')})"
-                        if (s.get('stage_label') or s.get('stage'))
-                        else s.get('title', ''),
-                        self._act('deck_pick', s['key']),
-                    )
+            def _suggestion_label(s, include_dest=False):
+                stage = s.get('stage_label') or s.get('stage', '')
+                base = f"{s.get('title', '')} ({stage})" if stage else s.get('title', '')
+                if include_dest and s.get('planned'):
+                    return f"{base} \u00b7 View plan"
+                return base
+
+            deck_items = [('Pin & open', None)]
+            deck_items.extend(
+                (_suggestion_label(s, include_dest=True), self._act('deck_pick', s['key']))
+                for s in suggestions
+                if s.get('key')
+            )
+            if 'deck_pin' in self.actions:
+                deck_items.append(None)
+                deck_items.append(('Pin on deck only', None))
+                deck_items.extend(
+                    (_suggestion_label(s), self._act('deck_pin', s['key']))
                     for s in suggestions
                     if s.get('key')
-                ],
-            ))
+                )
+            entries.append(('Put On Deck', deck_items))
         if entries:
             entries.append(None)
         if self.project_menu is not None:
@@ -822,6 +924,8 @@ class MenuBarPanel(AK.NSObject):
                 self._menu_callbacks.append(target)
             if checked:
                 item.setState_(AK.NSControlStateValueOn)
+            if title == 'Quit':
+                item.setToolTip_('Quitting Tracker stops activity recording')
             menu.addItem_(item)
 
     def menuChoice_(self, item):
@@ -870,6 +974,18 @@ class MenuBarPanel(AK.NSObject):
         url = AK.NSURL.URLWithString_('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility')
         if url is not None:
             AK.NSWorkspace.sharedWorkspace().openURL_(url)
+
+    def retryTracking_(self, sender):
+        if 'retry' in self.actions:
+            try:
+                self.actions['retry']()
+                return
+            except Exception:
+                logging.exception('Menu-bar action failed: retry')
+        try:
+            self.refresh()
+        except Exception:
+            logging.exception('Menu-bar refresh failed')
 
     def deckDone_(self, sender):
         lane_deck = self._current_lane_deck() or {}

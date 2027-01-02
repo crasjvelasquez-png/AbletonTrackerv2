@@ -9,7 +9,6 @@
   align-items: start;
   min-width: 0;
 }
-html.native-sidebar .pl { --pl-top: 142px; }
 
 .pl button, .pl input, .pl select, .pl textarea { font-family: inherit; }
 .pl-trunc { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,26 +1,35 @@
 body{padding-bottom:var(--deck-height,0px)}
+#toast.toast{bottom:calc(24px + var(--deck-height,0px))}
 .studio button.sleeve{display:block;position:relative;padding:0;border:0;flex:none;border-radius:8px}
 [data-library]{overflow-wrap:anywhere}
 [data-library] .bounce{display:block;text-align:left;margin-bottom:10px}
 [data-library] details{margin:10px 0;max-height:190px;overflow:auto}
 [data-library] summary{cursor:pointer}
-#deck{position:fixed;bottom:0;left:0;right:0;z-index:90;margin:0;padding:12px max(16px,calc((100% - 1120px)/2));background:var(--bg-card-strong);border-top:1px solid var(--border);box-shadow:0 -8px 30px #10192c10}
-#deck .transport{display:grid;grid-template-columns:auto minmax(120px,24%) 1fr auto auto;align-items:center;gap:14px}
+#deck{position:fixed;bottom:0;left:0;right:0;z-index:75;margin:0;padding:12px max(16px,calc((100% - 1120px)/2));background:var(--bg-card-strong);border-top:1px solid var(--border);box-shadow:0 -8px 30px #10192c10}
+#deck .transport{display:grid;grid-template-columns:auto minmax(140px,26%) 1fr auto auto;align-items:center;gap:14px}
+#deck .mix-version{min-width:0}
 #deck b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#deck #versions{display:block;width:100%;padding:0;font-size:12px;border:none;color:var(--ink-3)}
+#deck #versions{display:block;width:100%;padding:0;font-size:12px;border:none;background:transparent;color:var(--ink-3);text-overflow:ellipsis}
 #deck #toggleMix{border-radius:50%;width:42px;height:42px;color:var(--bg-card-strong);background:var(--ink)}
 #deck .scrub{position:relative;min-width:0;border-radius:6px}
 #deck canvas{display:block;width:100%;height:44px}
 #deck #seekMix{position:absolute;inset:0;cursor:pointer;width:100%;margin:0;opacity:.05;padding:0}
 #deck #seekMix:focus-visible{opacity:.7}
-#deck #marks button{position:absolute;top:0;z-index:1;height:100%;width:5px;background:#e89936;padding:0;transform:translateX(-50%)}
+#deck #marks button{position:absolute;top:0;z-index:1;height:100%;width:22px;background:transparent;border:0;padding:0;transform:translateX(-50%);cursor:pointer}
+#deck #marks button::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;transform:translateX(-50%);border-radius:2px;background:#e89936;transition:width 120ms ease}
+#deck #marks button:is(:hover,:focus-visible)::after{width:5px}
+#deck #marks button:focus-visible{z-index:3}
 #deck output{font-variant-numeric:tabular-nums;font-size:12px}
 #deck form,#cues{display:flex;gap:6px;align-items:center;margin-top:6px}
+#deck:not(.writing-cue) :is(#cueText,#cueSave){display:none}
+#deck #addCue{margin-left:auto;flex:none}
 #cues{overflow:auto;margin:0}
 #deck button{white-space:nowrap}
 #deck #cues button{flex:none;max-width:none}
-#deck #cueText{width:clamp(120px,25vw,300px)}
-.mixNotice{position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:500;border-radius:24px;background:var(--ink);color:var(--bg-card-strong);padding:12px 22px;box-shadow:0 10px 40px #0002}
+#deck #cueText{width:clamp(140px,26vw,320px)}
+#deck>small:empty{display:none}
+#deck>small{display:block;margin-top:4px;color:var(--ink-3)}
+.mixNotice{position:fixed;bottom:calc(24px + var(--deck-height,0px));left:50%;transform:translateX(-50%);z-index:100;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border-strong);color:var(--ink);padding:12px 16px;font-size:13px;box-shadow:var(--toast-shadow)}
 @media(max-width:660px){
  #deck .transport{grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px}
  #deck .scrub{grid-row:2;grid-column:1/-1}
@@ -29,10 +38,14 @@ body{padding-bottom:var(--deck-height,0px)}
  #cues:not(:empty){width:100%}
 }
 @media(prefers-reduced-motion:no-preference){
+ #toast.toast{transition:opacity 160ms var(--ease-ui),transform 160ms var(--ease-ui),bottom 140ms var(--ease-ui)}
  .mixNotice{animation:sleeve-in .17s ease-out}
  #sessionStatus[data-state=live] .session-status__dot{border-radius:1px;width:3px;height:12px;box-shadow:-5px 3px currentColor,5px -2px currentColor;animation:level .6s ease-in-out infinite alternate}
  @keyframes level{to{transform:scaleY(.45)}}
  @keyframes sleeve-in{from{opacity:0;scale:.95}}
+}
+@media(prefers-reduced-motion:reduce){
+ #deck #marks button::after{transition:none}
 }
 
 /* The project cover carries the color. Controls share the dashboard neutrals. */
@@ -79,6 +92,22 @@ body{padding-bottom:var(--deck-height,0px)}
 }
 #studio .tile button.play svg{width:20px;height:20px}
 #studio .tile button.play:hover,#studio .featured-art button.edit:hover{background:#16161ae6}
+#studio .tile[data-playback-hint]::after{
+  content:attr(data-playback-hint);position:absolute;left:9px;bottom:14px;max-width:calc(100% - 66px);
+  padding:4px 9px;border-radius:999px;background:#11131cd9;color:#fff;font-size:11px;font-weight:600;line-height:1.25;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;border:1px solid #ffffff24
+}
+#studio .records article.is-active-track .tile .art,
+#studio .records article.is-previewing .tile .art{
+  box-shadow:0 0 0 2px var(--accent)
+}
+#studio .records article.is-playing .tile button.play,
+#studio .records article.is-previewing .tile button.play{
+  background:var(--accent);color:var(--accent-contrast,#11131c)
+}
+#studio .records article.is-preview-pending .tile button.play{
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 75%,transparent)
+}
 #studio .caption{justify-content:space-between;gap:4px}
 #studio .caption button.name{font-size:17px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
 #studio .caption .more{margin-right:-6px}
@@ -112,15 +141,15 @@ body{padding-bottom:var(--deck-height,0px)}
 .menu-items{display:grid;gap:6px}
 .color-preview{height:144px;border-radius:12px}
 #studio .studio-options input[type=color]{width:48px;height:36px;padding:2px}
-#studio [data-library]{background:var(--bg-card);box-shadow:none}
-#studio [data-library]>.line{margin-top:0}
-#studio .inline-player #deck{position:static;box-shadow:none;background:none;border:none;padding:8px 0 12px}
-#studio .inline-player #deck canvas{height:68px}
-#studio .inline-player:has(#deck:not([hidden]))+.bounce{display:none}
+:is(#studio,#appProject) [data-library]{background:var(--bg-card);box-shadow:none}
+:is(#studio,#appProject) [data-library]>.line{margin-top:0}
+:is(#studio,#appProject) .inline-player #deck{position:static;box-shadow:none;background:none;border:none;padding:8px 0 12px}
+:is(#studio,#appProject) .inline-player #deck canvas{height:68px}
+:is(#studio,#appProject) .inline-player:has(#deck:not([hidden]))+.bounce{display:none}
 #deck canvas.played{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--played,0%)) 0 0)}
-#studio #deck #versions{border:0;background:none}
-#studio #deck #seekMix{opacity:0}
-#studio #deck #seekMix:focus-visible{opacity:.7}
+:is(#studio,#appProject) #deck #versions{border:0;background:none}
+:is(#studio,#appProject) #deck #seekMix{opacity:0}
+:is(#studio,#appProject) #deck #seekMix:focus-visible{opacity:.7}
 #studio button:active{scale:.96}
 @media(prefers-reduced-motion:no-preference){
  #studio button{transition:scale .12s ease-out,background-color .14s,color .14s}
@@ -147,7 +176,6 @@ body{padding-bottom:var(--deck-height,0px)}
 
 /* Project detail. Keep editing controls out of the reading layout. */
 body:has(#appBoard:not([hidden]) .project-identity) .page{padding-top:14px;padding-bottom:32px}
-html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .page{padding-inline:32px}
 #studio .project-navigation{min-height:32px;gap:12px;margin:0 0 20px}
 #studio .project-navigation button[data-do=back]{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400}
 #studio .text-choice{position:relative;display:inline-flex;color:var(--ink-3);font-size:13px}
@@ -191,45 +219,53 @@ html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .page{pa
 #studio .set-row .tool{margin-right:-4px}
 
 /* The same transport docks in the footer when leaving a playing project. */
-#studio [data-library]{position:relative;padding:20px 24px;margin:0;border-radius:16px}
-#studio [data-library] [data-bounce-menu]{overflow:visible;margin:0;position:relative}
-#studio [data-bounce-menu]>summary{padding:4px 0 4px 8px;list-style:none;border:0;color:var(--ink-3)}
+:is(#studio,#appProject) [data-library]{position:relative;padding:20px 24px;margin:0;border-radius:16px}
+:is(#studio,#appProject) [data-library] .bounce-heading{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;min-height:32px}
+:is(#studio,#appProject) [data-library] .bounce-title-group{min-width:0;max-width:100%}
+:is(#studio,#appProject) [data-library]:has(.inline-player #deck:not([hidden])) .bounce-title-group{max-width:52%}
+:is(#studio,#appProject) [data-library] .export-meta{margin:3px 0 0;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+:is(#studio,#appProject) [data-library] [data-bounce-menu]{overflow:visible;margin:0;position:relative;flex:none}
+:is(#studio,#appProject) [data-bounce-menu]>summary{padding:4px 0 4px 8px;list-style:none;border:0;color:var(--ink-3)}
+:is(#studio,#appProject) [data-bounce-menu]>summary::-webkit-details-marker{display:none}
 .bounce-tools{position:absolute;right:0;top:32px;display:grid;gap:8px;z-index:6;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;box-shadow:var(--toast-shadow);width:min(300px,70vw);padding:12px}
-#studio .bounce-tools details{margin:0}
-#studio .inline-player #deck{padding:8px 0 0}
-#studio .inline-player #deck .transport{grid-template-columns:44px minmax(0,1fr) auto;gap:16px}
-#studio .inline-player #deck .mix-version{position:absolute;top:20px;right:60px;width:44%;height:32px}
-#studio .inline-player #deck #versions{text-align:right;text-align-last:right;height:32px;font-size:13px;color:var(--ink-3)}
-#studio .inline-player #deck :is(#mixTitle,#closeMix),#deck #addCue{display:none}
-#studio .inline-player #deck #toggleMix{width:44px;height:44px;font-size:16px;padding:0;border:0;background:var(--ink);color:var(--bg)}
-#studio .inline-player #deck .scrub:after{content:"";position:absolute;top:0;bottom:0;left:var(--played,0%);width:2px;background:var(--ink);pointer-events:none}
-#studio .inline-player #deck output{font-size:13px;color:var(--ink-3)}
-#studio .inline-player #deck form{margin:12px 0 0 60px;gap:8px;min-height:32px}
-#studio .inline-player #deck:not(.writing-cue) :is(#cueText,#cueSave){display:none}
-#studio .inline-player #deck #addCue,#studio .inline-player #deck #cues button{
+:is(#studio,#appProject) .bounce-tools details{margin:0}
+:is(#studio,#appProject) .empty-bounce-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0}
+:is(#studio,#appProject) .empty-bounce-row .empty-bounce{margin:0;flex:1 1 220px}
+:is(#studio,#appProject) .inline-player #deck{padding:8px 0 0}
+:is(#studio,#appProject) .inline-player #deck .transport{grid-template-columns:44px minmax(0,1fr) auto;gap:16px}
+:is(#studio,#appProject) .inline-player #deck .mix-version{position:absolute;top:20px;right:60px;width:40%;height:32px}
+:is(#studio,#appProject) .inline-player #deck #versions{text-align:right;text-align-last:right;height:32px;font-size:13px;color:var(--ink-3)}
+:is(#studio,#appProject) .inline-player #deck :is(#mixTitle,#closeMix){display:none}
+:is(#studio,#appProject) .inline-player #deck #toggleMix{width:44px;height:44px;font-size:16px;padding:0;border:0;background:var(--ink);color:var(--bg)}
+:is(#studio,#appProject) .inline-player #deck .scrub:after{content:"";position:absolute;top:0;bottom:0;left:var(--played,0%);width:2px;background:var(--ink);pointer-events:none;z-index:2}
+:is(#studio,#appProject) .inline-player #deck output{font-size:13px;color:var(--ink-3)}
+:is(#studio,#appProject) .inline-player #deck form{margin:12px 0 0 60px;gap:8px;min-height:32px}
+:is(#studio,#appProject) .inline-player #deck:not(.writing-cue) :is(#cueText,#cueSave){display:none}
+:is(#studio,#appProject) .inline-player #deck #addCue,:is(#studio,#appProject) .inline-player #deck #cues button{
   display:block;background:none;border:0;box-shadow:none;padding:4px 0;color:var(--ink-2);font-weight:400
 }
-#studio .inline-player #deck #addCue{margin-left:auto;color:var(--ink-3);flex:none}
-#studio .inline-player #deck #cues time{color:var(--accent);margin-right:12px}
-#studio .inline-player #deck #cues button[data-remove]{opacity:0;width:24px}
-#studio .inline-player #deck #cues:is(:hover,:focus-within) button[data-remove]{opacity:1}
-#studio [data-library] small:empty,#studio [data-library] p:empty{display:none}
-#studio [data-library] .empty-bounce{margin:8px 0;color:var(--ink-3)}
-#studio [data-library] a{color:var(--accent)}
+:is(#studio,#appProject) .inline-player #deck #addCue{margin-left:auto;color:var(--ink-3);flex:none}
+:is(#studio,#appProject) .inline-player #deck #addCue:hover{color:var(--ink)}
+:is(#studio,#appProject) .inline-player #deck #cues time{color:var(--accent);margin-right:12px}
+:is(#studio,#appProject) .inline-player #deck #cues button[data-remove]{opacity:0;width:24px}
+:is(#studio,#appProject) .inline-player #deck #cues:is(:hover,:focus-within) button[data-remove]{opacity:1}
+:is(#studio,#appProject) [data-library] small:empty,:is(#studio,#appProject) [data-library] p:empty{display:none}
+:is(#studio,#appProject) [data-library] .empty-bounce{margin:8px 0;color:var(--ink-3)}
+:is(#studio,#appProject) [data-library] a{color:var(--accent)}
 @media(max-width:800px){
  #studio .project-columns>section+section{margin-top:20px}
- #studio .inline-player #deck form{margin-left:0;flex-wrap:wrap}
- #studio .inline-player #deck #cues{width:auto;max-width:100%;flex:1}
- #studio .inline-player #deck.writing-cue #cues{display:none}
+ :is(#studio,#appProject) .inline-player #deck form{margin-left:0;flex-wrap:wrap}
+ :is(#studio,#appProject) .inline-player #deck #cues{width:auto;max-width:100%;flex:1}
+ :is(#studio,#appProject) .inline-player #deck.writing-cue #cues{display:none}
 }
 @media(max-width:660px){
- #studio [data-library]{padding:12px}
- #studio .inline-player #deck .mix-version{top:12px;right:44px;width:40%}
- #studio .inline-player #deck .transport{grid-template-columns:40px minmax(0,1fr);gap:8px}
- #studio .inline-player #deck .scrub{grid-column:2;grid-row:1}
- #studio .inline-player #deck output{grid-column:2;text-align:right}
- #studio .inline-player #deck #toggleMix{width:36px;height:36px}
- #studio .inline-player #deck canvas{height:48px}
+ :is(#studio,#appProject) [data-library]{padding:12px}
+ :is(#studio,#appProject) .inline-player #deck .mix-version{top:12px;right:44px;width:40%}
+ :is(#studio,#appProject) .inline-player #deck .transport{grid-template-columns:40px minmax(0,1fr);gap:8px}
+ :is(#studio,#appProject) .inline-player #deck .scrub{grid-column:2;grid-row:1}
+ :is(#studio,#appProject) .inline-player #deck output{grid-column:2;text-align:right}
+ :is(#studio,#appProject) .inline-player #deck #toggleMix{width:36px;height:36px}
+ :is(#studio,#appProject) .inline-player #deck canvas{height:48px}
  #studio .project-identity .stage-track button{font-size:11px}
 }
 #studio:has(.project-identity)+#boardRoot[hidden]+#sessionTools:not(:has(details[open])),
@@ -238,9 +274,7 @@ html.native-sidebar body:has(#appBoard:not([hidden]) .project-identity) .page{pa
 #studio .project-columns .section-row button[data-do=editStep],#studio .project-columns .section-row button[data-do=add]{padding:6px 8px;font-size:14px}
 #studio .project-columns .step-row small{white-space:nowrap}
 #studio .project-identity .stage-track button[aria-current]{color:var(--accent);font-weight:600}
-#studio .inline-player #deck .scrub canvas{border-radius:2px}
-#studio .inline-player #deck #cues button[data-jump]{display:flex;align-items:center;text-align:left}
-#studio .inline-player #deck .scrub:after{z-index:2}
-#studio .inline-player #deck #marks button{width:3px;background:var(--tone,var(--accent));border:0}
-#studio .inline-player #deck #marks button:focus-visible{z-index:3}
-@media(hover:none){#studio .inline-player #deck #cues button[data-remove]{opacity:1}}
+:is(#studio,#appProject) .inline-player #deck .scrub canvas{border-radius:2px}
+:is(#studio,#appProject) .inline-player #deck #cues button[data-jump]{display:flex;align-items:center;text-align:left}
+:is(#studio,#appProject) .inline-player #deck #marks button::after{background:var(--tone,var(--accent))}
+@media(hover:none){:is(#studio,#appProject) .inline-player #deck #cues button[data-remove]{opacity:1}}

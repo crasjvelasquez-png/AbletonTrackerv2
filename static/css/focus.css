@@ -111,19 +111,63 @@ dialog.focus-dialog[open] {
   border: 1px solid color-mix(in srgb, var(--live, #357644) 28%, transparent);
 }
 
-/* Hero + Large Cover */
+.focus-discard-guard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--bg-elev, var(--bg-card-strong, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--danger, #b63530) 38%, var(--border-strong, #bbc2cd));
+  box-shadow: var(--toast-shadow, 0 8px 24px rgba(0, 0, 0, .14));
+}
+
+.focus-discard-guard[hidden] {
+  display: none;
+}
+
+.focus-discard-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.focus-discard-copy strong {
+  font-size: 14px;
+  color: var(--ink, #25282d);
+}
+
+.focus-discard-copy p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2, #454c57);
+  overflow-wrap: anywhere;
+}
+
+.focus-discard-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Compact Hero */
 .focus-hero {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 16px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .focus-cover {
-  width: 152px;
-  height: 152px;
+  width: 72px;
+  height: 72px;
   flex: none;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border, #dce0e6);
   background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #2563b8) 22%, transparent), var(--surface, #f7f8fa));
@@ -149,7 +193,7 @@ dialog.focus-dialog[open] {
   border-radius: inherit;
   display: grid;
   place-items: center;
-  font-size: 46px;
+  font-size: 28px;
   font-weight: 700;
   color: var(--ink, #25282d);
 }
@@ -162,22 +206,22 @@ dialog.focus-dialog[open] {
 }
 
 .focus-hero-main {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 
 .focus-meta-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  font-size: 13px;
+  gap: 4px 10px;
+  font-size: 12px;
 }
 
 .focus-meta {
-  color: var(--ink-2, #454c57);
+  color: var(--ink-3, #606874);
   font-weight: 600;
 }
 
@@ -188,10 +232,10 @@ dialog.focus-dialog[open] {
 .focus-title {
   margin: 0;
   font-family: var(--font-display, inherit);
-  font-size: clamp(22px, 3vw, 30px);
+  font-size: clamp(20px, 2.6vw, 24px);
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -.03em;
+  line-height: 1.18;
+  letter-spacing: -.025em;
   color: var(--ink, #25282d);
   overflow-wrap: anywhere;
 }
@@ -207,8 +251,8 @@ dialog.focus-dialog[open] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .focus-planned-badge {
@@ -244,11 +288,11 @@ dialog.focus-dialog[open] {
   gap: 8px;
 }
 
-/* Live Session + Daily Goal */
+/* Live Recording Status + Quieter Daily Goal */
 .focus-metrics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
 }
 
 .focus-stat {
@@ -259,6 +303,23 @@ dialog.focus-dialog[open] {
   display: grid;
   gap: 6px;
   min-width: 0;
+}
+
+.focus-stat--primary {
+  background: var(--bg-card-strong, #ffffff);
+  border-color: var(--border-strong, #bbc2cd);
+}
+
+.focus-stat--primary[data-state="live"] {
+  border-color: color-mix(in srgb, var(--live, #357644) 42%, var(--border, #dce0e6));
+}
+
+.focus-stat--quiet {
+  padding: 12px 14px;
+}
+
+.focus-stat--quiet .focus-stat-value {
+  font-size: 19px;
 }
 
 .focus-stat-head {
@@ -360,10 +421,10 @@ dialog.focus-dialog[open] {
   background: var(--live, #357644);
 }
 
-/* Workspace cards */
+/* Workspace cards: immediate step primary, quick note quieter below */
 .focus-workspace {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 14px;
 }
 
@@ -378,12 +439,27 @@ dialog.focus-dialog[open] {
   min-width: 0;
 }
 
+.focus-card--primary {
+  padding: 18px;
+  border-color: var(--border-strong, #bbc2cd);
+}
+
+.focus-card--secondary {
+  background: var(--surface, #f7f8fa);
+}
+
 .focus-card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.focus-card-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .focus-card-head h3 {
@@ -392,6 +468,30 @@ dialog.focus-dialog[open] {
   font-weight: 700;
   letter-spacing: -.01em;
   color: var(--ink, #25282d);
+}
+
+.focus-card--primary .focus-card-head h3 {
+  font-size: 16px;
+}
+
+.focus-dirty-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--accent, #2563b8);
+  background: color-mix(in srgb, var(--accent, #2563b8) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #2563b8) 28%, transparent);
+}
+
+.focus-dirty-pill[hidden] {
+  display: none;
+}
+
+.focus-input--step {
+  font-size: 15px;
+  font-weight: 500;
+  padding: 10px 12px;
 }
 
 .focus-card-hint {
@@ -533,6 +633,18 @@ dialog.focus-dialog[open] {
   color: var(--accent-contrast, #ffffff);
 }
 
+.focus-btn-danger {
+  color: var(--danger, #b63530);
+  border-color: color-mix(in srgb, var(--danger, #b63530) 35%, transparent);
+  background: transparent;
+}
+
+.focus-btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft, #fae7e3);
+  border-color: var(--danger, #b63530);
+  color: var(--danger, #b63530);
+}
+
 .focus-btn-subtle {
   font-size: 12px;
   min-height: 30px;
@@ -541,24 +653,46 @@ dialog.focus-dialog[open] {
   text-align: left;
 }
 
-.focus-queue {
+.focus-disclosure {
   border-top: 1px solid var(--border, #dce0e6);
   padding-top: 10px;
-  display: grid;
+}
+
+.focus-disclosure-summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3, #606874);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
-.focus-queue-label,
-.focus-existing-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--ink-3, #606874);
+.focus-disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.focus-disclosure-summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 140ms var(--ease-ui, ease);
+}
+
+.focus-disclosure[open] > .focus-disclosure-summary::before {
+  transform: rotate(45deg);
+}
+
+.focus-disclosure-summary:hover {
+  color: var(--ink, #25282d);
 }
 
 .focus-queue ul {
-  margin: 0;
+  margin: 8px 0 0;
   padding-left: 16px;
   display: grid;
   gap: 4px;
@@ -581,19 +715,13 @@ dialog.focus-dialog[open] {
   margin-left: -16px;
 }
 
-.focus-existing-notes {
-  border-top: 1px solid var(--border, #dce0e6);
-  padding-top: 10px;
-  display: grid;
-  gap: 6px;
-}
-
 .focus-existing-body {
+  margin-top: 8px;
   max-height: 132px;
   overflow-y: auto;
   padding: 10px 12px;
   border-radius: var(--radius-control, 8px);
-  background: var(--surface, #f7f8fa);
+  background: var(--bg-card-strong, #ffffff);
   border: 1px solid var(--border, #dce0e6);
   font-size: 13px;
   line-height: 1.5;
@@ -626,17 +754,20 @@ dialog.focus-dialog[open] {
     gap: 14px;
   }
   .focus-hero {
-    flex-direction: column;
     align-items: flex-start;
-    gap: 14px;
+    gap: 12px;
+  }
+  .focus-actions {
+    margin-left: 0;
+    width: 100%;
   }
   .focus-cover {
-    width: 112px;
-    height: 112px;
+    width: 60px;
+    height: 60px;
   }
   .focus-cover .art,
   .focus-cover .cover-art {
-    font-size: 36px;
+    font-size: 24px;
   }
   .focus-metrics {
     grid-template-columns: 1fr;
@@ -657,7 +788,8 @@ dialog.focus-dialog[open] {
   .focus-input,
   .focus-textarea,
   .focus-select,
-  .focus-progress-fill {
+  .focus-progress-fill,
+  .focus-disclosure-summary::before {
     animation: none !important;
     transition: none !important;
   }

@@ -7,7 +7,7 @@ window.DashboardExtras = (() => {
     const value = Math.max(0, Math.floor(Number(seconds) || 0));
     return `${String(Math.floor(value / 3600)).padStart(2, '0')}:${String(Math.floor(value / 60) % 60).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
   };
-  const isEditing = () => !!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#cardSheetBackdrop:not([hidden]),#cardSheetBackdrop.is-open,#guideBackdrop.is-open,#guideBackdrop:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const isEditing = () => !!document.querySelector('dialog[open],#ppReleaseBackdrop,.modal-backdrop.show,.detail-modal-backdrop.is-open,#weeklyGoalEdit:not([hidden]),#cardSheetBackdrop:not([hidden]),#cardSheetBackdrop.is-open,#guideBackdrop.is-open,#guideBackdrop:not([hidden])') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const isDashboardInteracting = () => {
     if (isEditing()) return true;
     const active = document.activeElement;
@@ -24,6 +24,21 @@ window.DashboardExtras = (() => {
     <dialog class="warm-dialog" id="projectDialog" aria-labelledby="projectTitle"><div class="warm-dialog-head"><div><h3 id="projectTitle">Project details</h3><p class="project-hint">Recorded activity · all time</p></div><button class="btn small subtle warm-dialog-close" type="button" id="projectClose" aria-label="Close project details"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="projectContent"></div></dialog>
     <dialog class="warm-dialog" id="activityDialog" aria-labelledby="activityTitle"><div class="warm-dialog-head"><h3 id="activityTitle">Activity by hour</h3><button class="btn small subtle warm-dialog-close" type="button" id="activityClose" aria-label="Close activity detail"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><div class="warm-dialog-content" id="activityContent"></div></dialog>
   `);
+
+  function addRevealButton(container, name) {
+    if (!name || !window.pywebview?.api?.reveal_download) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn small';
+    button.textContent = 'Show in Finder';
+    button.onclick = async () => {
+      try {
+        if (await window.pywebview.api.reveal_download(name)) return;
+      } catch {}
+      button.textContent = 'Check Downloads';
+    };
+    container.append(' ', button);
+  }
 
   function focusBack(element) {
     if (element?.isConnected && !element.closest('[hidden]')) element.focus();
@@ -80,7 +95,7 @@ window.DashboardExtras = (() => {
   function openProjectPageFromActivity(songKey, name) {
     const origin = (typeof activeView !== 'undefined' && activeView === 'dashboard') ? 'activity' : 'board';
     if (window.ProjectPage?.open) {
-      window.ProjectPage.open(songKey || name, { from: origin, fallbackName: name });
+      window.ProjectPage.open(songKey || name, { from: origin, fallbackName: name, fileName:true });
     } else if (window.CardSheet?.open) {
       window.CardSheet.open(songKey || name, name);
     } else {
@@ -97,17 +112,29 @@ window.DashboardExtras = (() => {
   }
 
   function commands() {
+    const projects=window.Studio?.projects()||[];
+    const known=new Set(projects.flatMap(p=>p.files.map(file=>file.name)));
     const actions = [
+      ...($('studio')?.querySelector('.project-identity') && !$('appBoard').hidden ? [
+        {name:'Add sets',type:'Action',run:()=>$('studio').querySelector('[data-do=pick]')?.click()},
+      ]:[]),
       { name: 'Projects', type: 'Page', run: () => setActiveView('board') },
       { name: 'Activity', type: 'Page', run: () => setActiveView('dashboard') },
       { name: 'Settings', type: 'Page', run: () => setActiveView('settings') },
+      { name: 'Stage board', type: 'View', run: () => Studio.board() },
+      { name: 'Studio Rewind', type: 'View', run: () => window.openRewind() },
       { name: 'How it works', type: 'Action', run: () => window.Guide?.open?.() },
       { name: 'Year activity', type: 'View', run: () => reveal('yearActivity') },
-      { name: 'Session notes & edits', type: 'View', run: async () => { await setActiveView('board'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
+      { name: 'Session notes & edits', type: 'View', run: async () => { await setActiveView('dashboard'); const d = document.querySelector('.history-card details'); if (d) { d.open = true; d.querySelector('summary').focus(); d.scrollIntoView({ block: 'center' }); } } },
       { name: 'Switch theme', type: 'Action', run: toggleTheme },
     ];
     return [
-      ...(state.data?.projects || []).map(project => ({
+      ...projects.map(p=>({
+        name:[p.title,...p.files.map(f=>f.name)].join(' '),displayName:p.title,type:'Project',
+        run:()=>openProjectPageFromActivity(p.key,''),
+        openLive:p.files.length?()=>openInLive({songKey:p.key,projectName:p.open_name,label:p.title}):null,
+      })),
+      ...(state.data?.projects || []).filter(p=>!known.has(p.project_name)).map(project => ({
         name: project.project_name,
         displayName: project.display_name || project.project_name,
         songKey: project.song_key || '',
@@ -131,7 +158,7 @@ window.DashboardExtras = (() => {
       if (command.type === 'Project') {
         return `<div class="command-result-row${selected ? ' is-selected' : ''}">
           <button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.displayName || command.name)}</span><small>${command.type}</small></button>
-          <button type="button" class="btn small command-live-btn" tabindex="-1" data-command-live="${i}" aria-label="Open ${escape(command.displayName || command.name)} in Live">Open in Live</button>
+          ${command.openLive?`<button type="button" class="btn small command-live-btn" tabindex="-1" data-command-live="${i}" aria-label="Open ${escape(command.displayName || command.name)} in Live">Open in Ableton</button>`:''}
         </div>`;
       }
       return `<button type="button" class="command-result" id="commandOption${i}" role="option" tabindex="-1" aria-selected="${selected}" data-command-index="${i}"><span>${escape(command.name)}</span><small>${command.type}</small></button>`;
@@ -142,7 +169,7 @@ window.DashboardExtras = (() => {
     else input.removeAttribute('aria-activedescendant');
   }
   function openCommands() {
-    if (document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#cardSheetBackdrop.is-open,#cardSheetBackdrop:not([hidden]),#guideBackdrop.is-open,#guideBackdrop:not([hidden])')) return;
+    if (document.querySelector('dialog[open],#ppReleaseBackdrop,.modal-backdrop.show,.detail-modal-backdrop.is-open,#cardSheetBackdrop.is-open,#cardSheetBackdrop:not([hidden]),#guideBackdrop.is-open,#guideBackdrop:not([hidden])')) return;
     showCommands(); $('commandSearch').value = ''; state.selection = 0; renderCommands(); $('commandSearch').focus();
   }
   function runCommand(index) {
@@ -174,6 +201,11 @@ window.DashboardExtras = (() => {
   };
   $('commandTrigger').onclick = openCommands;
   document.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (!document.querySelector('dialog[open],.modal-backdrop.show,.detail-modal-backdrop.is-open,#guideBackdrop.is-open,#ppReleaseBackdrop')) openCommands();
+      return;
+    }
     if (event.key === 'Escape' && $('commandDialog').open) { event.preventDefault(); $('commandDialog').close(); return; }
   });
 
@@ -257,10 +289,10 @@ window.DashboardExtras = (() => {
       const key = localDateKey(day); const seconds = daily.get(key) || 0;
       if (day < start) { cells += '<span aria-hidden="true"></span>'; continue; }
       const label = day.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-      cells += `<button class="year-cell" type="button" data-year-date="${key}" title="${escape(label)} · ${fmt.dur(seconds)}" aria-label="${escape(label)}, ${fmt.dur(seconds)} recorded" style="background:${heatmapColor(seconds,max)}"></button>`;
+      cells += `<button class="year-cell" ${day.getTime() === today.getTime() ? 'aria-current="date"' : ''} type="button" data-year-date="${key}" title="${escape(label)} · ${fmt.dur(seconds)}" aria-label="${escape(label)}, ${fmt.dur(seconds)} recorded" style="--intensity:${100*seconds/max}%"></button>`;
     }
     const dateLabel = day => day.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
-    return `<p class="project-hint">${escape(dateLabel(start))} – ${escape(dateLabel(today))} · rolling year</p><div class="year-legend"><span>${[...daily.values()].filter(v=>v>0).length} active days</span><span>Daily time · stronger accent means more · peak ${fmt.dur(max === 1 ? 0 : max)}</span></div><div class="year-scroll" tabindex="0" aria-label="Year activity, scroll horizontally"><div class="year-grid">${cells}</div></div><p class="project-hint" id="yearSelection" role="status">Hover or select a day to see its date and recorded time. Arrow keys move between days.</p><button class="btn small year-detail" id="hourlyActivity">Activity by hour</button>`;
+    return `<p class="project-hint">${escape(dateLabel(start))} – ${escape(dateLabel(today))} · rolling year</p><div class="year-legend"><span>${[...daily.values()].filter(v=>v>0).length} active days</span><span>Daily time · stronger accent means more · peak ${fmt.dur(max === 1 ? 0 : max)}</span></div><div class="year-scroll" tabindex="0" aria-label="Year activity, scroll horizontally"><div class="year-grid">${cells}</div></div><p class="project-hint" id="yearSelection" role="status">Hover or select a day to see its date and recorded time. Arrow keys move between days.</p><button class="btn small year-detail" id="hourlyActivity">Activity by hour</button> <button class="btn small" id="daySessions" hidden>View sessions</button>`;
   }
   function activityDetail(dateKey = '') {
     showActivity();
@@ -298,6 +330,11 @@ window.DashboardExtras = (() => {
       status.title = [summary.tracking_policy, decision.source_error, summary.historical_precision].filter(Boolean).join(' ');
       status.setAttribute('aria-description',status.title);
     }
+    const liveKey = summary.tracking_active && summary.live_song_key;
+    label.onclick = liveKey ? () => openProjectPageFromActivity(liveKey, summary.live_project) : null;
+    if (liveKey) { label.tabIndex=0; label.setAttribute('role','button'); }
+    else { label.removeAttribute('tabindex'); label.removeAttribute('role'); }
+    label.onkeydown = e => { if (liveKey && ['Enter',' '].includes(e.key)) { e.preventDefault(); label.click(); } };
     timer.hidden = !summary.live_project || !Number.isFinite(summary.live_session_recorded_seconds);
     timer.textContent = `${clock(summary.live_session_recorded_seconds)} recorded`;
     timer.title = 'Recorded active time in the current session. Updates when the tracker records activity; pauses and idle time are excluded.';
@@ -329,9 +366,15 @@ window.DashboardExtras = (() => {
     const yearButtons = [...container.querySelectorAll('[data-year-date]')];
     yearButtons.forEach((button,index) => {
       button.tabIndex = index === yearButtons.length-1 ? 0 : -1;
-      button.onclick = () => { $('yearSelection').textContent = button.getAttribute('aria-label'); };
-      button.onpointerenter = button.onclick;
-      button.onfocus = button.onclick;
+      const describe=()=>{ $('yearSelection').textContent = button.getAttribute('aria-label'); };
+      button.onpointerenter=button.onfocus=describe;
+      button.onclick=()=>{
+        describe();
+        const day=button.dataset.yearDate;
+        $('daySessions').hidden=false;
+        $('daySessions').textContent='Sessions · '+day;
+        $('daySessions').onclick=()=>Studio.selectPeriod(day,day);
+      };
       button.onkeydown = event => {
         const direction = {ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1,Home:-index,End:yearButtons.length-1-index}[event.key];
         if (direction === undefined) return;
@@ -352,14 +395,14 @@ window.DashboardExtras = (() => {
   let legacyOrigin = null; let activeLegacyEl = null;
   document.addEventListener('click', event => { if (!legacy()) state.trigger = event.target.closest('button,a,summary,[tabindex="0"]') || document.activeElement; }, true);
   document.addEventListener('keydown', event => { if (!legacy() && (event.key === 'Enter' || event.key === ' ')) state.trigger = document.activeElement; }, true);
-  const legacy = () => [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1) || null;
+  const legacy = () => document.querySelector("#modal.show") || [...document.querySelectorAll('.modal-backdrop.show,.detail-modal-backdrop.is-open')].at(-1) || null;
   const observer = new MutationObserver(records => {
     if (!records.some(record => record.type === 'childList' || record.attributeName === 'class')) return;
     const current = legacy();
     if (current === activeLegacyEl) return;
     if (!activeLegacyEl && current) legacyOrigin = state.trigger;
     const pageEl = document.querySelector('.page');
-    const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appBoard,#appProject,#appDashboard > :not(.detail-modal-backdrop)');
+    const subEls = document.querySelectorAll('.intro,.mark,#appSettings,#appBoard,#appProject,#historyView,#sessionTools,#appDashboard > :not(.detail-modal-backdrop)');
     if (current && pageEl && current.closest('.page')) {
       [...document.body.children].forEach(el => { el.inert = el !== pageEl; });
       pageEl.inert = false;
@@ -386,5 +429,5 @@ window.DashboardExtras = (() => {
     else if (!event.shiftKey && (document.activeElement === last || !legacy().contains(document.activeElement))) { event.preventDefault(); first.focus(); }
   });
   setInterval(refreshStatus,1000);
-  return {render,acceptData,isEditing,isDashboardInteracting,refreshStatus,openProject,openInLive,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
+  return {addRevealButton,render,acceptData,isEditing,isDashboardInteracting,refreshStatus,openProject,openInLive,activityDetail,connectionFailed:()=>{state.unavailable=true;refreshStatus();}};
 })();

@@ -16,6 +16,12 @@
     paths: null,
     pathsFile: '',
     selectedFile: '',
+    draftStepText: null,
+    draftStepDate: null,
+    draftNote: '',
+    confirmingClose: false,
+    queueOpen: false,
+    savedNotesOpen: false,
     dailyTarget: null,
     dailySeq: 0,
     observer: null,
@@ -170,6 +176,11 @@
     dialog.className = 'focus-dialog';
     dialog.setAttribute('aria-labelledby', 'focusTitle');
 
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      requestClose();
+    });
+
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
@@ -179,7 +190,7 @@
         event.clientY < rect.top ||
         event.clientY > rect.bottom;
       if (outside) {
-        dialog.close();
+        requestClose();
       }
     });
 
@@ -191,6 +202,12 @@
       state.notice = '';
       state.paths = null;
       state.pathsFile = '';
+      state.draftStepText = null;
+      state.draftStepDate = null;
+      state.draftNote = '';
+      state.confirmingClose = false;
+      state.queueOpen = false;
+      state.savedNotesOpen = false;
       const origin = state.origin;
       state.origin = null;
       if (origin?.isConnected && !origin.closest('[hidden]')) {
@@ -376,7 +393,6 @@
       el.hidden = !message;
     }
     if (message) {
-      if (typeof window.toast === 'function') window.toast(message);
       state.noticeTimer = setTimeout(() => {
         state.notice = '';
         const noticeEl = document.getElementById(DIALOG_ID)?.querySelector('#focusNotice');
@@ -384,8 +400,103 @@
           noticeEl.textContent = '';
           noticeEl.hidden = true;
         }
-      }, 2600);
+      }, 2800);
     }
+  }
+
+  function captureDrafts() {
+    const dialog = document.getElementById(DIALOG_ID);
+    if (!dialog) return;
+    const stepTextEl = dialog.querySelector('#focusStepText');
+    const stepDateEl = dialog.querySelector('#focusStepDate');
+    const noteEl = dialog.querySelector('#focusNoteInput');
+    if (stepTextEl) state.draftStepText = stepTextEl.value;
+    if (stepDateEl) state.draftStepDate = stepDateEl.value;
+    if (noteEl) state.draftNote = noteEl.value;
+    const queueEl = dialog.querySelector('#focusQueueDetails');
+    const notesEl = dialog.querySelector('#focusNotesDetails');
+    if (queueEl) state.queueOpen = queueEl.open;
+    if (notesEl) state.savedNotesOpen = notesEl.open;
+  }
+
+  function getUnsavedSummary() {
+    const p = state.project;
+    const savedText = String(p?.steps?.[0]?.text || '');
+    const savedDate = String(p ? currentStepDate(p) : '');
+    const currentText = state.draftStepText !== null ? String(state.draftStepText) : savedText;
+    const currentDate = state.draftStepDate !== null ? String(state.draftStepDate) : savedDate;
+    const stepDirty = currentText.trim() !== savedText.trim() || currentDate !== savedDate;
+    const noteDirty = String(state.draftNote || '').trim().length > 0;
+    const dirty = stepDirty || noteDirty;
+    let label = '';
+    if (stepDirty && noteDirty) label = 'your next step and quick note';
+    else if (noteDirty) label = 'your quick note';
+    else if (stepDirty) label = 'your next step';
+    return { dirty, stepDirty, noteDirty, label };
+  }
+
+  function updateDirtyIndicators() {
+    const dialog = document.getElementById(DIALOG_ID);
+    if (!dialog) return;
+    const { stepDirty, noteDirty, dirty } = getUnsavedSummary();
+    const stepBadge = dialog.querySelector('#focusStepDirty');
+    const noteBadge = dialog.querySelector('#focusNoteDirty');
+    if (stepBadge) stepBadge.hidden = !stepDirty;
+    if (noteBadge) noteBadge.hidden = !noteDirty;
+    if (!dirty && state.confirmingClose) {
+      hideCloseGuard(false);
+    }
+  }
+
+  function showCloseGuard() {
+    const dialog = document.getElementById(DIALOG_ID);
+    const guard = dialog?.querySelector('#focusDiscardGuard');
+    const body = dialog?.querySelector('#focusDiscardBody');
+    if (!guard || !body) {
+      dialog?.close();
+      return;
+    }
+    const { label } = getUnsavedSummary();
+    const title = state.project?.title || 'this project';
+    body.textContent = `You have unsaved changes in ${label} for ${title}.`;
+    state.confirmingClose = true;
+    guard.hidden = false;
+    guard.scrollIntoView({ block: 'nearest' });
+    dialog.querySelector('#focusKeepEditingBtn')?.focus();
+  }
+
+  function hideCloseGuard(restoreFocus = true) {
+    const dialog = document.getElementById(DIALOG_ID);
+    const guard = dialog?.querySelector('#focusDiscardGuard');
+    state.confirmingClose = false;
+    if (guard) guard.hidden = true;
+    if (restoreFocus && dialog) {
+      const { noteDirty } = getUnsavedSummary();
+      const target = noteDirty ? dialog.querySelector('#focusNoteInput') : dialog.querySelector('#focusStepText');
+      target?.focus();
+    }
+  }
+
+  function forceClose() {
+    const dialog = document.getElementById(DIALOG_ID);
+    state.confirmingClose = false;
+    state.draftStepText = null;
+    state.draftStepDate = null;
+    state.draftNote = '';
+    dialog?.close();
+  }
+
+  function requestClose() {
+    captureDrafts();
+    if (state.confirmingClose) {
+      hideCloseGuard(true);
+      return;
+    }
+    if (getUnsavedSummary().dirty) {
+      showCloseGuard();
+      return;
+    }
+    forceClose();
   }
 
   function setError(message) {
@@ -422,9 +533,14 @@
     const steps = Array.isArray(p.steps) ? p.steps : [];
     const topStep = steps[0] || null;
     const queuedSteps = steps.slice(1);
-    const stepDate = currentStepDate(p);
+    const savedStepText = String(topStep?.text || '');
+    const savedStepDate = currentStepDate(p);
+    const stepTextValue = state.draftStepText !== null ? state.draftStepText : savedStepText;
+    const stepDateValue = state.draftStepDate !== null ? state.draftStepDate : savedStepDate;
+    const noteDraftValue = String(state.draftNote || '');
     const today = localTodayKey();
-    const overdue = Boolean(stepDate && stepDate < today);
+    const overdue = Boolean(stepDateValue && stepDateValue < today);
+    const { stepDirty, noteDirty } = getUnsavedSummary();
 
     const files = Array.isArray(p.files) ? p.files : [];
     const defaultFile = files.some(f => f.name === state.selectedFile)
@@ -464,6 +580,17 @@
         </header>
 
         <div class="focus-body">
+          <section class="focus-discard-guard" id="focusDiscardGuard" role="alertdialog" aria-labelledby="focusDiscardTitle" aria-describedby="focusDiscardBody" ${state.confirmingClose ? '' : 'hidden'}>
+            <div class="focus-discard-copy">
+              <strong id="focusDiscardTitle">Discard unsaved changes?</strong>
+              <p id="focusDiscardBody"></p>
+            </div>
+            <div class="focus-discard-actions">
+              <button type="button" class="focus-btn focus-btn-primary" id="focusKeepEditingBtn">Keep editing</button>
+              <button type="button" class="focus-btn focus-btn-danger" id="focusDiscardCloseBtn">Discard &amp; close</button>
+            </div>
+          </section>
+
           <p class="focus-alert focus-alert--error" id="focusError" role="alert" ${state.error ? '' : 'hidden'}>${esc(state.error)}</p>
           <p class="focus-alert focus-alert--notice" id="focusNotice" role="status" aria-live="polite" ${state.notice ? '' : 'hidden'}>${esc(state.notice)}</p>
 
@@ -476,18 +603,18 @@
               </div>
               <h2 class="focus-title" id="focusTitle">${esc(p.title || 'Untitled')}</h2>
               ${p.hold_reason ? `<p class="focus-hold-reason">${esc(p.hold_reason)}</p>` : ''}
-              <div class="focus-actions">
-                ${files.length ? `
-                  ${files.length > 1 ? `
-                    <select class="focus-select" id="focusFileSelect" aria-label="Choose Ableton set">
-                      ${files.map(f => `<option value="${esc(f.name)}" ${f.name === defaultFile ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
-                    </select>
-                  ` : ''}
-                  <button type="button" class="focus-btn focus-btn-primary" id="focusOpenLiveBtn" data-focus-action="open">
-                    Open in Ableton
-                  </button>
-                ` : `<span class="focus-planned-badge">Planned · No Ableton set linked</span>`}
-              </div>
+            </div>
+            <div class="focus-actions">
+              ${files.length ? `
+                ${files.length > 1 ? `
+                  <select class="focus-select" id="focusFileSelect" aria-label="Choose Ableton set">
+                    ${files.map(f => `<option value="${esc(f.name)}" ${f.name === defaultFile ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
+                <button type="button" class="focus-btn focus-btn-primary" id="focusOpenLiveBtn" data-focus-action="open">
+                  Open in Ableton
+                </button>
+              ` : `<span class="focus-planned-badge">Planned · No Ableton set linked</span>`}
             </div>
           </section>
 
@@ -502,17 +629,17 @@
             </section>
           ` : ''}
 
-          <section class="focus-metrics" aria-label="Session and daily progress">
-            <div class="focus-stat" id="focusSessionStat" data-state="off">
+          <section class="focus-metrics" aria-label="Recording status and daily progress">
+            <div class="focus-stat focus-stat--primary" id="focusSessionStat" data-state="off">
               <div class="focus-stat-head">
-                <span class="focus-stat-label"><span class="focus-dot" aria-hidden="true"></span>Session timer</span>
+                <span class="focus-stat-label"><span class="focus-dot" aria-hidden="true"></span>Recording status</span>
                 <span class="focus-live-tag" id="focusSessionProjectBadge" hidden>Live</span>
               </div>
               <div class="focus-stat-value" id="focusSessionClock">00:00:00</div>
               <div class="focus-stat-sub" id="focusSessionDetail">Checking status…</div>
             </div>
 
-            <div class="focus-stat" id="focusGoalStat">
+            <div class="focus-stat focus-stat--quiet" id="focusGoalStat">
               <div class="focus-stat-head">
                 <span class="focus-stat-label">Daily goal</span>
               </div>
@@ -525,24 +652,27 @@
           </section>
 
           <div class="focus-workspace">
-            <section class="focus-card" aria-labelledby="focusStepHeading">
+            <section class="focus-card focus-card--primary" aria-labelledby="focusStepHeading">
               <div class="focus-card-head">
-                <h3 id="focusStepHeading">Next step</h3>
-                ${stepDate ? `<span class="focus-due ${overdue ? 'is-overdue' : ''}">${overdue ? 'Overdue · ' : ''}${esc(fmtDate(stepDate))}</span>` : ''}
+                <div class="focus-card-title-group">
+                  <h3 id="focusStepHeading">Next step</h3>
+                  <span class="focus-dirty-pill" id="focusStepDirty" ${stepDirty ? '' : 'hidden'}>Unsaved</span>
+                </div>
+                ${stepDateValue ? `<span class="focus-due ${overdue ? 'is-overdue' : ''}">${overdue ? 'Overdue · ' : ''}${esc(fmtDate(stepDateValue))}</span>` : ''}
               </div>
               <form id="focusStepForm" class="focus-form">
                 <input
                   type="text"
                   id="focusStepText"
-                  class="focus-input"
+                  class="focus-input focus-input--step"
                   placeholder="Where should you pick up?"
                   aria-label="Next step"
-                  value="${esc(topStep?.text || '')}"
+                  value="${esc(stepTextValue)}"
                 >
                 <div class="focus-step-controls">
                   <label class="focus-date-label">
                     <span>${p.shelf === 'Waiting' ? 'Follow up' : 'Due'}</span>
-                    <input type="date" id="focusStepDate" class="focus-input focus-date-input" value="${esc(stepDate)}">
+                    <input type="date" id="focusStepDate" class="focus-input focus-date-input" value="${esc(stepDateValue)}">
                   </label>
                   <div class="focus-step-btns">
                     ${topStep ? `<button type="button" class="focus-btn" id="focusCompleteStepBtn" data-focus-action="complete">✓ Done</button>` : ''}
@@ -551,41 +681,44 @@
                 </div>
               </form>
               ${queuedSteps.length ? `
-                <div class="focus-queue">
-                  <span class="focus-queue-label">Also queued (${queuedSteps.length})</span>
+                <details class="focus-disclosure focus-queue" id="focusQueueDetails" ${state.queueOpen ? 'open' : ''}>
+                  <summary class="focus-disclosure-summary">More queued steps (${queuedSteps.length})</summary>
                   <ul>
                     ${queuedSteps.slice(0, 4).map(s => `
                       <li><span>${esc(s.text)}</span>${s.date ? `<small>${esc(fmtDate(s.date))}</small>` : ''}</li>
                     `).join('')}
                     ${queuedSteps.length > 4 ? `<li class="focus-queue-more">+${queuedSteps.length - 4} more preserved</li>` : ''}
                   </ul>
-                </div>
+                </details>
               ` : ''}
             </section>
 
-            <section class="focus-card" aria-labelledby="focusNoteHeading">
+            <section class="focus-card focus-card--secondary" aria-labelledby="focusNoteHeading">
               <div class="focus-card-head">
-                <h3 id="focusNoteHeading">Quick note</h3>
+                <div class="focus-card-title-group">
+                  <h3 id="focusNoteHeading">Quick note</h3>
+                  <span class="focus-dirty-pill" id="focusNoteDirty" ${noteDirty ? '' : 'hidden'}>Unsaved draft</span>
+                </div>
                 <span class="focus-card-hint">Appends to project notes</span>
               </div>
               <form id="focusNoteForm" class="focus-form">
                 <textarea
                   id="focusNoteInput"
                   class="focus-textarea"
-                  rows="3"
+                  rows="2"
                   placeholder="Jot something down for next time…"
                   aria-label="Quick note"
-                ></textarea>
+                >${esc(noteDraftValue)}</textarea>
                 <div class="focus-note-actions">
-                  <span class="focus-note-hint">Existing notes stay intact</span>
-                  <button type="submit" class="focus-btn focus-btn-primary" id="focusSaveNoteBtn" data-focus-action="save-note">Save note</button>
+                  <span class="focus-note-hint">Protected on exit until saved</span>
+                  <button type="submit" class="focus-btn" id="focusSaveNoteBtn" data-focus-action="save-note">Save note</button>
                 </div>
               </form>
               ${notesText ? `
-                <div class="focus-existing-notes">
-                  <div class="focus-existing-label">Saved notes</div>
+                <details class="focus-disclosure focus-existing-notes" id="focusNotesDetails" ${state.savedNotesOpen ? 'open' : ''}>
+                  <summary class="focus-disclosure-summary">Saved notes</summary>
                   <div class="focus-existing-body" id="focusExistingNotes">${esc(notesText)}</div>
-                </div>
+                </details>
               ` : ''}
             </section>
           </div>
@@ -634,6 +767,7 @@
     if (openBtn) openBtn.textContent = 'Opening…';
 
     try {
+      captureDrafts();
       const result = await studioPost({ action: 'open', key: p.key, file, path: specificPath });
       if (Array.isArray(result.paths) && result.paths.length) {
         state.paths = result.paths;
@@ -703,6 +837,9 @@
         await studioPost({ action: 'shelf', key: p.key, value: 'Active' });
       }
 
+      captureDrafts();
+      state.draftStepText = null;
+      state.draftStepDate = null;
       await syncAfterSave();
       render();
       showNotice('Next step saved');
@@ -721,12 +858,15 @@
     setError('');
     setBusy(true);
     try {
+      captureDrafts();
       await studioPost({
         ...topStep,
         original: topStep.text,
         action: 'complete',
         key: p.key,
       });
+      state.draftStepText = null;
+      state.draftStepDate = null;
       await syncAfterSave();
       render();
       showNotice('Step completed');
@@ -761,12 +901,14 @@
     setError('');
     setBusy(true);
     try {
+      captureDrafts();
       await studioPost({
         action: 'notes',
         key: p.key,
         text: combined,
       });
       p.notes = combined;
+      state.draftNote = '';
       await syncAfterSave();
       render();
       showNotice('Note saved');
@@ -778,7 +920,9 @@
   }
 
   function bindEvents(dialog) {
-    dialog.querySelector('#focusCloseBtn')?.addEventListener('click', () => dialog.close());
+    dialog.querySelector('#focusCloseBtn')?.addEventListener('click', () => requestClose());
+    dialog.querySelector('#focusKeepEditingBtn')?.addEventListener('click', () => hideCloseGuard(true));
+    dialog.querySelector('#focusDiscardCloseBtn')?.addEventListener('click', () => forceClose());
 
     dialog.querySelector('#focusFileSelect')?.addEventListener('change', event => {
       state.selectedFile = event.target.value;
@@ -788,6 +932,29 @@
 
     dialog.querySelectorAll('[data-focus-action="open-path"]').forEach(btn => {
       btn.addEventListener('click', () => handleOpenAbleton(btn.dataset.path || ''));
+    });
+
+    dialog.querySelector('#focusStepText')?.addEventListener('input', event => {
+      state.draftStepText = event.target.value;
+      updateDirtyIndicators();
+    });
+
+    dialog.querySelector('#focusStepDate')?.addEventListener('change', event => {
+      state.draftStepDate = event.target.value;
+      updateDirtyIndicators();
+    });
+
+    dialog.querySelector('#focusNoteInput')?.addEventListener('input', event => {
+      state.draftNote = event.target.value;
+      updateDirtyIndicators();
+    });
+
+    dialog.querySelector('#focusQueueDetails')?.addEventListener('toggle', event => {
+      state.queueOpen = event.target.open;
+    });
+
+    dialog.querySelector('#focusNotesDetails')?.addEventListener('toggle', event => {
+      state.savedNotesOpen = event.target.open;
     });
 
     dialog.querySelector('#focusStepForm')?.addEventListener('submit', event => {
@@ -824,6 +991,12 @@
     state.notice = '';
     state.paths = null;
     state.pathsFile = '';
+    state.draftStepText = null;
+    state.draftStepDate = null;
+    state.draftNote = '';
+    state.confirmingClose = false;
+    state.queueOpen = false;
+    state.savedNotesOpen = false;
     state.selectedFile = project.open_name || project.files?.[0]?.name || '';
 
     const dialog = ensureDialog();
@@ -833,7 +1006,7 @@
     }
     startLiveSync();
     loadDailyGoal();
-    dialog.querySelector('#focusCloseBtn')?.focus();
+    (dialog.querySelector('#focusStepText') || dialog.querySelector('#focusCloseBtn'))?.focus();
   }
 
   window.openFocus = openFocus;

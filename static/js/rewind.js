@@ -16,6 +16,8 @@
     posterTone: 'dark',
     loading: false,
     error: '',
+    feedback: null,
+    saving: false,
     requestToken: 0,
     previousFocus: null,
   };
@@ -27,8 +29,48 @@
     }[ch]));
   }
 
-  function notify(msg) {
-    if (typeof window.toast === 'function') window.toast(msg);
+  function normalizeMonthKey(raw) {
+    const match = /^(\d{4}-(?:0[1-9]|1[0-2]))/.exec(String(raw || '').trim());
+    return match ? match[1] : '';
+  }
+
+  function inferActivityMonth() {
+    const historyView = document.getElementById('historyView');
+    if (!historyView || historyView.hidden || historyView.closest('[hidden]')) return '';
+    const range = historyView.querySelector('#range')?.value || '';
+    if (range === 'This month') return currentMonthKey();
+    if (range === 'Custom') {
+      const from = normalizeMonthKey(historyView.querySelector('#fromDay')?.value);
+      const to = normalizeMonthKey(historyView.querySelector('#toDay')?.value);
+      if (from && (!to || to === from)) return from;
+      if (to && !from) return to;
+    }
+    return '';
+  }
+
+  function renderFeedback(data) {
+    const el = state.dialog?.querySelector('#rewindFeedback');
+    if (!el) return;
+    const fb = state.feedback;
+    if (!fb || !fb.text) {
+      el.hidden = true;
+      el.className = 'rewind-feedback';
+      el.innerHTML = '';
+      return;
+    }
+    el.hidden = false;
+    el.className = `rewind-feedback is-${fb.tone === 'error' ? 'error' : 'success'}`;
+    el.setAttribute('role', fb.tone === 'error' ? 'alert' : 'status');
+    el.innerHTML = `<span>${esc(fb.text)}</span>${fb.retryDownload ? '<button class="btn small" type="button" id="rewindRetryDownload">Retry</button>' : ''}`;
+    window.DashboardExtras?.addRevealButton(el, fb.filename);
+    if (fb.retryDownload && data) {
+      el.querySelector('#rewindRetryDownload')?.addEventListener('click', () => downloadPoster(data));
+    }
+  }
+
+  function setFeedback(fb, data) {
+    state.feedback = fb;
+    renderFeedback(data);
   }
 
   function localMonthKey(tsSec) {
@@ -302,16 +344,15 @@
     const ctx = canvas.getContext('2d');
     const isDark = state.posterTone === 'dark';
 
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() ||
-      (isDark ? '#82b4ff' : '#2563b8');
+    const accent = isDark ? '#65e8bb' : '#2563b8';
     const palette = isDark ? {
-      bg: '#16181c',
-      card: '#21242a',
-      border: '#343942',
+      bg: '#18181a',
+      card: '#232325',
+      border: '#303034',
       ink: '#f3f5f8',
-      ink2: '#b8c0cc',
-      ink3: '#8892a0',
-      track: '#2e333c',
+      ink2: '#d0d0d5',
+      ink3: '#b5b5bc',
+      track: '#363639',
     } : {
       bg: '#f3f4f6',
       card: '#ffffff',
@@ -330,7 +371,7 @@
 
     // Subtle top accent wash
     const wash = ctx.createRadialGradient(W * 0.85, 90, 20, W * 0.85, 90, 620);
-    wash.addColorStop(0, isDark ? 'rgba(130, 180, 255, 0.16)' : 'rgba(37, 99, 184, 0.10)');
+    wash.addColorStop(0, isDark ? 'rgba(101, 232, 187, 0.12)' : 'rgba(37, 99, 184, 0.10)');
     wash.addColorStop(1, 'transparent');
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, W, H);
@@ -591,9 +632,10 @@
             <button class="rewind-tone-btn ${state.posterTone === 'light' ? 'is-active' : ''}" type="button" data-rewind-tone="light">Light</button>
           </div>
           ${canCopy ? `<button class="btn small" type="button" id="rewindCopy" ${hasData ? '' : 'disabled'}>Copy image</button>` : ''}
-          <button class="btn small is-primary" type="button" id="rewindDownload" ${hasData ? '' : 'disabled'}>Download PNG</button>
+          <button class="btn small is-primary" type="button" id="rewindDownload" ${hasData && !state.saving ? '' : 'disabled'}>${state.saving ? 'Saving…' : 'Download PNG'}</button>
         </div>
       </div>
+      <div class="rewind-feedback" id="rewindFeedback" aria-live="polite" hidden></div>
       ${hasData ? `
         <div class="rewind-layout">
           <div class="rewind-summary">
@@ -656,67 +698,107 @@
     `;
 
     body.querySelector('#rewindPrevMonth')?.addEventListener('click', () => {
-      if (canPrev) { state.monthKey = state.months[monthIndex - 1]; renderDialog(); }
+      if (canPrev) { state.monthKey = state.months[monthIndex - 1]; state.feedback = null; renderDialog(); }
     });
     body.querySelector('#rewindNextMonth')?.addEventListener('click', () => {
-      if (canNext) { state.monthKey = state.months[monthIndex + 1]; renderDialog(); }
+      if (canNext) { state.monthKey = state.months[monthIndex + 1]; state.feedback = null; renderDialog(); }
     });
     body.querySelector('#rewindMonthSelect')?.addEventListener('change', event => {
       state.monthKey = event.target.value;
+      state.feedback = null;
       renderDialog();
     });
     body.querySelector('#rewindJumpLast')?.addEventListener('click', () => {
       state.monthKey = data.lastActiveMonth;
+      state.feedback = null;
       renderDialog();
     });
     body.querySelectorAll('[data-rewind-tone]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.posterTone = btn.dataset.rewindTone === 'light' ? 'light' : 'dark';
+        state.feedback = null;
         renderDialog();
       });
     });
 
+    renderFeedback(hasData ? data : null);
+
     if (hasData) {
       renderPoster(data);
       body.querySelector('#rewindDownload')?.addEventListener('click', () => downloadPoster(data));
-      body.querySelector('#rewindCopy')?.addEventListener('click', copyPoster);
+      body.querySelector('#rewindCopy')?.addEventListener('click', () => copyPoster(data));
     }
   }
 
   async function downloadPoster(data) {
     const canvas = state.dialog?.querySelector('#rewindCanvas');
-    if (!canvas) return;
-    if(window.pywebview){
-      const button=state.dialog.querySelector('#rewindDownload');
-      button.disabled=true;
+    if (!canvas || state.saving) return;
+    const button = state.dialog?.querySelector('#rewindDownload');
+    const filename = `studio-rewind-${data.monthKey}.png`;
+    if (window.pywebview) {
+      state.saving = true;
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Saving…';
+      }
+      setFeedback(null, data);
       try {
-        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-        const response=await fetch('/api/rewind-image',{method:'POST',body:blob,headers:{'X-Rewind-Month':data.monthKey}});
-        if(!response.ok)throw Error();
-        button.textContent='Saved in Downloads';
-      }catch{button.textContent='Save failed · retry'}
-      finally{button.disabled=false}
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('Could not build PNG image.');
+        const response = await fetch('/api/rewind-image', {
+          method: 'POST',
+          body: blob,
+          headers: { 'X-Rewind-Month': data.monthKey },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.error) {
+          throw new Error(result.error || 'Could not save PNG to Downloads.');
+        }
+        const savedName = result.saved || filename;
+        setFeedback({ tone: 'success', filename: savedName, text: `Saved ${savedName} to Downloads.` }, data);
+      } catch (err) {
+        setFeedback({
+          tone: 'error',
+          text: err?.message || 'Could not save PNG to Downloads.',
+          retryDownload: true,
+        }, data);
+      } finally {
+        state.saving = false;
+        const currentBtn = state.dialog?.querySelector('#rewindDownload');
+        if (currentBtn) {
+          currentBtn.disabled = false;
+          currentBtn.textContent = 'Download PNG';
+        }
+      }
       return;
     }
-    const link = document.createElement('a');
-    link.download = `studio-rewind-${data.monthKey}.png`;
-    link.href = canvas.toDataURL('image/png');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    notify(`Saved studio-rewind-${data.monthKey}.png`);
+    try {
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setFeedback({ tone: 'success', text: `Saved ${filename} to Downloads.` }, data);
+    } catch {
+      setFeedback({
+        tone: 'error',
+        text: 'Could not download PNG.',
+        retryDownload: true,
+      }, data);
+    }
   }
 
-  async function copyPoster() {
+  async function copyPoster(data) {
     const canvas = state.dialog?.querySelector('#rewindCanvas');
     if (!canvas || !navigator.clipboard?.write || !window.ClipboardItem) return;
     try {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('Image unavailable');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      notify('Studio Rewind image copied');
+      setFeedback({ tone: 'success', text: `Copied ${data?.monthLabel || 'Studio Rewind'} image to clipboard.` }, data);
     } catch {
-      notify('Could not copy image — use Download PNG');
+      setFeedback({ tone: 'error', text: 'Could not copy image — use Download PNG.' }, data);
     }
   }
 
@@ -777,9 +859,10 @@
       state.history = Array.isArray(history) ? history : [];
       state.studio = studio && Array.isArray(studio.projects) ? studio : { projects: [] };
       state.months = listMonths(state.history);
+      const normalized = normalizeMonthKey(preferredMonth);
       const fallbackMonth = state.months.at(-1) || currentMonthKey();
-      const candidate = preferredMonth && state.months.includes(preferredMonth)
-        ? preferredMonth
+      const candidate = normalized && state.months.includes(normalized)
+        ? normalized
         : (state.monthKey && state.months.includes(state.monthKey) ? state.monthKey : fallbackMonth);
       state.monthKey = candidate;
       state.loading = false;
@@ -795,10 +878,13 @@
   window.openRewind = function openRewind(monthKey = '') {
     const dialog = ensureDialog();
     if (!dialog.open) state.previousFocus = document.activeElement;
+    state.feedback = null;
+    state.saving = false;
     state.posterTone = document.documentElement.dataset.theme === 'dark' ||
       (!document.documentElement.dataset.theme && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
       ? 'dark' : 'light';
     if (!dialog.open) dialog.showModal();
-    loadAndRender(typeof monthKey === 'string' ? monthKey.trim() : '');
+    const targetMonth = normalizeMonthKey(monthKey) || inferActivityMonth();
+    loadAndRender(targetMonth);
   };
 })();

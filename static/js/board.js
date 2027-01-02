@@ -314,7 +314,6 @@ window.Board = (() => {
   function openProjectPage(key, opts = {}) {
     if (!key) return;
     const card = findCard(key);
-    if (card?.work_type && !opts.openRelease) return window.Studio.openProject(key);
     const fallbackName = opts.fallbackName || card?.title || '';
     if (window.ProjectPage?.open) {
       window.ProjectPage.open(key, {
@@ -401,7 +400,7 @@ window.Board = (() => {
     root = target;
     root.innerHTML = `
       <div class="bd" id="boardContainer">
-        <header class="bd-topbar"><button class="btn small" type="button" id="compactProjects">‹ Projects</button>
+        <header class="bd-topbar"><button class="btn small" type="button" id="compactProjects">‹ Projects</button><h2 class="board-heading">Stage board</h2>
           <button class="btn small subtle bd-guide-btn" type="button" data-board="guide" aria-label="How it works">
             <span class="bd-guide-q" aria-hidden="true">?</span>
             <span>How it works</span>
@@ -413,7 +412,7 @@ window.Board = (() => {
       </div>
     `;
 
-    root.querySelector('#compactProjects').onclick = () => window.Studio.show();
+    root.querySelector('#compactProjects').onclick = () => Studio.fromBoard(state.search);
     guideSlotEl = root.querySelector('#boardGuideSlot');
     mainEl = root.querySelector('#boardMain');
     popoverLayerEl = root.querySelector('#boardPopoverLayer');
@@ -466,10 +465,11 @@ window.Board = (() => {
     maybeShowIntro();
   }
 
-  function show() {
+  function show(query) {
     if (!mount()) return;
+    if (typeof query === 'string') state.search = query;
     maybeShowIntro();
-    refresh({ force: true });
+    return refresh({ force: true });
   }
 
   function syncLiveSongKey(key) {

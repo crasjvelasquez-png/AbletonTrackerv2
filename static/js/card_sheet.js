@@ -195,6 +195,7 @@ window.ProjectPage = (() => {
       hiddenObserver = new MutationObserver(() => {
         if (state.open && mountEl.hidden) {
           cleanupOnExternalHide();
+          mountEl.replaceChildren();
         }
       });
       hiddenObserver.observe(mountEl, { attributes: true, attributeFilter: ['hidden'] });
@@ -432,6 +433,7 @@ window.ProjectPage = (() => {
     state.renaming = false;
     state.holdFormOpen = false;
     state.editingNextStep = false;
+    state.planningOpen = false;
     state.doneTasksOpen = false;
     state.filesOpen = false;
     state.sessionsOpen = false;
@@ -469,7 +471,12 @@ window.ProjectPage = (() => {
     state.pendingOpenRelease = false;
   }
 
+  // All entry points share Studio's identity, notes, player and next steps.
   function open(key, opts = {}) {
+    return window.Studio.openProject(key, false, opts);
+  }
+
+  async function expand(key, opts = {}) {
     const el = ensureMount();
     flushPendingNotes();
     if (!state.open) {
@@ -485,7 +492,7 @@ window.ProjectPage = (() => {
     state.fallbackProjectName = String(opts?.fallbackName || '');
     state.pendingOpenRelease = Boolean(opts?.openRelease);
 
-    window.setActiveView?.('project', { origin });
+    document.querySelector('#studio [data-do=advanced]')?.setAttribute('aria-expanded','true');
     el.hidden = false;
 
     if (!state.key) {
@@ -498,8 +505,14 @@ window.ProjectPage = (() => {
     state.loading = true;
     render();
     focusPageEntry();
-    window.scrollTo?.({ top: 0, behavior: 'auto' });
-    refreshProject({ quiet: false });
+    await refreshProject({ quiet: false });
+    if (!isOpen() || state.key !== key || state.releaseOpen) return;
+    el.scrollIntoView({block:'start'});
+    if (opts.rename) el.querySelector('[data-cs="rename-start"]')?.click();
+    else if (opts.sessions) {
+      const sessions=el.querySelector('[data-cs-sessions]');
+      if (sessions) { sessions.open=true; sessions.scrollIntoView(); }
+    }
   }
 
   function close() {
@@ -517,16 +530,8 @@ window.ProjectPage = (() => {
 
     if (mountEl) mountEl.hidden = true;
 
-    const targetView = state.origin === 'activity' ? 'dashboard' : 'board';
-    if (window.location?.hash?.startsWith('#project/')) {
-      try {
-        window.history.replaceState(null, '', `#${targetView}`);
-      } catch {
-        // Ignore restricted history contexts.
-      }
-    }
-    window.setActiveView?.(targetView);
-
+    document.querySelector('#studio [data-do=advanced]')?.setAttribute('aria-expanded','false');
+    if (mountEl) mountEl.replaceChildren();
     const returnTo = triggerEl;
     triggerEl = null;
     if (returnTo && returnTo.isConnected && !returnTo.closest('[inert]') && !returnTo.closest('[hidden]')) {
@@ -653,8 +658,7 @@ window.ProjectPage = (() => {
     }
 
     mountEl.innerHTML = `<div class="pp-page">${html}${state.releaseOpen ? renderReleaseDialog() : ''}</div>`;
-    const media = mountEl.querySelector('[data-library]');
-    if(media)window.Library.panel(media,state.detail.project.key);
+
     restoreFocusSnapshot(snap);
   }
 
@@ -724,18 +728,15 @@ window.ProjectPage = (() => {
     return [
       renderTopBar(p, flags),
       renderHoldPanel(p, flags),
-      renderStageRail(p, flags),
       renderRecapCard(p, flags),
       renderPlannedBanner(p),
-      `<div class="pp-main-grid">
-        <div class="pp-main-col">${renderTasksCard(p, todos)}</div>
-        <div class="pp-side-col">
-          ${isReleaseFolder(p, flags) ? renderReleaseDetailsCard(p, flags) : ''}
-          ${renderNotesCard(p)}
-          ${renderDueCard(p)}
-        </div>
-      </div>`,
+      isReleaseFolder(p, flags) ? renderReleaseDetailsCard(p, flags) : '',
       renderDisclosuresSection(p),
+      `<details class="cs-disclosure" data-planning ${state.planningOpen?'open':''}>
+        <summary>Task history and target date</summary>
+        ${renderStageRail(p, flags)}
+        <div class="pp-main-grid">${renderTasksCard(p, todos)}${renderDueCard(p)}</div>
+      </details>`,
     ].join('');
   }
 
@@ -783,15 +784,8 @@ window.ProjectPage = (() => {
       actions.push('<button type="button" class="btn small is-primary" data-cs="bring-back">Bring back</button>');
     }
 
-    if (isPlannedNoFiles) {
-      actions.push(
-        '<span class="pp-open-wrap">' +
-          '<button type="button" class="btn small" data-cs="open-live" disabled aria-describedby="ppOpenDisabledHint">Open in Live</button>' +
-          '<span class="pp-inline-hint" id="ppOpenDisabledHint">No Live set yet</span>' +
-        '</span>'
-      );
-    } else {
-      actions.push('<button type="button" class="btn small" data-cs="open-live">Open in Live</button>');
+    if (!isReleased && (!p.work_type || p.work_type.includes('Song')) && p.column !== 'master') {
+      actions.push('<button type="button" class="btn small" data-pp="open-release">Mark released…</button>');
     }
 
     if (!isHeld && !isDone) {
@@ -812,9 +806,8 @@ window.ProjectPage = (() => {
 
     const isFolder = isReleaseFolder(p, flags);
     return `<header class="pp-topbar${isFolder ? ' is-folder' : ''}" data-cs-section="header">
-      ${renderTopNavRow(pills.join(''))}
+      <div class="cs-header-actions">${pills.join('')}<button type="button" class="btn small" data-pp="back">Close details</button></div>
       <div class="pp-header-main">
-        ${isFolder ? renderCover(p) : ''}
         <div class="pp-title-block">
           ${titleHtml}
           ${isFolder ? `<div data-pp-release-summary>${renderReleaseSummary(p)}</div>` : ''}
@@ -822,7 +815,7 @@ window.ProjectPage = (() => {
         </div>
         <div class="pp-action-row">${actions.join('')}</div>
       </div>
-    </header><section class="studio panel" data-library></section>`;
+    </header>`;
   }
 
   // Songs become release folders once they leave Idea; ideas stay light.
@@ -1931,8 +1924,7 @@ window.ProjectPage = (() => {
         if (window.Studio?.openProject) {
           const key = state.key;
           close();
-          window.setActiveView?.('board');
-          window.Studio.openProject(key, true);
+          document.querySelector('#studio [data-do=pick]')?.click();
           break;
         }
         state.mergeOpen = true;
@@ -2187,7 +2179,8 @@ window.ProjectPage = (() => {
   function onPageToggle(event) {
     const details = event.target;
     if (!(details instanceof HTMLDetailsElement)) return;
-    if (details.matches('[data-cs-done-details]')) {
+    if (details.matches('[data-planning]')) state.planningOpen=details.open;
+    else if (details.matches('[data-cs-done-details]')) {
       state.doneTasksOpen = details.open;
     } else if (details.matches('[data-cs-files]')) {
       state.filesOpen = details.open;
@@ -2232,7 +2225,18 @@ window.ProjectPage = (() => {
 
   function onDocumentKeydown(event) {
     if (!isOpen() || higherModalOpen()) return;
+    if (state.releaseOpen && event.key === 'Tab') {
+      const fields = [...mountEl.querySelectorAll('#ppReleaseBackdrop :is(button,input,textarea):not(:disabled)')];
+      if (!fields.length) return;
+      const first = fields[0], last = fields.at(-1);
+      if (!fields.includes(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+      return;
+    }
     if (event.key !== 'Escape') return;
+    if (!state.releaseOpen && !mountEl.contains(event.target)) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2252,7 +2256,7 @@ window.ProjectPage = (() => {
     close();
   }
 
-  return { open, close, isOpen };
+  return { open, close, isOpen, expand };
 })();
 
 window.CardSheet = {

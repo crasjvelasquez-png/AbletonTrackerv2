@@ -12,18 +12,16 @@
     --chart:#71e1bc; --live:#71e1bc;
   }
 }
-html body .page,html.native-sidebar body .page {
+html body .page {
   max-width:1176px;padding:32px 32px 60px;
 }
 .page>.mark{display:none}
-html.native-sidebar body{padding-top:0}
-html body>header,html.native-sidebar body>header {
+html body>header {
   top:0;min-height:62px;height:auto;padding:10px 25px;gap:12px;background:var(--header-bg);
 }
-html.native-sidebar body>header{padding-left:144px}
 html body>header .logo .logo-icon{background:none!important;border:0!important;box-shadow:none!important}
 html body>header .logo .logo-icon svg rect{fill:var(--chart)!important}
-html body>header #headerNav,html.native-sidebar body>header #headerNav{display:flex;gap:4px;background:none;border:none;padding:0}
+html body>header #headerNav{display:flex;gap:4px;background:none;border:none;padding:0}
 #headerNav .header-nav-tab{font-size:.93333rem;min-height:35px;padding:0 15px;border-radius:8px}
 #headerNav .is-active{color:var(--ink);background:var(--selected);box-shadow:inset 0 0 0 1px #ffffff0a}
 #pageSubtitle{font-size:0;gap:0}
@@ -33,7 +31,6 @@ header .brand-tools{position:absolute;inset:0;background:none;border:none;cursor
 #trackerTools{display:none;position:fixed;inset:54px auto auto 24px;margin:0;padding:10px;
   background:var(--bg-elev);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:var(--toast-shadow)}
 #trackerTools:popover-open{display:flex}
-.native-sidebar #trackerTools{left:140px}
 @supports not selector(:popover-open){
   header .brand-tools{display:none}
   #trackerTools{display:flex;position:static;padding:0;background:none;border:none;box-shadow:none}
@@ -43,7 +40,7 @@ header .brand-tools{position:absolute;inset:0;background:none;border:none;cursor
   #pageSubtitle{max-width:calc(50% - 175px)}
 }
 @media(max-width:939px){
-  html body>header,html.native-sidebar body>header{flex-wrap:wrap}
+  html body>header{flex-wrap:wrap}
   #headerNav{order:5;width:100%;justify-content:center}
   html body>header #pageSubtitle{width:auto;flex:1;justify-content:flex-end;order:0;margin-left:auto}
 }
@@ -140,7 +137,7 @@ body #historyView .time-bars i{background:color-mix(in srgb,var(--chart) 60%,var
   #historyView .time-project>summary{grid-template-columns:12px 32px minmax(0,1fr) minmax(0,1fr) 75px}
 }
 @media(max-width:700px){
-  html body .page,html.native-sidebar body .page{padding:20px 16px 48px}
+  html body .page{padding:20px 16px 48px}
   #studio .projects-top .search-box,#historyView .search-box{flex-basis:100%}
   #studio .project-identity .stage-track button{font-size:12px}
   #historyView .activity-overview{display:block}
@@ -148,3 +145,46 @@ body #historyView .time-bars i{background:color-mix(in srgb,var(--chart) 60%,var
   #historyView .time-meter{display:none}
   #studio [data-library]{padding:12px}
 }
+
+html body>header #trackerTools{display:flex;align-items:center;gap:6px;position:static;margin:0;padding:0;background:none;border:0;box-shadow:none}
+#commandTrigger kbd{font:inherit;color:var(--ink-3);font-size:12px}
+#headerNav .header-nav-tab,#trackerTools button{min-height:34px}
+#sessionStatusText[role=button],#studioList article,#studioList .studio-row:has(.name){cursor:pointer}
+#sessionStatusText[role=button]:hover,#studioList :is(article,.studio-row):hover .name{text-decoration:underline;text-underline-offset:3px}
+#studio button#projectTitleText,#studio button.tracked-time{font:inherit;letter-spacing:inherit;line-height:inherit;text-align:left;padding:0;background:none;border:0;overflow-wrap:anywhere}
+#studio button#projectTitleText:hover,#studio button.tracked-time:hover{color:var(--accent)}
+#studio .view-tools [data-do=board],#historyView .activity-tools button{min-height:35px;background:var(--bg-card);font-size:14px}
+#studio #searchScope{color:var(--ink-3);margin-bottom:14px}
+#studio .featured-art button.edit,#studio .panel.hero .next-line .circle{opacity:1}
+#studio .panel.hero .next-line .circle{position:static;margin:0}
+#studio #noteEditor textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg-card);color:var(--ink);border:1px solid var(--border-strong);padding:12px;border-radius:10px;font:inherit}
+#appProject,#sessionTools details{scroll-margin-top:96px}
+#historyView .time-project .history-link{margin:4px 0 8px 24px}
+#historyView .session button{padding:4px 10px;margin-left:8px}
+#historyView .activity-tools .search-box{flex:1 1 220px}
+#historyView .activity-tools button:hover,#studio .view-tools [data-do=board]:hover{background:var(--selected)}
+#studio button:focus-visible,#historyView button:focus-visible,#sessionStatusText:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:1120px){
+  html body>header #headerNav{position:static;transform:none}
+  #commandTrigger kbd{display:none}
+  #pageSubtitle{max-width:none;flex:1}
+}
+#boardRoot .board-heading{font-size:1.4rem;letter-spacing:-.03em;margin:0 auto 0 4px}
+#historyView .time-bars [role=button]{cursor:pointer}
+#historyView{scroll-margin-top:96px}
+#studio .studio-row .line{gap:5px}
+#studio .studio-row .grow{min-width:50px}
+#studio .studio-row .tool{width:28px;height:30px}
+#studio .studio-row .tool svg{width:15px}
+#studio #studioList>.dim:only-child{padding:20px;text-align:center}
+#studio .project-navigation [aria-expanded=true]{color:var(--accent)}
+#appProject .pp-page{animation:none}
+#appProject .pp-header-main{gap:12px;align-items:center}
+#appProject .pp-title{font-size:1.35rem}
+#appProject .pp-topbar.is-folder .pp-action-row{flex:0 1 auto}
+#appProject .pp-topbar .cs-header-actions{justify-content:flex-end}
+@media(max-width:750px){
+  #studio .studio-row .tool{display:none}
+  #boardRoot .board-heading{font-size:1.1rem}
+}
+#studio button[data-do=play] svg{pointer-events:none}

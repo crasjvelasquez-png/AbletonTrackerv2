@@ -511,7 +511,8 @@ def clear_session_notes() -> dict:
         return {"ok": True, "updated": 0}
     with db_connection() as conn:
         ensure_sessions_notes_column(conn)
-        cur = conn.execute("UPDATE sessions SET notes = '', todo_notes = '', todos_json = '[]'")
+        cur = conn.execute("""UPDATE sessions SET notes = '', todo_notes = '', todos_json = '[]'
+                              WHERE notes != '' OR todo_notes != '' OR todos_json NOT IN ('', '[]')""")
         conn.commit()
         return {"ok": True, "updated": cur.rowcount}
 
@@ -800,13 +801,35 @@ def studio_schema(conn):
 
 def session_history():
     # Deliberately separate from the planner. Include even noise and dismissed sets.
+    if not DB_PATH.exists():
+        return []
     owners = {f["name"]: (s["key"], songs.song_title(s))
               for s in songs.load_songs(DB_PATH) for f in s["files"]}
-    with sqlite3.connect(DB_PATH) as conn:
-        return [dict(id=i, file=name, key=key, title=title, start=start, end=end, seconds=seconds or 0)
-                for i, name, start, end, seconds in conn.execute(
-                    "SELECT id, project_name, start_time, end_time, active_seconds FROM sessions ORDER BY start_time DESC,id DESC")
-                for key, title in [owners.get(name, ('raw:'+str(name), name or 'Untitled'))]]
+    with db_connection() as conn:
+        # Read the intervals and session totals from the same tracking tick.
+        conn.execute("BEGIN")
+        by_day: dict[int, dict[str, float]] = {}
+        for sid, _name, start_time, last_seen_time, end_time, active_seconds in load_activity_rows(conn):
+            end_ts = end_time or last_seen_time or start_time
+            per_day = by_day.setdefault(int(sid), {})
+            for day_key, _hour, seconds in allocate_session_activity(start_time, end_ts, active_seconds):
+                per_day[day_key] = per_day.get(day_key, 0.0) + seconds
+        return [
+            dict(
+                id=i,
+                file=name,
+                key=key,
+                title=title,
+                start=start,
+                end=end,
+                seconds=seconds or 0,
+                days=by_day.get(i, {}),
+            )
+            for i, name, start, end, seconds in conn.execute(
+                "SELECT id, project_name, start_time, end_time, active_seconds FROM sessions ORDER BY start_time DESC,id DESC"
+            )
+            for key, title in [owners.get(name, ('raw:' + str(name), name or 'Untitled'))]
+        ]
 
 
 def studio_model():
@@ -862,12 +885,12 @@ def studio_model():
         shelf = pref.get('shelf')
         if p['stage']=='released' and not shelf:
             shelf = 'Finished'
-        if shelf == 'Waiting' and p['status'] != 'on_hold':
+        if shelf == 'Waiting' and p['effective_status'] != 'on_hold':
             shelf = 'Active'
-        if shelf == 'Active' and p['status']=='on_hold':
+        if shelf == 'Active' and p['effective_status']=='on_hold':
             shelf = 'Waiting'
         if not shelf:
-            if p['status']=='on_hold':
+            if p['effective_status']=='on_hold':
                 shelf = 'Waiting'
             elif p['stage']=='released' or s.get('legacy_status')=='finished':
                 shelf = 'Finished'
@@ -1561,8 +1584,12 @@ def _compute_data_etag(month_value: str = "") -> str:
             "COALESCE(todo_notes, '') || ':' || COALESCE(todos_json, ''), '|') FROM "
             "(SELECT id, rowid, notes, todo_notes, todos_json FROM sessions ORDER BY id)"
         ).fetchone()
-        categories = conn.execute("SELECT COUNT(*), MAX(rowid) FROM category_definitions").fetchone()
-        assignments = conn.execute("SELECT COUNT(*), MAX(rowid) FROM project_categories").fetchone()
+        categories = conn.execute(
+            "SELECT key, label, color FROM category_definitions ORDER BY key"
+        ).fetchall()
+        assignments = conn.execute(
+            "SELECT project_name, category_key FROM project_categories ORDER BY project_name"
+        ).fetchall()
         daily_metrics = conn.execute("SELECT COUNT(*), MAX(rowid) FROM daily_metrics").fetchone()
         settings = conn.execute(
             "SELECT GROUP_CONCAT(key || ':' || value, '|') FROM "
@@ -3076,7 +3103,8 @@ def library_action(server, data):
                 continue
             server.audio_files[token] = item['path']
             cues = conn.execute('SELECT id,position,note FROM audio_cues WHERE version=? ORDER BY position',(token,)).fetchall()
-            versions.append(dict(id=token,name=item['label'],folder=item['folder'],cues=cues))
+            versions.append(dict(id=token, name=item['label'], folder=item['folder'],
+                                 modified=item['modified']//1_000_000, cues=cues))
     return dict(title=title,versions=versions,offline=offline,ids=[] if offline or warnings else list(files),warnings=warnings,
                 stems=[v['label'] for v in files.values() if v['stem']])
 
@@ -3436,6 +3464,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(clear_unsaved_projects())
         elif self.path == "/api/clear-phantoms":
             self._json(clear_phantom_sessions())
+        elif self.path == "/api/clear-notes":
+            if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
+                return self.send_error(403)
+            self._json(clear_session_notes())
         elif self.path == "/api/rebuild-pauses":
             self._json(rebuild_pause_history())
         elif self.path == "/api/consolidate-sessions":

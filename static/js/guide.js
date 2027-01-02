@@ -1,4 +1,4 @@
-/* Ableton Tracker — Plain-language Board Guide modal & first-run intro card
+/* Ableton Tracker — Plain-language Guide modal & first-run intro card
  *
  * Exposes window.Guide = { open, close, maybeShowIntro, dismissIntro }.
  * Uses localStorage key 'ableton_tracker_guide_seen_v1' (all reads/writes guarded).
@@ -9,12 +9,30 @@
   const STORAGE_KEY = 'ableton_tracker_guide_seen_v1';
 
   const GUIDE_STEPS = [
-    "Projects is home. Every track or idea you're working on lives here as a card.",
-    'New Live sets and ideas wait in Onboarding, below your releases. Plan one anytime with + New project.',
-    'Move a song to Produce and it becomes a release: Produce \u2192 Mix \u2192 Master \u2192 Released.',
-    'Pick one project for Today at the top to keep your next step front and center.',
-    'Click a cover to open its folder: cover art, release date, style, notes, tasks and Live sets.',
-    'Activity tracks your studio hours, and your Today project stays in sync with the menu bar.'
+    {
+      text: 'Projects is home. Browse your tracks in Gallery by default, or switch to List or Board side by side.',
+      linkLabel: 'Open Projects',
+      targetView: 'board',
+    },
+    {
+      text: 'Your priority track stays in Up next at the top with its next step and Open in Ableton. Plan a new track anytime with + New project.',
+    },
+    {
+      text: 'Newly tracked Ableton sets appear in New from Live so you can save them to Potential, link them to an existing project, or keep them only in Activity.',
+    },
+    {
+      text: 'Click any cover or title to open its project page: change status or stage, edit next steps, listen to your latest export, and open linked Live sets.',
+    },
+    {
+      text: 'Activity brings together your recorded studio hours, weekly pace, studio streak, session notes, and monthly Studio Rewind.',
+      linkLabel: 'Open Activity',
+      targetView: 'dashboard',
+    },
+    {
+      text: 'Press ⌘K from anywhere to search projects and actions, and use Settings or the Mac menu bar to set goals, themes, and pinned folders.',
+      linkLabel: 'Open Settings',
+      targetView: 'settings',
+    },
   ];
 
   let lastFocusedEl = null;
@@ -80,6 +98,17 @@
     });
   }
 
+  async function navigateToStep(targetView) {
+    close({ restoreFocus: false });
+    if (typeof window.setActiveView === 'function') {
+      await window.setActiveView(targetView);
+    }
+    const navTarget = document.querySelector(`#headerNav [data-view-target="${CSS.escape(targetView)}"]`);
+    if (navTarget && !navTarget.closest('[hidden]')) {
+      focusSafely(navTarget);
+    }
+  }
+
   function ensureModal() {
     let backdrop = document.getElementById('guideBackdrop');
     if (backdrop) return backdrop;
@@ -124,15 +153,30 @@
       className: 'guide-steps'
     });
 
-    GUIDE_STEPS.forEach((stepText, idx) => {
+    GUIDE_STEPS.forEach((step, idx) => {
       const item = el('li', { className: 'guide-step' });
       const badge = el('span', {
         className: 'guide-step-badge',
         'aria-hidden': 'true'
       }, String(idx + 1));
-      const text = el('p', { className: 'guide-step-text' }, stepText);
+      const body = el('div', { className: 'guide-step-body' });
+      const text = el('p', { className: 'guide-step-text' }, step.text);
+      body.appendChild(text);
+
+      if (step.linkLabel && step.targetView) {
+        const jumpBtn = el('button', {
+          type: 'button',
+          className: 'guide-step-link',
+          'data-guide-target': step.targetView
+        }, step.linkLabel);
+        jumpBtn.addEventListener('click', () => {
+          navigateToStep(step.targetView);
+        });
+        body.appendChild(jumpBtn);
+      }
+
       item.appendChild(badge);
-      item.appendChild(text);
+      item.appendChild(body);
       list.appendChild(item);
     });
 
@@ -154,8 +198,8 @@
         close();
       }
     });
-    closeBtn.addEventListener('click', close);
-    closeIconBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', () => close());
+    closeIconBtn.addEventListener('click', () => close());
 
     document.body.appendChild(backdrop);
     return backdrop;
@@ -164,6 +208,9 @@
   function attachKeydownHandler(dialog) {
     detachKeydownHandler();
     keydownHandler = (event) => {
+      const backdrop = document.getElementById('guideBackdrop');
+      if (!backdrop || backdrop.hidden) return;
+
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -213,10 +260,10 @@
         triggerEl && triggerEl instanceof Element
           ? triggerEl
           : document.activeElement;
-      if (candidate && !dialog.contains(candidate)) {
+      if (candidate && candidate !== document.body && !dialog.contains(candidate)) {
         lastFocusedEl = candidate;
       } else {
-        lastFocusedEl = null;
+        lastFocusedEl = document.querySelector('#headerNav .is-active') || null;
       }
     }
 
@@ -228,7 +275,7 @@
     focusSafely(closeBtn || dialog);
   }
 
-  function close() {
+  function close({ restoreFocus = true } = {}) {
     const backdrop = document.getElementById('guideBackdrop');
     if (backdrop && !backdrop.hidden) {
       backdrop.classList.remove('is-open');
@@ -240,7 +287,7 @@
 
     const target = lastFocusedEl;
     lastFocusedEl = null;
-    if (target && target.isConnected && typeof target.focus === 'function') {
+    if (restoreFocus && target && target.isConnected && !target.closest('[hidden]') && typeof target.focus === 'function') {
       focusSafely(target);
     }
   }
@@ -273,7 +320,7 @@
     }, 'Welcome to Tracker');
     const copy = el('p', {
       className: 'guide-intro-copy'
-    }, 'Pick one project for Today at the top, and move cards across Idea, Produce, Mix, and Master.');
+    }, 'Browse tracks in Gallery, switch to List or Board anytime, and keep your next step ready in Up next.');
 
     body.appendChild(title);
     body.appendChild(copy);
@@ -291,10 +338,17 @@
     }, 'Dismiss');
 
     openBtn.addEventListener('click', () => {
+      const fallbackTrigger =
+        document.querySelector('[data-board="guide"]') ||
+        document.querySelector('#headerNav .is-active');
       dismissIntro();
-      open();
+      open(fallbackTrigger);
     });
-    dismissBtn.addEventListener('click', dismissIntro);
+    dismissBtn.addEventListener('click', () => {
+      dismissIntro();
+      const fallback = document.querySelector('#projectQuery, [data-board="guide"], #headerNav .is-active');
+      focusSafely(fallback);
+    });
 
     actions.appendChild(openBtn);
     actions.appendChild(dismissBtn);

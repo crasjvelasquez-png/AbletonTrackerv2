@@ -1,5 +1,5 @@
-/* Plain-language Board Guide modal and one-time first-run intro card.
- * Reuses dashboard.css custom properties with solid surfaces and calm Apple spacing.
+/* Plain-language Guide modal and one-time first-run intro card.
+ * Reuses dashboard.css custom properties with solid surfaces and calm spacing.
  */
 
 html.guide-modal-open {
@@ -24,7 +24,7 @@ html.guide-modal-open {
   width: 100%;
   max-width: 100%;
   padding: 20px 24px;
-  background: var(--bg-elev, #ffffff);
+  background: var(--bg-card, var(--bg-elev, #ffffff));
   color: var(--ink, #25282d);
   border: 1px solid var(--border, #dce0e6);
   border-radius: var(--radius, 16px);
@@ -38,18 +38,19 @@ html.guide-modal-open {
 
 .guide-intro-title {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-display, inherit);
+  font-size: 1.0667rem;
   line-height: 1.35;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink, #25282d);
 }
 
 .guide-intro-copy {
   margin: 4px 0 0;
-  font-size: 14px;
+  font-size: 0.9333rem;
   line-height: 1.5;
-  color: var(--ink-2, #454c57);
+  color: var(--ink-3, #606874);
   overflow-wrap: anywhere;
 }
 
@@ -66,7 +67,7 @@ html.guide-modal-open {
 .guide-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 1100;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,14 +80,14 @@ html.guide-modal-open {
 }
 
 .guide-dialog {
-  width: min(520px, 100%);
+  width: min(540px, 100%);
   max-width: 100%;
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   padding: 28px 28px 24px;
-  background: var(--bg-elev, #ffffff);
+  background: var(--bg-card, var(--bg-elev, #ffffff));
   color: var(--ink, #25282d);
-  border: 1px solid var(--border, #dce0e6);
+  border: 1px solid var(--border-strong, var(--border, #dce0e6));
   border-radius: var(--radius, 16px);
   outline: none;
 }
@@ -104,10 +105,11 @@ html.guide-modal-open {
 
 .guide-dialog-title {
   margin: 0;
-  font-size: 21px;
+  font-family: var(--font-display, inherit);
+  font-size: 1.4rem;
   line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   color: var(--ink, #25282d);
   overflow-wrap: anywhere;
 }
@@ -126,14 +128,14 @@ html.guide-modal-open {
   color: var(--ink-3, #606874);
   cursor: pointer;
   transition:
-    background-color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    border-color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
+    background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .guide-icon-close:hover {
-  background: var(--surface, #f7f8fa);
+  background: var(--surface-hover, #e9ecf0);
   border-color: var(--border, #dce0e6);
   color: var(--ink, #25282d);
 }
@@ -142,7 +144,7 @@ html.guide-modal-open {
   transform: scale(0.96);
 }
 
-/* ── 6 numbered steps ──────────────────────────────────────────────────────── */
+/* ── Numbered steps ────────────────────────────────────────────────────────── */
 
 .guide-steps {
   list-style: none;
@@ -168,19 +170,54 @@ html.guide-modal-open {
   justify-content: center;
   background: var(--accent-soft, #e5eefb);
   color: var(--accent, #2563b8);
-  font-size: 13px;
+  font-size: 0.8667rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
+.guide-step-body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
 .guide-step-text {
   margin: 0;
   padding-top: 3px;
-  font-size: 15px;
+  font-size: 0.9667rem;
   line-height: 1.5;
   color: var(--ink, #25282d);
   overflow-wrap: anywhere;
+}
+
+.guide-step-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent, #2563b8);
+  font: inherit;
+  font-size: 0.8667rem;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: opacity 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.guide-step-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.guide-step-link:focus-visible,
+.guide-icon-close:focus-visible,
+.guide-btn:focus-visible {
+  outline: 2px solid var(--accent, #2563b8);
+  outline-offset: 2px;
 }
 
 /* ── Footer & shared buttons ───────────────────────────────────────────────── */
@@ -191,7 +228,7 @@ html.guide-modal-open {
   justify-content: flex-end;
   gap: 10px;
   padding-top: 18px;
-  border-top: 1px solid var(--border, #dce0e6);
+  border-top: 1px solid var(--row-border, var(--border, #dce0e6));
 }
 
 .guide-btn {
@@ -202,23 +239,23 @@ html.guide-modal-open {
   padding: 8px 16px;
   border-radius: var(--radius-control, 8px);
   border: 1px solid var(--border, #dce0e6);
-  background: var(--surface, #f7f8fa);
+  background: var(--control-bg, var(--surface, #f7f8fa));
   color: var(--ink-2, #454c57);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.9333rem;
   font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    border-color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    color 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 150ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
+    background-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    color 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 140ms var(--ease-ui, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .guide-btn:hover {
-  background: var(--surface-hover, #e9ecf0);
+  background: var(--control-bg-strong, var(--surface-hover, #e9ecf0));
   border-color: var(--border-strong, var(--border, #bbc2cd));
   color: var(--ink, #25282d);
 }
@@ -273,7 +310,7 @@ html.guide-modal-open {
   }
 
   .guide-dialog-title {
-    font-size: 19px;
+    font-size: 1.25rem;
   }
 
   .guide-steps {
@@ -289,6 +326,7 @@ html.guide-modal-open {
   }
 
   .guide-icon-close,
+  .guide-step-link,
   .guide-btn {
     transition: none;
   }

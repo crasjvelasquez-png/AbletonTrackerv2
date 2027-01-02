@@ -10,7 +10,38 @@ dialog.rewind-dialog {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+}
+
+.rewind-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rewind-feedback[hidden] {
+  display: none;
+}
+
+.rewind-feedback.is-success {
+  color: var(--live, #357644);
+  background: color-mix(in srgb, var(--live, #357644) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--live, #357644) 28%, transparent);
+}
+
+.rewind-feedback.is-error {
+  color: var(--danger, #b63530);
+  background: var(--danger-soft, #fae7e3);
+  border: 1px solid color-mix(in srgb, var(--danger, #b63530) 28%, transparent);
 }
 
 .rewind-month-nav {

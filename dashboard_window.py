@@ -309,59 +309,33 @@ def configure_macos_app_icon() -> bool:
     return True
 
 
-def install_native_sidebar(window) -> None:
-    """Swap the window content for a native sidebar + web detail split view."""
-    if sys.platform != "darwin" or getattr(window, "_native_sidebar", None):
+def install_window_actions(window) -> None:
+    """Expose Mac file actions to the dashboard after the page loads."""
+    if sys.platform != "darwin":
         return
-    log("install_native_sidebar: loaded event received")
+
+    def choose_project_folder():
+        if window.get_current_url().split("#", 1)[0] != DASHBOARD_URL + "/":
+            return None
+        import webview
+        chosen = window.create_file_dialog(webview.FOLDER_DIALOG)
+        return str(chosen[0]) if chosen else None
+
+    def reveal_download(name):
+        if window.get_current_url().split("#", 1)[0] != DASHBOARD_URL + "/":
+            return False
+        if not isinstance(name, str) or Path(name).name != name:
+            return False
+        target = Path.home() / "Downloads" / name
+        if target.suffix not in {".zip", ".png"} or target.is_symlink() or not target.is_file():
+            return False
+        return subprocess.run(["/usr/bin/open", "-R", str(target)], check=False).returncode == 0
+
     try:
-        from PyObjCTools import AppHelper
-        import webview.platforms.cocoa as cocoa
-        from native_sidebar import NativeSidebar
-
-        def _install():
-            try:
-                browser = cocoa.BrowserView.instances.get(window.uid)
-                if browser is None or getattr(window, "_native_sidebar", None):
-                    return
-
-                def _select(view_id):
-                    # Never block the UI thread on the web view: run JS off-thread.
-                    threading.Thread(
-                        target=lambda: window.evaluate_js(f"setActiveView({view_id!r})"),
-                        daemon=True,
-                    ).start()
-
-                sidebar = NativeSidebar(browser.window, browser.webview, _select)
-                window._native_sidebar = sidebar
-                browser.webview.removeFromSuperview()
-                sidebar.install()
-                log("Native sidebar installed")
-                browser.window.makeFirstResponder_(browser.webview)
-                def native_nav_sync(view_id):
-                    AppHelper.callAfter(lambda: sidebar.select(view_id))
-
-                def native_theme_sync(theme):
-                    AppHelper.callAfter(lambda: sidebar.set_theme(theme))
-
-                def _web_setup():
-                    window.expose(native_nav_sync, native_theme_sync)
-                    window.evaluate_js(
-                        "document.documentElement.classList.add('native-sidebar');"
-                        "window.__nativeNavSync=v=>window.pywebview?.api?.native_nav_sync?.(v);"
-                        "window.__nativeThemeSync=t=>window.pywebview?.api?.native_theme_sync?.(t);"
-                        "window.__nativeNavSync(activeView);"
-                        "window.__nativeThemeSync(activeTheme());"
-                    )
-
-                threading.Thread(target=_web_setup, daemon=True).start()
-            except Exception as exc:
-                import traceback
-                log(f"Native sidebar unavailable; using in-page navigation: {exc}\n{traceback.format_exc()}")
-
-        AppHelper.callAfter(_install)
+        window.expose(choose_project_folder, reveal_download)
+        window.evaluate_js("window.dispatchEvent(new Event('tracker-native-ready'));")
     except Exception as exc:
-        log(f"Native sidebar not installed: {exc}")
+        log(f"Mac file actions unavailable: {exc}")
 
 
 def activate_current_app() -> None:
@@ -467,7 +441,7 @@ def run_window() -> None:
         window.events.shown += activate_current_app
 
         def _on_loaded():
-            install_native_sidebar(window)
+            install_window_actions(window)
             start_route_watcher(window)
 
         window.events.loaded += _on_loaded

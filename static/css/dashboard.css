@@ -171,7 +171,16 @@ html[data-hide-heatmap="true"] #yearActivity {display:none}
 .review-metrics dd .project-link {font-size:16px}
 .year-scroll {overflow-x:auto;padding:4px;scrollbar-width:thin}
 .year-grid {display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;width:max-content}
-.year-cell {width:12px;height:12px;border-radius:3px;border:0;background:var(--bar-bg);padding:0;cursor:pointer}
+.year-cell {width:12px;height:12px;border-radius:3px;border:0;padding:0;cursor:pointer;
+  background:color-mix(in srgb,var(--accent) var(--intensity),var(--heatmap-base));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent);
+}
+.year-cell[aria-current="date"],.year-cell:hover,.year-cell:focus-visible {outline:1px solid var(--accent);outline-offset:1px}
+.quest-strip .quest-day:hover .quest-day-bar {background:var(--border-strong)}
+#historyView #dates input,#studio input[type="date"]:not(#deadline),.project-controls input[type="date"] {
+  min-height:34px;background:var(--control-inner);border:1px solid var(--border-strong);
+  border-radius:var(--radius-control);font-variant-numeric:tabular-nums;color:var(--ink);
+}
 .year-legend {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink-3);margin:12px 0}
 .year-detail {margin-top:16px}
 .heatmap-stage {background:var(--control-inner);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:none}
@@ -251,11 +260,9 @@ button,summary,a,input,select,textarea {transition-property:color,background-col
 .btn.is-primary:hover:not(:disabled),.btn.primary:hover:not(:disabled) {background:color-mix(in srgb,var(--accent) 86%,var(--ink));border-color:transparent;color:var(--accent-contrast)}
 #appBoard,#appProject {min-width:0}
 #appBoard[hidden],#appProject[hidden],#appDashboard[hidden],#appSettings[hidden] {display:none}
-html.native-sidebar .page {padding-left:24px;padding-right:24px}
 
-/* Browser-mode segmented header nav */
+/* Primary navigation */
 .header-nav {display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:var(--radius-sm);background:var(--control-bg);border:1px solid var(--border)}
-html.native-sidebar #headerNav,html.native-sidebar .header-nav {display:none}
 .header-nav-tab {appearance:none;border:0;background:transparent;color:var(--ink-3);font:inherit;font-size:13px;font-weight:500;line-height:1.25;display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:var(--radius-control);cursor:pointer;transition:background-color 140ms var(--ease-ui),color 140ms var(--ease-ui)}
 .header-nav-tab:hover {color:var(--ink)}
 .header-nav-tab.is-active {background:var(--accent-soft);color:var(--accent);font-weight:600}
@@ -425,9 +432,5 @@ body > header .logo-text h1{font-size:16px}
 @media(max-width:800px){
  body > header{flex-wrap:wrap;gap:8px}
  #pageSubtitle{order:4;width:100%;margin:0}
- .native-sidebar #pageSubtitle{width:auto;flex:1;order:0}
  .settings-sidebar{top:108px}
-}
-@media(max-width:480px){
- .native-sidebar #pageSubtitle{order:4;flex-basis:100%}
 }

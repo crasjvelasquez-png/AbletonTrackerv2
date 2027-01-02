@@ -55,7 +55,7 @@ INSTANCE_LOCK_PATH = Path.home() / ".ableton_tracker" / "tracker-app.lock"
 BADGE_DIR = Path.home() / ".ableton_tracker" / "menubar-badges"
 BADGE_PX = 40  # rumps sizes status icons to 20pt; draw at 2x.
 BADGE_STEPS = 24
-BADGE_ACCENT = (164, 178, 246)
+BADGE_ACCENT = (101, 232, 187)
 BADGE_GLYPHS = {"tracking": "●", "open": "◐", "idle": "○"}
 STATUS_ITEM_AUTOSAVE_NAME = "TrackerStatusItem"
 STATUS_ITEM_DEFAULT_POSITION = 400.0  # points from the screen's right edge
@@ -430,6 +430,7 @@ class AbletonTrackerApp(rumps.App):
         ]
         self.panel = None
         self._show_open_ableton = False
+        self._error_kind = ""
         # rumps creates its native status item immediately before this event.
         if hasattr(rumps, "events"):
             rumps.events.before_start.register(self._install_panel)
@@ -492,6 +493,11 @@ class AbletonTrackerApp(rumps.App):
             self._update_open_ableton(False)
             self._detection_mode = ""
             self._active_project = None
+            self._error_kind = (
+                "accessibility"
+                if "accessibility" in (last_error or "").casefold()
+                else "tracker"
+            )
             self._sync_panel("error")
             return
 
@@ -541,6 +547,7 @@ class AbletonTrackerApp(rumps.App):
         self._update_open_ableton(not ableton_up)
         self._detection_mode = "" if needs_accessibility else self._compute_detection_mode(status)
         self._active_project = self._active_project_info(status, getattr(self, "_deck_model", None))
+        self._error_kind = "accessibility" if needs_accessibility else ""
         self._sync_panel("error" if needs_accessibility else "tracking" if status.state == STATE_TRACKING else "idle")
 
     def _install_panel(self):
@@ -561,9 +568,11 @@ class AbletonTrackerApp(rumps.App):
                     "tracker": lambda: self.open_dashboard(None),
                     "ableton": lambda: self.open_ableton(None),
                     "accessibility": lambda: self.open_accessibility_settings(None),
+                    "retry": lambda: self.retry_tracking(None),
                     "quit": lambda: self.quit_app(None),
                     "deck_open": self.deck_open,
                     "deck_pick": self.deck_pick,
+                    "deck_pin": self.deck_pin,
                     "deck_forward": self.deck_forward,
                     "deck_stage": self.deck_stage,
                     "deck_next_save": self.deck_next_save,
@@ -600,6 +609,9 @@ class AbletonTrackerApp(rumps.App):
             active_project = getattr(self, "_active_project", None)
             if active_project is not None:
                 kwargs["active_project"] = active_project
+            error_kind = getattr(self, "_error_kind", "") if state == "error" else ""
+            if error_kind:
+                kwargs["error_kind"] = error_kind
             self.panel.update(**kwargs)
         except Exception as exc:
             self.panel.dispose()
@@ -732,6 +744,13 @@ class AbletonTrackerApp(rumps.App):
             stderr=subprocess.DEVNULL,
         )
 
+    def retry_tracking(self, _=None):
+        try:
+            self.tracker_thread.poll_now(paused=PAUSE_FILE.exists())
+        except Exception as exc:
+            print(f"[retry] poll failed: {exc}", file=sys.stderr)
+        self._refresh(None)
+
     def _native_window_available(self) -> bool:
         if self.dashboard.proc is not None and self.dashboard.proc.poll() is None:
             return True
@@ -769,17 +788,29 @@ class AbletonTrackerApp(rumps.App):
         def add(parent, key, title, path=None):
             item = rumps.MenuItem(title, callback=(lambda _: self._open_project(path)) if path else None)
             parent[key] = item
+        menu.add(rumps.MenuItem("Recent"))
+        recent_items = snapshot["recent"]
+        name_counts = {}
+        for project in recent_items:
+            name_counts[project["name"]] = name_counts.get(project["name"], 0) + 1
+        for index, project in enumerate(recent_items):
+            if project["path"]:
+                label = project["name"]
+                if name_counts.get(project["name"], 0) > 1:
+                    folder_name = Path(project["path"]).parent.name
+                    if folder_name:
+                        label = f"{label} ({folder_name})"
+            else:
+                label = project["name"] + " (not found)"
+            add(menu, f"recent-{index}", label, project["path"])
+        if not recent_items:
+            menu.add(rumps.MenuItem("No saved projects tracked yet"))
+        menu.add(None)
         menu.add(rumps.MenuItem("New from Template"))
         for index, template in enumerate(snapshot.get("templates", [])):
             add(menu, f"template-{index}", template["name"], template["path"])
         if not snapshot.get("templates"):
             menu["template-hint"] = rumps.MenuItem("Choose templates in Customize…", callback=self.customize_projects)
-        menu.add(None)
-        menu.add(rumps.MenuItem("Recent"))
-        for index, project in enumerate(snapshot["recent"]):
-            add(menu, f"recent-{index}", project["name"] if project["path"] else project["name"] + " (not found)", project["path"])
-        if not snapshot["recent"]:
-            menu.add(rumps.MenuItem("No saved projects tracked yet"))
         menu.add(None)
         menu.add(rumps.MenuItem("Pinned Folders"))
         for index, folder in enumerate(snapshot["folders"]):
@@ -826,10 +857,11 @@ class AbletonTrackerApp(rumps.App):
             threading.Thread(target=_task, daemon=True).start()
 
     def _open_project(self, path):
+        label = Path(path).stem if path else "project"
         self._run_async_open(
             lambda: (path, _find_ableton_app()),
             lambda resolved: open_project(resolved[0], resolved[1]),
-            "Could not open project",
+            f"Could not open \u201c{label}\u201d",
         )
 
     # -- On Deck ----------------------------------------------------------
@@ -893,7 +925,7 @@ class AbletonTrackerApp(rumps.App):
                 full_song = next((s for s in all_songs if s["key"] == deck_song.get("key")), None)
                 if full_song is not None:
                     deck_song.setdefault("stage_key", full_song["stage"])
-                    deck_song["planned"] = bool(full_song.get("planned"))
+                    deck_song["planned"] = bool(full_song.get("planned") and not full_song.get("files"))
                     col_fn = getattr(songs, "column_of", None)
                     fwd_fn = getattr(songs, "forward_step", None)
                     if callable(col_fn) and callable(fwd_fn):
@@ -913,6 +945,7 @@ class AbletonTrackerApp(rumps.App):
                     "title": songs.song_title(s),
                     "stage": s["stage"],
                     "stage_label": songs.STAGE_LABELS.get(s["stage"], s["stage"]),
+                    "planned": bool(s.get("planned") and not s.get("files")),
                 }
                 for s in songs.suggestions(all_songs, date.today(), limit=4)
                 if s["key"] != deck_key
@@ -970,11 +1003,17 @@ class AbletonTrackerApp(rumps.App):
             self._open_route(route)
             return
         db_path = self._db_path()
+        title = songs.song_title(song) if song.get("title") else "the On Deck song"
         self._run_async_open(
             lambda: (resolve_song_path(db_path, song, resolver=resolve_project_path), _find_ableton_app()),
             lambda resolved: open_project(resolved[0], resolved[1]),
-            "Could not open the On Deck song",
+            f"Could not open \u201c{title}\u201d" if song.get("title") else "Could not open the On Deck song",
         )
+
+    def deck_pin(self, key):
+        """Pin a song On Deck without launching Ableton Live."""
+        songs.put_on_deck(self._db_path(), key, snooze_previous_days=None)
+        self._deck_changed()
 
     def deck_pick(self, key):
         songs.put_on_deck(self._db_path(), key, snooze_previous_days=None)

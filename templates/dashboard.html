@@ -139,10 +139,6 @@ body > header{
 }
 .logo-text h1 em{font-style:normal;color:var(--ink-3);font-weight:500}
 
-/* Native window: content sits below the unified toolbar (52px) */
-html.native-sidebar body{padding-top:52px}
-html.native-sidebar body > header{top:52px}
-html.native-sidebar .settings-sidebar{top:142px}
 .planner-empty{padding:48px 0;color:var(--ink-3)}
 
 .header-right{display:flex;align-items:center;gap:14px}
@@ -442,7 +438,7 @@ html.native-sidebar .settings-sidebar{top:142px}
 }
 .heatmap-yaxis{
   display:flex;flex-direction:column;width:34px;flex-shrink:0;
-  padding-top:38px;gap:1px;
+  align-self:flex-end;gap:0;
 }
 .heatmap-yaxis-label{
   height:13px;font-size:10px;line-height:13px;font-weight:600;
@@ -495,16 +491,16 @@ html.native-sidebar .settings-sidebar{top:142px}
 .heatmap-cell{
   height:13px;background:transparent;
 }
-.heatmap-cell:hover{background:rgba(255,255,255,.06);cursor:default}
+.heatmap-cell:hover{background:color-mix(in srgb,var(--ink) 10%,transparent);cursor:default}
 .heatmap-foot{
   font-size:12px;color:var(--ink-4);line-height:1.5;
 }
 .heatmap-foot strong{color:var(--ink-2);font-weight:600}
 .heatmap-week-dots{display:flex;gap:6px;align-items:center}
-.heatmap-week-dot{width:7px;height:7px;border-radius:50%;background:rgba(120,120,128,.22);border:1.5px solid rgba(120,120,128,.22);transition:transform 160ms var(--ease-ui), background-color 120ms var(--ease-ui), border-color 120ms var(--ease-ui)}
+.heatmap-week-dot{width:7px;height:7px;border-radius:50%;background:var(--bar-bg);border:1px solid var(--border-strong);transition:transform 160ms var(--ease-ui), background-color 120ms var(--ease-ui), border-color 120ms var(--ease-ui)}
 .heatmap-week-dot:hover{transform:scale(1.25)}
 .heatmap-week-dot.is-active{background:var(--accent);border-color:var(--accent);transform:scale(1.18)}
-.heatmap-week-dot.is-today{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.heatmap-week-dot.is-today{outline:1px solid var(--accent);outline-offset:2px}
 .heatmap-message{font-size:12px;color:var(--ink-3);font-weight:500}
 .today-indicator{display:block;width:4px;height:4px;border-radius:50%;background:rgba(255,230,150,.9);margin:3px auto 0}
 .rhythm-shell{display:grid;gap:16px}
@@ -1236,6 +1232,7 @@ html.native-sidebar .settings-sidebar{top:142px}
   backdrop-filter:blur(22px) saturate(.7);
   box-shadow:var(--modal-backdrop-shadow);
 }
+#modal.show{z-index:1200}
 .modal-backdrop.show{display:flex;animation:backdropReveal 160ms var(--ease-ui) both}
 .modal{
   background:var(--bg-elev);border:1px solid var(--border-strong);
@@ -2533,7 +2530,7 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 <div class="page-bg" aria-hidden="true"></div>
 <header>
   <div class="logo">
-    <button class="brand-tools" type="button" popovertarget="trackerTools" aria-label="Tracker search and theme" title="Search and theme"></button>
+
     <div class="logo-icon">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
         <rect x="1"  y="8" width="2" height="4"  rx="1"/>
@@ -2562,8 +2559,8 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
         </span>
         <span aria-hidden="true">·</span> <span id="introDate"></span> · <span id="introTime"></span>
       </div>
-  <div class="header-right" id="trackerTools" popover>
-    <button class="btn small command-trigger" id="commandTrigger" type="button" aria-label="Search projects and actions" title="Search projects and actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+  <div class="header-right" id="trackerTools">
+    <button class="btn small command-trigger" id="commandTrigger" type="button" aria-label="Search projects and actions" aria-keyshortcuts="Meta+k Control+k" title="Search projects and actions (⌘K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><kbd>⌘K</kbd></button>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme">
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M21 14.7A8 8 0 0 1 9.3 3 7 7 0 1 0 21 14.7Z"/>
@@ -2579,9 +2576,10 @@ html[data-hide-rhythm="true"] #rhythmCard { display: none !important; }
 <div class="page">
   <h2 id="pageTitle" class="sr-only">Projects</h2>
   <div id="app">
-    <div id="appBoard"><div id="studio" class="studio"></div><div id="boardRoot" hidden></div><div id="sessionTools"></div></div>
+    <div id="appBoard"><div id="studio" class="studio"></div><div id="boardRoot" hidden></div></div>
     <section id="appProject" hidden></section>
     <div id="historyView" class="studio" hidden></div><div id="appDashboard" hidden><div class="empty"><p>Loading data…</p><small>one moment</small></div></div>
+    <div id="sessionTools" hidden></div>
     <div id="appSettings" hidden></div>
   </div>
   <div class="mark">
@@ -2721,7 +2719,6 @@ function updateThemeToggle() {
   const btn = document.getElementById('themeToggle');
   btn.setAttribute('aria-label', `Switch to ${next} mode`);
   btn.title = `Switch to ${next} mode`;
-  window.__nativeThemeSync?.(theme);
 }
 
 function applyStoredTheme() {
@@ -2928,7 +2925,6 @@ let showShortSessions = false;
 function updateHeaderForView() {
   const originView = window.projectOrigin === 'activity' ? 'dashboard' : (window.projectOrigin || 'board');
   const navView = activeView === 'project' ? originView : activeView;
-  window.__nativeNavSync?.(navView);
   document.querySelectorAll('#headerNav [data-view-target]').forEach(btn => {
     const isCurrent = btn.dataset.viewTarget === navView;
     btn.classList.toggle('is-active', isCurrent);
@@ -2957,17 +2953,20 @@ async function setActiveView(view = 'board', opts = {}) {
   document.getElementById('historyView').hidden = normalized !== 'dashboard';
   if (normalized === 'dashboard') window.Studio?.history();
   document.getElementById('appDashboard').hidden = normalized !== 'dashboard';
-  if (normalized !== 'project' && location.hash.startsWith('#project/')) {
-    const fallbackHash = normalized === 'dashboard' ? '#dashboard' : normalized === 'settings' ? '#settings' : '#board';
-    history.replaceState(null, '', fallbackHash);
-  }
-  if (normalized === 'board') {
-    window.Studio?.show();
-  } else if (normalized === 'dashboard' && prevView !== 'dashboard' && latestDashboardData) {
-    load();
+  document.getElementById('sessionTools').hidden = normalized !== 'dashboard';
+  if (!opts.fromLocation && !opts.openingProject) {
+    const hash = '#' + normalized;
+    if (location.hash !== hash) history.pushState(null, '', hash);
   }
   const mount = document.getElementById('appSettings');
   mount.hidden = normalized !== 'settings';
+  if (prevView!==normalized && !opts.openingProject) window.scrollTo(0,0);
+  if (!opts.openingProject && normalized === 'board') {
+    await window.Studio?.home(opts);
+  } else if (normalized === 'dashboard' && prevView !== 'dashboard' && latestDashboardData) {
+    load();
+  }
+  if (activeView !== normalized) return;
   if (normalized !== 'settings') return;
   try {
     if (!settingsLoaded) {
@@ -3024,7 +3023,7 @@ async function applyLocationView() {
     }
     if (key) {
       if (window.ProjectPage?.open) {
-        window.ProjectPage.open(key, { from: 'board', openRelease });
+        window.ProjectPage.open(key, { from: history.state?.origin || 'board', openRelease, fromLocation:true });
         return;
       }
       if (document.readyState === 'loading') {
@@ -3037,27 +3036,20 @@ async function applyLocationView() {
       }
     }
   }
+  const opts = {fromLocation:true};
   if (hash === '#settings-projects') {
-    await setActiveView('settings');
+    await setActiveView('settings', opts);
     document.querySelector('[data-tab-target="projects"]')?.click();
   } else if (hash === '#settings') {
-    await setActiveView('settings');
+    await setActiveView('settings', opts);
   } else if (hash === '#dashboard' || hash === '#activity') {
-    await setActiveView('dashboard');
+    await setActiveView('dashboard', opts);
   } else {
-    await setActiveView('board');
+    await setActiveView('board', {...opts, stage:hash === '#stages'});
   }
 }
 window.addEventListener('hashchange', applyLocationView);
-applyLocationView();
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    if (location.hash.startsWith('#project/')) applyLocationView();
-    else if (activeView === 'board') window.Studio?.show();
-  }, { once: true });
-} else if (activeView === 'board') {
-  window.Studio?.show();
-}
+document.addEventListener('DOMContentLoaded', applyLocationView, { once:true });
 
 const fmt = {
   dur(s) {
@@ -4018,7 +4010,7 @@ function confirmDialog({ title, body, confirmLabel = 'Confirm' }) {
       cancelBtn.removeEventListener('click', onNo);
       modal.removeEventListener('click', onBackdrop);
       document.removeEventListener('keydown', onKey, true);
-      if (prevFocus?.isConnected && !prevFocus.closest('[inert]')) prevFocus.focus();
+      queueMicrotask(() => { if (prevFocus?.isConnected && !prevFocus.closest('[inert]')) prevFocus.focus(); });
       resolve(v);
     };
     const onYes = () => close(true);
@@ -4029,7 +4021,7 @@ function confirmDialog({ title, body, confirmLabel = 'Confirm' }) {
     cancelBtn.addEventListener('click', onNo);
     modal.addEventListener('click', onBackdrop);
     document.addEventListener('keydown', onKey, true);
-    cancelBtn.focus();
+    queueMicrotask(() => cancelBtn.focus());
   });
 }
 
@@ -4230,6 +4222,23 @@ function bindNotesTriggers() {
   });
 }
 
+async function editSessionNote(id) {
+  try {
+    const {session} = await getJson('/api/session-notes-entry?session_id=' + encodeURIComponent(id));
+    openSessionEntry(session);
+  } catch { toast('Failed to load session notes'); }
+}
+
+function openSessionEntry(entry) {
+  const id = entry.id;
+  openNotesPopup({
+    sessionIds:[id], projectName:entry.project_name || '',
+    notes:{[id]:entry.notes || ''}, todos:{[id]:entry.todos || []},
+    startTimes:{[id]:entry.start_time}, endTimes:{[id]:entry.end_time},
+    lastSeenTimes:{[id]:entry.last_seen_time}, activeSeconds:{[id]:entry.active_seconds}
+  });
+}
+
 function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, endTimes, lastSeenTimes, activeSeconds }){
   // Close any existing notes modal first
   if (notesModalState) closeNotesModal();
@@ -4251,6 +4260,8 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
   let previousSessionId = null;
   let nextSessionId = null;
   let isDirty = false;
+  let saving = false;
+  let revision = 0;
 
   title.textContent = currentProjectName || 'Untitled session';
   saveBtn.disabled = false;
@@ -4324,6 +4335,7 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
   });
   body.innerHTML = html;
   const markDirty = () => {
+    revision++;
     isDirty = true;
     cancelBtn.textContent = 'Cancel';
   };
@@ -4421,7 +4433,7 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
 
   let confirmingDiscard = false;
   const openEntry = async sessionId => {
-    if (!sessionId || confirmingDiscard) return;
+    if (!sessionId || confirmingDiscard || saving) return;
     if (isDirty) {
       confirmingDiscard = true;
       const discard = await confirmDialog({
@@ -4438,16 +4450,7 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
       const data = await getJson(`/api/session-notes-entry?session_id=${encodeURIComponent(sessionId)}&project=${encodeURIComponent(currentProjectName || '')}`);
       const entry = data.session;
       closeNotesModal();
-      openNotesPopup({
-        sessionIds: [entry.id],
-        projectName: entry.project_name || currentProjectName,
-        notes: { [String(entry.id)]: entry.notes || '' },
-        todos: { [String(entry.id)]: Array.isArray(entry.todos) ? entry.todos : [] },
-        startTimes: { [String(entry.id)]: entry.start_time || 0 },
-        endTimes: { [String(entry.id)]: entry.end_time ?? null },
-        lastSeenTimes: { [String(entry.id)]: entry.last_seen_time || 0 },
-        activeSeconds: { [String(entry.id)]: entry.active_seconds || 0 },
-      });
+      openSessionEntry(entry);
     } catch(e) {
       toast('Failed to load session notes');
       updateNavButtons();
@@ -4456,6 +4459,9 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
 
   // Handlers
   const onSave = async () => {
+    if (saving) return;
+    const savedRevision = revision;
+    saving = true;
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
     try {
@@ -4464,19 +4470,21 @@ function openNotesPopup({ sessionIds, projectName, notes, todos, startTimes, end
         const notesVal = ta.value.trim();
         await postJson('/api/session-notes', { session_id: sid, notes: notesVal, todos: todoValuesFor(String(sid)) });
       }
-      toast('Notes saved');
-      isDirty = false;
-      cancelBtn.textContent = 'Exit';
+      isDirty = revision !== savedRevision;
+      toast(isDirty ? 'Earlier changes saved. Save again for newer edits.' : 'Notes saved');
+      cancelBtn.textContent = isDirty ? 'Cancel' : 'Exit';
       load();
     } catch(e) {
       toast('Failed to save notes');
+    } finally {
+      saving = false;
       saveBtn.disabled = false;
       saveBtn.textContent = 'Save';
     }
   };
 
   const onCancel = async () => {
-    if (confirmingDiscard) return;
+    if (confirmingDiscard || saving) return;
     if (isDirty) {
       confirmingDiscard = true;
       const discard = await confirmDialog({
@@ -4605,6 +4613,7 @@ async function load({ background = false } = {}) {
     window.__liveSongKey = data?.summary?.live_song_key || '';
     window.Board?.syncLiveSongKey?.(window.__liveSongKey);
     window.DashboardExtras?.acceptData(data);
+    if (activeView === 'dashboard') window.Studio?.refreshHistory?.();
     if (window.DashboardExtras?.isEditing?.() || (background && window.DashboardExtras?.isDashboardInteracting?.())) {
       deferredDashboardData = data;
       lastETag = null;
@@ -4736,7 +4745,7 @@ function render(data) {
       : '';
     return `<div class="campaign-row${project.is_live_project ? ' is-live' : ''}" data-campaign-project="${encodeURIComponent(project.project_name || '')}">
       <div class="campaign-rank">${project.month_rank || index + 1}</div>
-      <div class="campaign-project"><div class="campaign-project-name">${project.is_live_project ? '<i class="campaign-live-dot" aria-hidden="true"></i><span class="sr-only">Live project</span>' : ''}<span title="${escapeHtml(project.project_name)}">${escapeHtml(projectDisplayName(project))}</span></div>${categoryLabel}<div class="campaign-bar" aria-hidden="true" style="--project-share:${clamp(Number(project.month_share_percent || 0),0,100)}%"><i></i></div></div>
+      <div class="campaign-project"><div class="campaign-project-name">${project.is_live_project ? '<i class="campaign-live-dot" aria-hidden="true"></i><span class="sr-only">Live project</span>' : ''}<button type="button" class="project-link" data-project-name="${encodeURIComponent(project.project_name)}">${escapeHtml(projectDisplayName(project))}</button></div>${categoryLabel}<div class="campaign-bar" aria-hidden="true" style="--project-share:${clamp(Number(project.month_share_percent || 0),0,100)}%"><i></i></div></div>
       <div class="campaign-values"><div class="campaign-time">${fmt.dur(project.month_seconds)}</div><div class="campaign-share">${Number(project.month_share_percent || 0).toFixed(1).replace(/\.0$/, '')}% of month</div></div>
     </div>`;
   };
@@ -4755,7 +4764,7 @@ function render(data) {
         </div>
       </div>
       <div class="chart-wrap"><div id="weeklyGoalCard" class="daily-target-panel"></div></div>
-      <button class="run-summary" type="button" data-detail="production-run" aria-haspopup="dialog" aria-controls="detailModal">Run: Day ${run.current_days || 0} · Today ${fmt.dur(run.today_seconds || 0)} / ${fmt.dur(run.qualifying_seconds || 900)} <span aria-hidden="true">›</span></button>
+      <button class="run-summary" type="button" data-detail="production-run" aria-haspopup="dialog" aria-controls="detailModal">Studio streak · Day ${run.current_days || 0} · Today ${fmt.dur(run.today_seconds || 0)} / ${fmt.dur(run.qualifying_seconds || 900)} <span aria-hidden="true">›</span></button>
 
     </section>
 
