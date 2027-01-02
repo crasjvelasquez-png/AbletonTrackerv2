@@ -21,8 +21,7 @@ window.Studio = (() => {
   const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="${id==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="${id==='more'?4:1.7}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`;
   const tool=(action,id,label,key='',extra='')=>`<button type="button" class="tool ${id}" data-do="${action}" data-key="${esc(key)}" title="${esc(label)}" aria-label="${esc(label)}" ${extra}>${icon(id)}</button>`;
   const art=p=>`<button class="sleeve" data-do="detail" data-key="${esc(p.key)}" aria-label="Open ${esc(p.title)}">${Library.art(p)}</button>`;
-  const coverLabel=p=>p.release_info?.cover?'Change cover':'Add cover';
-  const coverOptions=p=>`${button('pickCover',coverLabel(p),p.key)}${button('colors','Choose gradient',p.key)}${p.release_info?.cover?button('resetCover','Restore default',p.key):''}`;
+  const coverOptions=p=>button('colors','Choose gradient',p.key)+(p.release_info?.gradient?button('resetCover','Restore default',p.key):'');
   function stageMeter(p,interactive=false){
     const stages=p.allowed_stages;
     if(stages.length<2)return '';
@@ -37,7 +36,7 @@ window.Studio = (() => {
   }
   function record(p){
     const position=p.allowed_stages.indexOf(p.stage)+1;
-    return `<article style="--tone:${CoverArt.colors(p.key)[0]}">
+    return `<article style="--tone:${CoverArt.tone(p.key,p.release_info)}">
       <div class="tile">${art(p)}${p.files.length?tool('play','play','Play latest bounce for '+p.title,p.key):''}</div>
       <div class="caption">${button('detail',p.title,p.key,'name')}${tool('options','more','Options for '+p.title,p.key,'aria-haspopup="dialog"')}</div>
       <div class="caption"><small>${esc(stageText(p))} · ${duration(p.seconds)}</small>${position&&p.allowed_stages.length>1?`<small>${position}/${p.allowed_stages.length}</small>`:''}</div>
@@ -50,7 +49,7 @@ window.Studio = (() => {
     const dlg=document.createElement('dialog');
     dlg.className='studio studio-options';
     dlg.setAttribute('aria-label',p.title);
-    const [a,b,angle]=CoverArt.colors(p.key);
+    const [a,b,angle]=CoverArt.colors(p.key,p.release_info);
     dlg.innerHTML=`<div class="line"><h3 class="grow">${esc(p.title)}</h3>${button('dismiss','Close')}</div>
       ${gradient?`<div class="color-preview"></div><div class="line"><input type="color" aria-label="First color" value="${a}"><input type="color" aria-label="Second color" value="${b}">${button('shuffle','Shuffle')}${button('saveColors','Save gradient',p.key,'primary')}</div>`:
         `<div class="menu-items">${coverOptions(p)}${selected===p.key?`${isSong(p)?button('advanced','Release & details',p.key):''}${p.shelf==='Finished'?'':button('finish','Mark finished',p.key)}`:button('detail','Project details',p.key)}${button('schedule','Reschedule',p.key)}${button('focus','Make focus',p.key)}${button('immersive','Focus mode',p.key)}${open(p)}</div>`}`;
@@ -70,44 +69,16 @@ window.Studio = (() => {
     }
     dlg.showModal();
   }
-  // Sample a small patch of saved artwork locally for the stage and player accents.
-  root.addEventListener('load',event=>{
-    const img=event.target;
-    if(!img.matches('.cover-art img'))return;
-    const host=img.closest('article,.project-identity');
-    if(!host)return;
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=1;
-    const ctx=canvas.getContext('2d');
-    ctx.drawImage(img,0,0,1,1);
-    const [r,g,b]=ctx.getImageData(0,0,1,1).data;
-    const tone=`rgb(${r} ${g} ${b})`;
-    host.style.setProperty('--tone',tone);
-    if(host.matches('.project-identity'))root.querySelector('[data-library]')?.style.setProperty('--tone',tone);
-  },true);
-  root.ondragover=e=>{if(e.target.closest('[data-art]'))e.preventDefault()};
-  root.ondrop=e=>{
-    const target=e.target.closest('[data-art]');
-    if(!target)return;
-    e.preventDefault();
-    saveCover(target.dataset.art,e.dataTransfer.files[0]);
-  };
-  async function saveCover(key,file){
-    if(!file)return;
-    if(!file?.type.startsWith('image/'))return Library.notice('Choose an image file.');
-    await writeCover(key,()=>CoverArt.fromFile(file));
-  }
-  async function writeCover(key,read){
-    if(lookup(key)?.release_info?.cover&&!confirm('Replace the current artwork? This removes the saved cover.'))return;
+  async function writeCover(key,data){
     try{
-      const result=await Library.post('planner',{action:'cover',key,data:await read()});
+      const result=await Library.post('planner',{action:'cover',key,data});
       const p=lookup(key);
-      p.release_info.cover=result.project.release_info.cover;
+      p.release_info=result.project.release_info;
       root.querySelectorAll('[data-art]').forEach(el=>{
         if(el.dataset.art!==key)return;
         const host=el.closest('article,.project-identity');
-        host?.style.setProperty('--tone',CoverArt.colors(key)[0]);
-        if(host?.matches('.project-identity'))root.querySelector('[data-library]')?.style.setProperty('--tone',CoverArt.colors(key)[0]);
+        host?.style.setProperty('--tone',CoverArt.tone(key,p.release_info));
+        if(host?.matches('.project-identity'))root.querySelector('[data-library]')?.style.setProperty('--tone',CoverArt.tone(key,p.release_info));
         el.outerHTML=Library.art(p);
       });
 
@@ -216,7 +187,7 @@ window.Studio = (() => {
       <label class="text-choice"><span id="shelfName">${esc(p.shelf)}</span><select id="shelf" aria-label="Project status">${options(shelves.includes(p.shelf)?shelves:[p.shelf,...shelves],p.shelf)}</select></label>
       ${tool('options','more','Project options',p.key)}</div>
       <p class="error" role="alert"></p><div id="choices"></div>
-      <section class="project-identity" style="--tone:${CoverArt.colors(p.key)[0]}">
+      <section class="project-identity" style="--tone:${CoverArt.tone(p.key,p.release_info)}">
         <div class="hero line"><div class="featured-art">${Library.art(p)}${tool('options','edit','Edit cover',p.key)}</div>
         <div class="grow"><h2>${esc(p.title)}</h2>
           <div class="project-meta"><label class="text-choice"><span id="typeName">${esc(p.kind||'Set type')}</span><select id="kind" aria-label="Project type">${options(types,p.kind)}</select></label>
@@ -226,7 +197,7 @@ window.Studio = (() => {
         <div class="hero-actions">${button('immersive','Focus mode',p.key)}${open(p)}</div></div>
         <div id="stageMeter">${stageMeter(p,true)}</div>
       </section>
-      <section class="panel" data-library style="--tone:${CoverArt.colors(p.key)[0]}"></section>
+      <section class="panel" data-library style="--tone:${CoverArt.tone(p.key,p.release_info)}"></section>
       <div class="pair project-columns"><section>
         <div class="section-row"><h3>Next steps</h3>${button(t?'add':'editStep','＋ Add step',p.key)}</div>
         ${p.steps.map((s,i)=>`<div class="step-row">${tool('complete','circle','Complete '+s.text,p.key,'data-index="'+i+'"')}<button data-do="editStep" data-index="${i}" data-key="${esc(p.key)}">${esc(s.text)}</button><small>${s.date?dateLabel(s.date):''}</small></div>`).join('')}
@@ -310,8 +281,8 @@ window.Studio = (() => {
       if(dlg)dlg.close();
       if(action==='dismiss')return;
       if(action==='options'||action==='colors'){optionsDialog(p,action==='colors');return}
-      if(action==='resetCover'){await writeCover(key,()=>'');return}
-      if(action==='saveColors'){await writeCover(key,()=>CoverArt.swatch(dlg.colors()));return}
+      if(action==='resetCover'){await writeCover(key,'');return}
+      if(action==='saveColors'){await writeCover(key,dlg.colors().slice(0,2));return}
       if(action==='setStage'){
         if(lookup(selected).stage!==key)await changeProject('stage',key);
         return;
@@ -333,14 +304,6 @@ window.Studio = (() => {
         field('stepEditor').hidden=false;
         field('stepText').focus();
         preview();return;
-      }
-      if(action==='pickCover'){
-        const picker=document.createElement('input');
-        picker.type='file';
-        picker.accept='image/*';
-        picker.onchange=()=>saveCover(key,picker.files[0]);
-        picker.click();
-        return;
       }
       if(action==='gallery'){gallery=key==='grid';localStorage.setItem('studio.gallery',gallery?'1':'0');draw();return}
       if(action==='play'){Library.play(key).catch(e=>Library.notice(e.message));return}

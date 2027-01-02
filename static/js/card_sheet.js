@@ -64,7 +64,6 @@ window.ProjectPage = (() => {
     releaseOpen: false,
     releaseError: '',
     releaseSubmitting: false,
-    coverSaving: new Set(),
     reports: {},         // { [fileName]: { loading, error, data, open } }
     notesDirty: false,
     notesStatus: '',     // '' | 'saving' | 'saved' | 'error'
@@ -833,15 +832,7 @@ window.ProjectPage = (() => {
   }
 
   function renderCover(p) {
-    const hasCover = Boolean(p.release_info?.cover);
-    return `<div class="pp-cover">
-      ${window.CoverArt.html(p.key, p.release_info)}
-      <div class="pp-cover-actions">
-        <button type="button" class="pp-cover-btn" data-pp="cover-pick"${state.coverSaving.has(p.key) ? ' disabled' : ''}>${state.coverSaving.has(p.key) ? 'Saving…' : hasCover ? 'Change cover' : 'Add cover art'}</button>
-        ${hasCover && !state.coverSaving.has(p.key) ? '<button type="button" class="pp-cover-btn" data-pp="cover-remove">Remove</button>' : ''}
-      </div>
-      <input type="file" id="ppCoverInput" accept="image/*" hidden>
-    </div>`;
+    return `<div class="pp-cover">${window.CoverArt.html(p.key, p.release_info)}</div>`;
   }
 
   function releaseCountdown(iso) {
@@ -1423,60 +1414,6 @@ window.ProjectPage = (() => {
     if (summary && state.detail?.project?.key === key) summary.innerHTML = renderReleaseSummary(state.detail.project);
   }
 
-  function refreshCover(key) {
-    const p = state.detail?.project;
-    if (p?.key !== key) return;
-    const cover = mountEl?.querySelector('.pp-cover');
-    if (cover) cover.outerHTML = renderCover(p);
-  }
-
-  async function updateCover(key, prepare, message, action = null) {
-    if (!key || state.coverSaving.has(key)) return;
-    state.coverSaving.add(key);
-    refreshCover(key);
-    try {
-      const data = await prepare();
-      const res = await apiPost('/api/planner', { action: 'cover', key, data });
-      const p = state.detail?.project;
-      if (p?.key === key) p.release_info = { ...p.release_info, cover: res.project.release_info.cover };
-      emitBoardChanged();
-      notify(message, action);
-    } catch (error) {
-      notify(error.message);
-    } finally {
-      state.coverSaving.delete(key);
-      refreshCover(key);
-    }
-  }
-
-  function uploadCover(file) {
-    if (file) return updateCover(state.detail?.project?.key, () => window.CoverArt.fromFile(file), 'Cover art saved');
-  }
-
-  function removeCover() {
-    const p = state.detail?.project;
-    const src = p && window.CoverArt.url(p.key, p.release_info);
-    if (!src) return;
-    const key = p.key;
-    let original;
-    return updateCover(key, async () => {
-      const response = await fetch(src);
-      if (!response.ok) throw new Error('Could not back up the cover for Undo.');
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (!bytes.length) throw new Error('Could not read the saved cover.');
-      // Keep the exact JPEG for Undo, without another lossy canvas conversion.
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 8192) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      }
-      original = btoa(binary);
-      return '';
-    }, 'Cover art removed', {
-      label: 'Undo',
-      onClick: () => updateCover(key, () => original, 'Cover art restored'),
-    });
-  }
-
   async function moveToColumn(column) {
     const p = state.detail?.project;
     if (!p || state.busy) return;
@@ -1809,12 +1746,6 @@ window.ProjectPage = (() => {
           return;
         case 'rail-step':
           if (ppBtn.dataset.column) await moveToColumn(ppBtn.dataset.column);
-          return;
-        case 'cover-pick':
-          mountEl.querySelector('#ppCoverInput')?.click();
-          return;
-        case 'cover-remove':
-          await removeCover();
           return;
         case 'open-release':
           openReleaseDialog();
@@ -2223,8 +2154,6 @@ window.ProjectPage = (() => {
       }
     } else if (t.matches('[data-pp-release-field]')) {
       await saveReleaseField(t);
-    } else if (t.id === 'ppCoverInput') {
-      await uploadCover(t.files?.[0]);
     } else if (t.id === 'csDueInput') {
       await setDue(t.value || '');
     }

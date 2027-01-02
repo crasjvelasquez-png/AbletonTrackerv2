@@ -138,10 +138,6 @@
       return window.CoverArt.html(project.key, project.release_info);
     }
     const title = String(project?.title || '?');
-    const cover = project?.release_info?.cover;
-    if (cover) {
-      return `<img class="art" alt="" src="/api/cover?key=${encodeURIComponent(project.key)}&v=${encodeURIComponent(cover)}">`;
-    }
     return `<span class="art" aria-hidden="true">${esc(title.slice(0, 1).toUpperCase() || '?')}</span>`;
   }
 

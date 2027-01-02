@@ -1408,10 +1408,10 @@ def merge_songs(db_path, source_key: str, target_key: str, now: float | None = N
                           AND EXISTS (SELECT 1 FROM project_release WHERE song_key = ?)""",
                     (now, source_key, target_key, source_key),
                 )
-        if "project_covers" in tables:
+        if "project_gradients" in tables:
             conn.execute(
-                """INSERT OR IGNORE INTO project_covers(song_key, image, updated_at)
-                   SELECT ?, image, ? FROM project_covers WHERE song_key = ?""",
+                """INSERT OR IGNORE INTO project_gradients(song_key, start_color, end_color, updated_at)
+                   SELECT ?, start_color, end_color, ? FROM project_gradients WHERE song_key = ?""",
                 (target_key, now, source_key),
             )
         # Clean up source lane/deck state; promote target if source was on deck.

@@ -4,7 +4,7 @@ Songs and their to-dos stay in songs.py (song_state, song_tasks); this module ad
 planner-only tables and read models. General to-dos are song_tasks rows with song_key ''.
 Reads open the database read-only and never migrate; writes use one transaction each.
 """
-import base64
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -21,7 +21,6 @@ LIST_OVERRIDES = ("", "active", "archive")
 MAX_REASON, MAX_NOTES = 200, 5000
 RELEASE_FIELDS = ("release_date", "artist", "style", "musical_key", "bpm")
 MAX_ARTIST, MAX_STYLE, MAX_MUSICAL_KEY = 120, 60, 20
-MAX_COVER_BYTES = 700_000  # base64 of this still fits the dashboard's 1 MB request limit
 MAX_NAME, MAX_ROLE, MAX_EMAIL, MAX_PHONE, MAX_CONTACT_NOTES = 120, 80, 200, 60, 2000
 
 SCHEMA = (
@@ -63,9 +62,10 @@ SCHEMA = (
         bpm          TEXT NOT NULL DEFAULT '',
         updated_at   REAL NOT NULL
     )""",
-    """CREATE TABLE IF NOT EXISTS project_covers (
-        song_key   TEXT PRIMARY KEY,
-        image      BLOB NOT NULL,
+    """CREATE TABLE IF NOT EXISTS project_gradients (
+        song_key TEXT PRIMARY KEY,
+        start_color TEXT NOT NULL,
+        end_color TEXT NOT NULL,
         updated_at REAL NOT NULL
     )""",
 )
@@ -196,8 +196,9 @@ def _read_context(db_path) -> dict:
             ctx["lanes"][key] = (lane, bool(is_deck))
         for row in songs._optional_rows(conn, f"SELECT song_key, {', '.join(RELEASE_FIELDS)} FROM project_release"):
             ctx["release"][row[0]] = dict(zip(RELEASE_FIELDS, row[1:]))
-        for key, updated_at in songs._optional_rows(conn, "SELECT song_key, updated_at FROM project_covers"):
-            ctx["covers"][key] = int(updated_at * 1000)
+        for key, start, end, updated_at in songs._optional_rows(
+                conn, "SELECT song_key, start_color, end_color, updated_at FROM project_gradients"):
+            ctx["covers"][key] = {"cover": int(updated_at * 1000), "gradient": [start, end]}
     conn.close()
     return ctx
 
@@ -268,9 +269,9 @@ def _project(song: dict, ctx: dict, today: date) -> dict:
         "settled": bool(song["settled"]),
         "group": _group(song, plan, open_count, days_idle, today, lane),
         "last_seen": song["last_seen"],
-        # cover is a version stamp for /api/cover (0 = no artwork uploaded).
+        # Keep the numeric cover version for clients that track artwork changes.
         "release_info": {**(ctx["release"].get(song["key"]) or dict.fromkeys(RELEASE_FIELDS, "")),
-                         "cover": ctx["covers"].get(song["key"], 0)},
+                         **ctx["covers"].get(song["key"], {"cover": 0})},
     }
 
 
@@ -689,42 +690,22 @@ def set_release_info(db_path, key: str, fields, now: float | None = None) -> Non
 
 
 def set_cover(db_path, key: str, data, now: float | None = None) -> None:
-    """Store base64 JPEG artwork for a project; empty data removes it."""
+    """Save two colors or restore the default. Leave legacy image data untouched."""
     now = time.time() if now is None else now
-    if not isinstance(data, str):
-        raise ValueError("Cover art must be an image")
-    image = b""
-    if data:
-        try:
-            image = base64.b64decode(data, validate=True)
-        except ValueError:
-            raise ValueError("Cover art must be an image") from None
-        if not image.startswith(b"\xff\xd8\xff"):
-            raise ValueError("Cover art must be a JPEG image")
-        if len(image) > MAX_COVER_BYTES:
-            raise ValueError("That cover image is too large")
+    if data != "" and not (isinstance(data, list) and len(data) == 2 and all(
+            isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in data)):
+        raise ValueError("Choose two gradient colors")
     _require_song(db_path, key, now)
     with _connect(db_path) as conn:
-        if image:
+        if data:
             conn.execute(
-                "INSERT INTO project_covers(song_key, image, updated_at) VALUES(?, ?, ?) "
-                "ON CONFLICT(song_key) DO UPDATE SET image = excluded.image, updated_at = excluded.updated_at",
-                (key, image, now),
+                """INSERT INTO project_gradients(song_key, start_color, end_color, updated_at)
+                   VALUES (?, ?, ?, ?) ON CONFLICT(song_key) DO UPDATE SET
+                   start_color=excluded.start_color, end_color=excluded.end_color, updated_at=excluded.updated_at""",
+                (key, *data, now),
             )
         else:
-            conn.execute("DELETE FROM project_covers WHERE song_key = ?", (key,))
-
-
-def get_cover(db_path, key: str) -> bytes | None:
-    path = Path(db_path)
-    if not path.exists():
-        return None
-    conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)
-    try:
-        rows = songs._optional_rows(conn, "SELECT image FROM project_covers WHERE song_key = ?", (key,))
-    finally:
-        conn.close()
-    return rows[0][0] if rows else None
+            conn.execute("DELETE FROM project_gradients WHERE song_key = ?", (key,))
 
 
 # --- to-dos -----------------------------------------------------------------

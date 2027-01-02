@@ -19,7 +19,7 @@ Covers all 11 Wave 1 + Wave 2 verification checks:
      (GET /api/app-settings), and auto mode adopts a recent undecided set automatically.
  10. Guide (? How it works) opens #guideDialog with 6 steps, and intro card shows "Welcome to Tracker".
  12. Release folders: covers on Produce/Mix/Master only, release details save independently and survive reload,
-     bad values are refused, cover art uploads / removes / undoes, and linking songs carries both across.
+     bad values are refused, gradient colors save, and linking songs carries both across.
  11. Responsive & polish: zero horizontal overflow at 760, 824, 1028, 1280px; dark & light screenshots;
      prefers-reduced-motion CSS rules verified; XSS title escaped; sessions SHA-256 unchanged; 0 errors.
 
@@ -737,17 +737,6 @@ def run_e2e(out_dir: Path) -> int:
               {"el.dispatchEvent(new Event('change', { bubbles: true }));" if leave else ""}
             """)
 
-        pick_cover = """
-          const c = document.createElement('canvas'); c.width = 1600; c.height = 900;
-          const x = c.getContext('2d');
-          x.fillStyle = '#123a5c'; x.fillRect(0, 0, 1600, 900);
-          x.fillStyle = '#ff7a45'; x.beginPath(); x.arc(800, 450, 300, 0, 7); x.fill();
-          c.toBlob(b => {
-            const dt = new DataTransfer(); dt.items.add(new File([b], 'cover.png', { type: 'image/png' }));
-            const input = document.getElementById('ppCoverInput');
-            input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
-          }, 'image/png');
-        """
         mix_key = keys["mix"]
         h.load(base_url + "/#board")
         h.wait_for("document.querySelector('#boardColumns .bd-release')", label="release covers")
@@ -793,7 +782,7 @@ def run_e2e(out_dir: Path) -> int:
             for data in ("not base64!", "PHN2Zz48L3N2Zz4=", None)
         ]
         check(
-            "12c. bad BPM, date, style, field names and non-JPEG covers are refused; saved values stay",
+            "12c. bad BPM, date, style, field names and invalid gradients are refused; saved values stay",
             set(bad) == {400} and release_info(mix_key) == saved,
             {"codes": bad, "after": release_info(mix_key)},
         )
@@ -810,37 +799,17 @@ def run_e2e(out_dir: Path) -> int:
         check("12d. closing the folder mid-typing keeps the text", release_info(mix_key)["style"] == "Deep house garage", release_info(mix_key))
 
         open_folder(mix_key)
-        # An artwork update must not discard an edit in another part of the folder.
-        type_into("artist", "Zed draft", leave=False)
-        h.eval_js(pick_cover)
-        h.wait_for("document.querySelector('.pp-cover img')?.naturalWidth > 0", label="cover shown in folder")
-        check("12h. artwork updates preserve focused drafts",
-              h.eval_js("return document.activeElement.id === 'ppRel-artist' && document.activeElement.value === 'Zed draft';"))
-        type_into("artist", "Zed")
-        cover_size = h.eval_js("const i = document.querySelector('.pp-cover img'); return [i.naturalWidth, i.naturalHeight];")
-        def saved_cover():
-            with urllib.request.urlopen(base_url + "/api/cover?key=" + urllib.parse.quote(mix_key), timeout=10) as response:
-                return response.read()
-
-        original_cover = saved_cover()
-        first_version = release_info(mix_key)["cover"]
-        h.eval_js("document.querySelector('[data-pp=\"cover-remove\"]').click();")
-        h.wait_for("!document.querySelector('.pp-cover img')", label="cover removed")
-        removed = release_info(mix_key)["cover"]
-        h.eval_js("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Undo').click();")
-        h.wait_for("document.querySelector('.pp-cover img')?.naturalWidth > 0", label="cover restored")
-        check(
-            "12e. a wide image is cropped square and saved; Remove then Undo restores it",
-            cover_size == [900, 900] and first_version > 0 and removed == 0 and release_info(mix_key)["cover"] > 0
-            and saved_cover() == original_cover,
-            {"size": cover_size, "first": first_version, "removed": removed},
-        )
+        check("12e. folder shows only a gradient",
+              h.eval_js("return document.querySelector('.pp-cover .cover-art').style.backgroundImage.startsWith('linear-gradient(') && !document.querySelector('.pp-cover img, #ppCoverInput');"))
+        pair = ["#123456", "#abcdef"]
+        assert http_post({"action": "cover", "key": mix_key, "data": pair})[0] == 200
+        assert release_info(mix_key)["gradient"] == pair
         h.pump(0.3)
         h.snapshot(out_dir / "release_folder_light_1280.png")
         screenshots.append("release_folder_light_1280.png")
 
         h.load(base_url + "/#board")
-        h.wait_for(f"document.querySelector('article[data-key=\"{mix_key}\"] .cover-art img')?.naturalWidth > 0", label="cover on board after reload")
+        h.wait_for(f"document.querySelector('article[data-key=\"{mix_key}\"] .cover-art')?.style.backgroundImage.includes('18, 52, 86')", label="cover on board after reload")
         caption = h.eval_js(f"return document.querySelector('article[data-key=\"{mix_key}\"] .bd-release-sub').textContent;")
         check("12f. cover, release date and style show on the board after a reload", "Deep house garage" in caption and "No release date" not in caption, caption)
 
@@ -851,7 +820,7 @@ def run_e2e(out_dir: Path) -> int:
         merged = release_info(target)
         check(
             "12g. linking two songs carries the cover and fills only the blank details",
-            code == 200 and merged["style"] == "Techno" and merged["artist"] == "Zed" and merged["release_date"] == release_day and merged["cover"] > 0,
+            code == 200 and merged["style"] == "Techno" and merged["artist"] == "Zed" and merged["release_date"] == release_day and merged["gradient"] == pair,
             merged,
         )
         http_post({"action": "cover", "key": target, "data": ""})

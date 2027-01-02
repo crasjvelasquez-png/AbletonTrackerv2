@@ -18,7 +18,6 @@
     error: '',
     requestToken: 0,
     previousFocus: null,
-    coverCache: new Map(),
   };
 
   function esc(value) {
@@ -270,22 +269,6 @@
     };
   }
 
-  function loadCoverImage(song) {
-    const coverVer = song?.project?.release_info?.cover;
-    if (!song?.key || !coverVer) return Promise.resolve(null);
-    const url = `/api/cover?key=${encodeURIComponent(song.key)}&v=${encodeURIComponent(coverVer)}`;
-    if (state.coverCache.has(url)) return state.coverCache.get(url);
-    const promise = new Promise(resolve => {
-      const img = new Image();
-      const timer = setTimeout(() => resolve(null), 2000);
-      img.onload = () => { clearTimeout(timer); resolve(img); };
-      img.onerror = () => { clearTimeout(timer); resolve(null); };
-      img.src = url;
-    });
-    state.coverCache.set(url, promise);
-    return promise;
-  }
-
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
@@ -311,7 +294,7 @@
     return out + '…';
   }
 
-  function drawPoster(canvas, data, coverImg) {
+  function drawPoster(canvas, data) {
     const W = 1080;
     const H = 1350;
     if (canvas.width !== W) canvas.width = W;
@@ -409,28 +392,16 @@
     ctx.save();
     roundRect(ctx, artX, artY, artSize, artSize, 20);
     ctx.clip();
-    if (coverImg && coverImg.naturalWidth && coverImg.naturalHeight) {
-      const side = Math.min(coverImg.naturalWidth, coverImg.naturalHeight);
-      const sx = (coverImg.naturalWidth - side) / 2;
-      const sy = (coverImg.naturalHeight - side) / 2;
-      ctx.drawImage(coverImg, sx, sy, side, side, artX, artY, artSize, artSize);
-    } else {
-      const [c1, c2] = CoverArt.colors(data.topSong?.key || data.monthKey);
-      const grad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
-      grad.addColorStop(0, c1);
-      grad.addColorStop(1, c2);
-      ctx.fillStyle = grad;
-      ctx.fillRect(artX, artY, artSize, artSize);
-      if (data.topSong) {
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.font = `700 58px ${fontSans}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(data.topSong.title.slice(0, 1).toUpperCase(), artX + artSize / 2, artY + artSize / 2 + 2);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-      }
-    }
+    const [c1, c2, angle] = CoverArt.colors(data.topSong?.key || data.monthKey, data.topSong?.project?.release_info);
+    const radians = angle * Math.PI / 180;
+    const dx = Math.sin(radians), dy = -Math.cos(radians);
+    const span = artSize / 2 * (Math.abs(dx) + Math.abs(dy));
+    const cx = artX + artSize / 2, cy = artY + artSize / 2;
+    const grad = ctx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(artX, artY, artSize, artSize);
     ctx.restore();
 
     const textX = artX + artSize + 34;
@@ -562,17 +533,10 @@
     ctx.textAlign = 'left';
   }
 
-  async function renderPoster(data) {
+  function renderPoster(data) {
     const canvas = state.dialog?.querySelector('#rewindCanvas');
     if (!canvas) return;
-    drawPoster(canvas, data, null);
-    if (!data.topSong) return;
-    const token = state.requestToken;
-    const activeMonth = state.monthKey;
-    const img = await loadCoverImage(data.topSong);
-    if (img && token === state.requestToken && state.monthKey === activeMonth && state.dialog?.open) {
-      drawPoster(canvas, data, img);
-    }
+    drawPoster(canvas, data);
   }
 
   function renderDialog() {

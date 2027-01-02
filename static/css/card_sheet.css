@@ -154,39 +154,6 @@
   border-radius: 18px;
 }
 
-.pp-cover-actions {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pp-cover-btn {
-  appearance: none;
-  min-height: 30px;
-  padding: 5px 11px;
-  border: 0;
-  border-radius: 9px;
-  background: rgba(24, 25, 28, 0.78);
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-ui);
-}
-
-.pp-cover-btn:hover:not(:disabled) {
-  background: rgb(24, 25, 28);
-}
-
-.pp-cover-btn:disabled {
-  cursor: progress;
-}
-
 .pp-release-date,
 .pp-release-facts {
   margin: 0;

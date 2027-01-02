@@ -51,7 +51,7 @@ window.Library = (() => {
     return value;
   }
   function art(p){
-    return `<span class="art" data-art="${esc(p.key)}" title="Drop cover art here">${CoverArt.html(p.key,p.release_info)}</span>`;
+    return `<span class="art" data-art="${esc(p.key)}">${CoverArt.html(p.key,p.release_info)}</span>`;
   }
   // A deliberate hover previews a cover. Leaving stops it, a click keeps it playing.
   let preview, hoverTimer;

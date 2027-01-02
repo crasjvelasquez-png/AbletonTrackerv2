@@ -3274,19 +3274,6 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 q = query.get("q", [""])[0]
                 self._json(get_song_planner_list(q))
-        elif parsed.path == "/api/cover":
-            image = planner.get_cover(DB_PATH, parse_qs(parsed.query).get("key", [""])[0])
-            if image is None:
-                self._json({"error": "not found"}, status=404)
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(image)))
-            # The page adds a version stamp to the URL, so a new cover is a new URL.
-            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(image)
         elif parsed.path == "/api/planner":
             query = parse_qs(parsed.query, keep_blank_values=True)
             try:
